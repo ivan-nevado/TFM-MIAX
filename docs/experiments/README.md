@@ -131,11 +131,56 @@ aws s3 sync s3://relval-dev-artifacts-364694604800/predictions/experiments data/
 
 Spot interruptions are retried and a retried child skips finished years, as in the replication.
 
-### Time and cost (estimate)
+**6. Check that nothing bills.** About 10 minutes after the queue empties:
 
-Measured locally (8 workers, `ML_lnm2b`, year 2019): baseline set-up ≈ 50 s, `e2_w12` ≈ 57 s
-(~14,000 training rows per model instead of ~1,200), `e1_l1` ≈ 81 s (about 4× more trees than
-L2). Earlier years have fewer firms and are faster. With the current Spot quota (one 4-vCPU
-instance, children one after another) expect roughly 2–5 hours per experiment for the three base
-models, at about 0.10 USD per hour: a few dollars for the whole set, covered by the credits. After
-the 32-vCPU quota increase, raise `batch_max_vcpus` and the children run in parallel.
+```bash
+AWS_PROFILE=relval sh scripts/aws_idle_check.sh
+```
+
+Expected: no unfinished jobs, compute environment at 0 desired vCPUs, no EC2/EBS/EIP/NAT/interface
+endpoint/load balancer/ECS service. Only S3 and ECR storage remain (cents per month).
+
+On Windows, if `docker login` fails from PowerShell 5.1 (HTTP 400) or the Windows credential
+store rejects the token, write `{"auths":{"<registry>":{"auth":"<base64 of AWS:token>"}}}` to a
+temporary `config.json`, point `DOCKER_CONFIG` at its folder for the push, then delete it.
+
+The SSO session lasts about 12 hours. Batch keeps running when it expires; only monitoring from
+the laptop stops until `aws sso login --profile relval` is run again.
+
+### Time and cost (measured, 2026-11-27/29)
+
+One 4-vCPU Spot instance, children one after another, about 0.10 USD per instance-hour.
+Compute time is the sum of the 30 children; report and compare jobs add 1-2 minutes each.
+
+| Run | Compute | Cost |
+|---|---|---|
+| Quick check `e2_w12` 2018-2019 | 0.2 h | 0.02 USD |
+| `e1_l1` | 3.1 h | 0.31 USD |
+| `e1_huber` | 2.0 h | 0.20 USD |
+| `e2_w12` | 2.5 h | 0.25 USD |
+| `e2_w12_aligned` | 2.6 h | 0.26 USD |
+| `e2_firmblocks_w1` | 2.1 h | 0.21 USD |
+| `e2_w12_firmblocks` | 2.7 h | 0.27 USD |
+| `e2_w12_leaky` | 15 h | 1.5 USD |
+| **Total** | **≈ 30 h** | **≈ 3.0 USD** |
+
+Late years dominate (2017-2019 take 10-20 times longer than 1990). `e2_w12_leaky` is slow
+because the leak lets early stopping keep improving on validation (about 1,150 trees per model
+against about 110).
+
+### Results (one seed, 1990-2019, all 421,392 firm-months)
+
+med(|ε|), with the change against the baseline. `improves` follows the reading rule above.
+
+| Experiment | m2b | v2a | v2s | Improves |
+|---|---|---|---|---|
+| Replication (baseline) | 0.2759 | 0.2909 | 0.3080 | |
+| `e1_l1` | 0.2693 (−0.0066) | 0.2871 (−0.0038) | 0.3015 (−0.0065) | 3 of 3 |
+| `e1_huber` | 0.2722 (−0.0037) | 0.2896 (−0.0013) | 0.3043 (−0.0037) | 3 of 3 |
+| `e2_w12` | 0.2744 (−0.0015) | 0.2880 (−0.0029) | 0.3029 (−0.0050) | 2 of 3 |
+| `e2_w12_aligned` | 0.2720 (−0.0039) | 0.2870 (−0.0039) | 0.3034 (−0.0046) | 3 of 3 |
+| `e2_firmblocks_w1` | 0.2755 (−0.0004) | 0.2906 (−0.0003) | 0.3088 (+0.0008) | 0 of 3 |
+| `e2_w12_firmblocks` (vs `e2_firmblocks_w1`) | 0.2749 (−0.0006) | 0.2892 (−0.0015) | 0.3035 (−0.0052) | 1 of 3 |
+| `e2_w12_leaky` (diagnostic, invalid) | 0.0847 | 0.0864 | 0.0875 | |
+
+Full tables: `relval compare` writes `reports/experiments/comparison/`.
