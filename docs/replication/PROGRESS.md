@@ -65,6 +65,17 @@ extreme values there. The next step is to inspect those inputs (`adjopmad`, `adj
 not winsorise or drop rows to move the number. RRV keeps its known exploding predictions (see
 `DEVIATIONS.md`).
 
+## Extensions (2026-11-27)
+
+Code for E1 (robust loss: L1, Huber) and E2 (12-month training window with leakage guards) is in
+place and tested, with one config per experiment in `ml/configs/experiments/` and `relval
+compare` to set them against this replication. Run on AWS Batch on 2026-11-27/29 (≈ 30 h of Spot,
+≈ 3 USD, no failed child; idle check clean afterwards). L1 loss lowers med(|ε|) by 0.004-0.007 in
+all three models; the 12-month window with level alignment by about 0.004; firm-fixed blocks alone
+change nothing; the unguarded window drops the error to 0.085, which confirms the leak the guards
+remove. Catalogue, reading rule, how to submit and the full results are in
+`docs/experiments/README.md`.
+
 ## Next
 
 1. Diagnose the BL extreme predictions (above).
