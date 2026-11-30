@@ -89,10 +89,14 @@ def _delta_table(base: pd.DataFrame, exp: pd.DataFrame, key: pd.Series, name: st
     return pd.DataFrame(rows)
 
 
-def compare_model(exp: Experiment, base_cfg, model: str, size_q: pd.DataFrame | None) -> dict | None:
+def compare_model(
+    exp: Experiment, base_cfg, model: str, size_q: pd.DataFrame | None, base_model: str | None = None
+) -> dict | None:
+    """``model`` of the experiment against ``base_model`` of the baseline (default: same name)."""
+    base_model = base_model or model
     seed = exp.cfg.headline_seed
     e_all = _preds(exp.cfg, model, seed)
-    b_all = _preds(base_cfg, model, base_cfg.headline_seed)
+    b_all = _preds(base_cfg, base_model, base_cfg.headline_seed)
     if e_all.empty or b_all.empty:
         return None
     b, e = paired(b_all, e_all)
@@ -100,11 +104,11 @@ def compare_model(exp: Experiment, base_cfg, model: str, size_q: pd.DataFrame | 
     month_b, month_e = monthly_med_abs(b), monthly_med_abs(e)
     d = (month_e - month_b).dropna()
     lo, hi = bootstrap_mean_ci(d.to_numpy())
-    noise = seed_noise(base_cfg, model)
+    noise = seed_noise(base_cfg, base_model)
     delta = me["med_abs_eps"] - mb["med_abs_eps"]
     row = {
         "experiment": exp.id, "family": exp.family, "title": exp.title, "model": model,
-        "baseline": base_cfg.run_name,
+        "baseline": base_cfg.run_name, "base_model": base_model,
         "N_common": mb["N"], "coverage_vs_base": len(e_all) / len(b_all),
         "years": f"{e['date'].min():%Y}-{e['date'].max():%Y}",
         **{f"base_{k}": mb[k] for k in HEADLINE_METRICS},
@@ -118,7 +122,7 @@ def compare_model(exp: Experiment, base_cfg, model: str, size_q: pd.DataFrame | 
         "mean_n_train": float(e["n_train"].mean()), "base_mean_n_train": float(b["n_train"].mean()),
         "mean_trees": float(e["best_iteration"].mean()), "base_mean_trees": float(b["best_iteration"].mean()),
     }  # fmt: skip
-    ident = {"experiment": exp.id, "model": model}
+    ident = {"experiment": exp.id, "model": model, "base_model": base_model}
     decade = (b["date"].dt.year // 10 * 10).rename("decade")
     by_dec = _delta_table(b, e, decade, "decade").assign(**ident)
     by_size = pd.DataFrame()
@@ -156,7 +160,7 @@ def _history_md(experiments: list[Experiment], board: pd.DataFrame) -> str:
         "",
     ]
     if len(board):
-        cols = ["experiment", "model", "baseline", "N_common", "base_med_abs_eps", "exp_med_abs_eps", "delta_med_abs_eps",
+        cols = ["experiment", "model", "baseline", "base_model", "N_common", "base_med_abs_eps", "exp_med_abs_eps", "delta_med_abs_eps",
                 "share_months_better", "ci95_low", "ci95_high", "improves"]  # fmt: skip
         lines += ["## Summary", "", to_markdown(board[cols], ".4f"), ""]
     for exp in experiments:
@@ -188,17 +192,19 @@ def run(log=print, root: Path | None = None) -> dict[str, int]:
     for exp in experiments:
         bcfg = baseline_config(exp)
         for model in exp.models:
-            res = compare_model(exp, bcfg, model, size_q if bcfg.run_name == base_cfg.run_name else None)
-            if res is None:
-                log(f"[skip] compare {exp.id} {model}: predictions missing")
-                continue
-            rows.append(res["row"])
-            dec.append(res["by_decade"])
-            size.append(res["by_size"])
-            monthly.append(res["monthly"])
-            r = res["row"]
-            log(f"[done] {exp.id} {model}: med|eps| {r['base_med_abs_eps']:.4f} -> {r['exp_med_abs_eps']:.4f} "
-                f"(CI of monthly diff {r['ci95_low']:+.4f}, {r['ci95_high']:+.4f})")  # fmt: skip
+            for base_model in exp.baseline_models(model):
+                sq = size_q if bcfg.run_name == base_cfg.run_name else None
+                res = compare_model(exp, bcfg, model, sq, base_model)
+                if res is None:
+                    log(f"[skip] compare {exp.id} {model} vs {base_model}: predictions missing")
+                    continue
+                rows.append(res["row"])
+                dec.append(res["by_decade"])
+                size.append(res["by_size"])
+                monthly.append(res["monthly"])
+                r = res["row"]
+                log(f"[done] {exp.id} {model} vs {base_model}: med|eps| {r['base_med_abs_eps']:.4f} -> "
+                    f"{r['exp_med_abs_eps']:.4f} (CI of monthly diff {r['ci95_low']:+.4f}, {r['ci95_high']:+.4f})")  # fmt: skip
     board = pd.DataFrame(rows)
     cmp_dir = out / "comparison"
     if len(board):

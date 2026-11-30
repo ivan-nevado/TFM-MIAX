@@ -95,6 +95,10 @@ def _parse_years(text: str | None, cfg) -> list[int]:
     return [int(y) for y in text.split(",")]
 
 
+def _group_rank(group: str) -> int:
+    return GROUP_ORDER.index(group) if group in GROUP_ORDER else len(GROUP_ORDER)
+
+
 def stage_train(cfg, args=None) -> None:
     from relval.models.runner import train_models
 
@@ -111,7 +115,9 @@ def stage_train(cfg, args=None) -> None:
     unknown = [m for m in models if m not in SPECS]
     if unknown:
         raise SystemExit(f"unknown models: {unknown}")
-    models.sort(key=lambda m: (GROUP_ORDER.index(SPECS[m].group), m not in BASE_MODELS))
+    # "extension" models (experiments only) are not in GROUP_ORDER, so `--group all` of the
+    # replication never trains them; they sort last
+    models.sort(key=lambda m: (_group_rank(SPECS[m].group), m not in BASE_MODELS))
     seeds = [int(s) for s in args.seeds.split(",")] if getattr(args, "seeds", None) else None
     years = _parse_years(getattr(args, "years", None), cfg)
     if not cfg.panel_path().exists():

@@ -25,6 +25,7 @@ from relval.models.benchmarks.ind import predict_ind
 from relval.models.cart import fit_predict_cart
 from relval.models.gbm import fit_gbm
 from relval.models.lasso import design_matrix, fit_predict_lasso
+from relval.models.rf import fit_predict_rf, rf_cfg
 from relval.models.specs import BASE_MODELS, SPECS, ModelSpec
 from relval.splits.blocks import add_blocks, firm_blocks, roles
 from relval.targets.multiples import target_values, to_equity_value, valuation_error
@@ -233,6 +234,15 @@ def _run_block(spec: ModelSpec, df: pd.DataFrame, y: pd.Series, k: int, cfg: dic
     if spec.kind == "bg":
         res = bg.predict_bg(df, fit, test, list(bench["bg_items"]), list(bench.get("bg_zero_fill") or []))
         return (res.assign(best_iteration=np.nan) if len(res) else None), None, None
+
+    if spec.kind == "rf":  # extension E4: same inputs and blocks as CART, missing values native
+        tr, va, te = train & valid_y, val & valid_y, test & valid_y
+        if tr.sum() < min_train or va.sum() < 5 or te.sum() == 0:
+            return None, None, None
+        X = df[FEATURES].to_numpy(dtype=float)
+        X[~np.isfinite(X)] = np.nan
+        yhat, leaf = fit_predict_rf(X, yv, tr, va, te, rf_cfg(cfg), block_seed(seed, date, k))
+        return _frame(df.index[te], yhat, int(tr.sum()), yv[tr].mean(), m[tr].mean(), leaf), None, None
 
     if spec.kind in ("lasso", "cart"):
         mask = valid_y & sample_mask(spec, df, fit, cfg)

@@ -1,0 +1,30 @@
+# E4. Random forest on the 97 inputs, compared with the GBM and with CART of the replication.
+extends: _common.yaml
+run_name: experiments/e4_rf
+
+experiment:
+  id: e4_rf
+  family: E4 random forest
+  title: Random forest (500 trees, max_features 1/3, leaf size chosen on validation)
+  hypothesis: >
+    A random forest averages many deep trees without boosting. With ~700 training rows per month
+    it should beat CART clearly (averaging removes most of one tree's variance) but stay above the
+    GBM's med(|eps|), because boosting corrects residuals that bagging leaves. If the forest came
+    close to the GBM, most of the GBM's gain over CART would be due to using many trees, not to
+    boosting.
+  baseline: replication
+  models: [RF_lnm2b, RF_lnv2a, RF_lnv2s]
+  compare_to:
+    RF_lnm2b: [ML_lnm2b, CART_lnm2b]
+    RF_lnv2a: [ML_lnv2a, CART_lnv2a]
+    RF_lnv2s: [ML_lnv2s, CART_lnv2s]
+
+# Fixed before any run. The forest is grown on the training block; min_samples_leaf is chosen on
+# the validation block by MSE (as CART chooses its depth); the test block is never used to choose.
+rf:
+  n_estimators: 500
+  max_features: 0.3333333333
+  min_samples_leaf_grid: [1, 5, 20]
+
+gbm:
+  save_shap: false   # SHAP is computed for GBMs only

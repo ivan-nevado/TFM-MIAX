@@ -37,6 +37,7 @@ Nothing of the replication is overwritten: experiments only write under `experim
 | `e2_w12_firmblocks` | E2 training window | window with blocks per firm | `e2_firmblocks_w1` |
 | `e2_w12_leaky` | E2 **diagnostic** | window with no guard: measures the leak. Never a result | replication |
 | `e12_l1_w12` | E1+E2 | L1 and the window together (run after reading E1 and E2) | replication |
+| `e4_rf` | E4 random forest | `RF_*`: 500 trees, `max_features` 1/3, leaf size from {1, 5, 20} chosen on validation | replication's GBM **and** CART (`compare_to`) |
 
 Notes on the method:
 
@@ -48,6 +49,12 @@ Notes on the method:
   recognise the firm it values. `n_train` in the predictions counts every training row; the
   R²oos reference mean stays month t's training mean, so R²oos is comparable with the baseline.
   The first 11 months of 1990 have a shorter window (the panel starts in 1990-01).
+- **E4.** A new model kind (`models/rf.py`, group `extension`, never trained by the replication's
+  `--group all`). Same inputs (97, industry as a number, as CART), blocks and training rows as the
+  GBM; missing inputs handled natively by scikit-learn. `best_iteration` stores the chosen
+  `min_samples_leaf`. `experiment.compare_to` pairs each `RF_*` with `ML_*` and `CART_*` of the
+  replication. Submit with `-Group extension -NoReport` (the report and peer stages are built for
+  GBMs); `compare` does not need the report.
 - Decisions fixed before seeing any result: Huber delta 0.5, window 12 months, no lag decay.
   Change them only as a new experiment file, never by editing one that has run.
 
