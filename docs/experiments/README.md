@@ -37,6 +37,10 @@ Nothing of the replication is overwritten: experiments only write under `experim
 | `e2_w12_firmblocks` | E2 training window | window with blocks per firm | `e2_firmblocks_w1` |
 | `e2_w12_leaky` | E2 **diagnostic** | window with no guard: measures the leak. Never a result | replication |
 | `e12_l1_w12` | E1+E2 | L1 and the window together (run after reading E1 and E2) | replication |
+| `e3_gbm_cluster_add` | E3 data-driven industries | GBM + `cluster` as an extra categorical input | replication |
+| `e3_gbm_cluster_replace` | E3 data-driven industries | GBM with FF49 replaced by `cluster` | replication |
+| `e3_bench_cluster_replace` | E3 data-driven industries | IND, BL, RRV with FF49 replaced by `cluster` | replication |
+| `e3_bench_cluster_fill` | E3 data-driven industries | IND, BL, RRV: FF49 where present, `100 + cluster` where missing | replication |
 | `e4_rf` | E4 random forest | `RF_*`: 500 trees, `max_features` 1/3, leaf size from {1, 5, 20} chosen on validation | replication's GBM **and** CART (`compare_to`) |
 
 Notes on the method:
@@ -49,6 +53,15 @@ Notes on the method:
   recognise the firm it values. `n_train` in the predictions counts every training row; the
   R²oos reference mean stays month t's training mean, so R²oos is comparable with the baseline.
   The first 11 months of 1990 have a shorter window (the panel starts in 1990-01).
+- **E3.** `features/clusters.py`. Per month and test block: percentile ranks of the
+  business-model ratio categories (profitability, efficiency, liquidity, solvency,
+  capitalization, financial soundness; not growth, size, industry, beta or anything from prices),
+  ranked against the non-test rows with missing = 0.5, PCA to 10 components and k-means with
+  k = 20, all fitted on the non-test rows (inputs only, never targets). Test rows get the nearest
+  centroid. Coverage matters as much as error here: `compare` reports `coverage_vs_base` and the
+  experiment's error on everything it values (`exp_all_*`). Under `fill` the predictions on the
+  common firm-months are identical by construction; read `exp_all_*`. Peer weights are skipped.
+  Submit with `-Group base` (GBM) or `-Group benchmarks` and `-NoReport`.
 - **E4.** A new model kind (`models/rf.py`, group `extension`, never trained by the replication's
   `--group all`). Same inputs (97, industry as a number, as CART), blocks and training rows as the
   GBM; missing inputs handled natively by scikit-learn. `best_iteration` stores the chosen
