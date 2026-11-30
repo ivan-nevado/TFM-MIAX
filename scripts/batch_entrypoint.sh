@@ -68,11 +68,11 @@ case "$STAGE" in
     fi
     ;;
   compare)
-    # baseline: the three base GBMs of the replication (all seeds, for the seed-noise level) and
-    # CART (E4 compares the random forest with both)
+    # baseline: the three base GBMs of the replication (all seeds, for the seed-noise level),
+    # CART (E4 compares the random forest with both) and the industry benchmarks (E3)
     aws s3 sync "${ART}/predictions/replication" data/predictions/replication --only-show-errors \
       --exclude "*" --include "model=ML_lnm2b/*" --include "model=ML_lnv2a/*" --include "model=ML_lnv2s/*" \
-      --include "model=CART_lnm2b/*" --include "model=CART_lnv2a/*" --include "model=CART_lnv2s/*"
+      --include "model=CART_*" --include "model=IND_*" --include "model=BL_*" --include "model=RRV/*"
     sync_down "${ART}/predictions/experiments" data/predictions/experiments
     aws s3 sync "${ART}/artifacts/experiments" data/artifacts/experiments --only-show-errors \
       --exclude "*" --include "*/manifests/*"

@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 from joblib import Parallel, delayed
 
+from relval.features import clusters
 from relval.features.registry import FEATURES
 from relval.io import read_parquet, read_partitioned, write_parquet
 from relval.models import window
@@ -70,7 +71,11 @@ def gbm_inputs(
     categorical = cfg["gbm"].get("industry_categorical", True) and not spec.options.get(
         "industry_numeric", False
     )
-    return X, list(FEATURES), (["industry"] if categorical else [])
+    cols, cat = list(FEATURES), (["industry"] if categorical else [])
+    if "cluster" in df.columns:  # extension E3, mode 'add': one more categorical input
+        X = X.assign(cluster=df["cluster"].to_numpy())
+        cols, cat = [*cols, "cluster"], [*cat, "cluster"]
+    return X, cols, cat
 
 
 def sample_mask(spec: ModelSpec, df: pd.DataFrame, fit: np.ndarray, cfg: dict) -> np.ndarray:
@@ -169,6 +174,20 @@ def fit_gbm_block(
     return GbmBlock(model, X, cols, tr, te, n_hist)
 
 
+CLUSTER_KINDS = ("gbm", "ind", "bl", "ols_log", "rrv")  # models that use the industry
+
+
+def _clustered(spec: ModelSpec, df: pd.DataFrame, fit: np.ndarray, cfg: dict, seed: int) -> pd.DataFrame:
+    if spec.kind not in CLUSTER_KINDS:
+        raise ValueError(f"clusters are not defined for model {spec.name!r} (kinds {CLUSTER_KINDS})")
+    mode = clusters.clusters_cfg(cfg)["mode"]
+    if mode == "add" and spec.kind != "gbm":
+        raise ValueError("clusters.mode 'add' adds a GBM input: use 'replace' or 'fill' for benchmarks")
+    if window.uses_window(cfg):
+        raise ValueError("clusters and a training window together are not defined")
+    return clusters.with_clusters(df, fit, cfg, seed)
+
+
 def _run_block(spec: ModelSpec, df: pd.DataFrame, y: pd.Series, k: int, cfg: dict, seed: int, ctx: dict):
     """One test block. Returns (result frame indexed like df, shap frame or None, model dict or None)."""
     n_blocks = int(cfg["splits"]["n_blocks"])
@@ -179,6 +198,9 @@ def _run_block(spec: ModelSpec, df: pd.DataFrame, y: pd.Series, k: int, cfg: dic
     valid_y = ~np.isnan(yv)
     min_train = int(cfg["gbm"]["min_train_rows"])
     date = df["date"].iloc[0]
+    if clusters.uses_clusters(cfg):
+        # extension E3: data-driven industry fitted on this block's non-test rows (inputs only)
+        df = _clustered(spec, df, fit, cfg, block_seed(seed, date, k))
 
     if spec.kind == "gbm":
         blk = fit_gbm_block(spec, df, y, k, cfg, seed, ctx)

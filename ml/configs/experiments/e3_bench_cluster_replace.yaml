@@ -1,0 +1,22 @@
+# E3c. Industry benchmarks (IND, BL, RRV) with industries defined by clustering instead of SIC.
+extends: _common.yaml
+run_name: experiments/e3_bench_cluster_replace
+
+experiment:
+  id: e3_bench_cluster_replace
+  family: E3 data-driven industries
+  title: IND, BL and RRV with the FF49 industry replaced by a cluster of accounting ratios (k = 20)
+  hypothesis: >
+    IND, BL and RRV value only firms with an industry (RRV about 38% of firm-months). Every firm
+    has a cluster, so coverage should rise sharply (coverage_vs_base well above 1). On the common
+    firm-months, peers chosen by similar ratios should be at least as close as same-SIC peers, so
+    med(|eps|) should not rise, and may fall for IND and BL.
+  baseline: replication
+  models: [IND_m2b, IND_v2a, IND_v2s, BL_m2b, BL_v2a, BL_v2s, RRV]
+
+clusters:
+  enabled: true
+  mode: replace
+  k: 20
+  n_components: 10
+  n_init: 10

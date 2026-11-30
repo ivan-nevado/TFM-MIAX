@@ -110,6 +110,8 @@ def compare_model(
         "experiment": exp.id, "family": exp.family, "title": exp.title, "model": model,
         "baseline": base_cfg.run_name, "base_model": base_model,
         "N_common": mb["N"], "coverage_vs_base": len(e_all) / len(b_all),
+        # the experiment on everything it values (differs from exp_* when it covers more firms)
+        "exp_all_N": len(e_all), "exp_all_med_abs_eps": float(np.median(np.abs(e_all["eps"]))),
         "years": f"{e['date'].min():%Y}-{e['date'].max():%Y}",
         **{f"base_{k}": mb[k] for k in HEADLINE_METRICS},
         **{f"exp_{k}": me[k] for k in HEADLINE_METRICS},

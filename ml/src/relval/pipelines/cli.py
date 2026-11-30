@@ -135,9 +135,12 @@ def stage_peers(cfg, args=None) -> None:
 
     # The peer-weight identity (paper, appendix A.3) holds for the L2 loss on one month's training
     # firms. L1/Huber leaves are not residual means and a training window adds past rows: skip.
+    from relval.features import clusters
+
     objective = str(cfg.get("gbm.params.objective", "regression"))
-    if objective not in ("regression", "regression_l2", "l2") or window.uses_window(cfg.data):
-        log(f"[skip] peers: not defined for objective={objective!r} or a training window")
+    if (objective not in ("regression", "regression_l2", "l2") or window.uses_window(cfg.data)
+            or clusters.uses_clusters(cfg.data)):  # fmt: skip
+        log(f"[skip] peers: not defined for objective={objective!r}, a training window or clusters")
         return
     with manifest(cfg, "peers") as info:
         info["rows"] = explain.run(cfg, log)

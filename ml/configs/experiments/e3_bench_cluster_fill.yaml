@@ -1,0 +1,23 @@
+# E3d. Industry benchmarks with SIC where it exists and a cluster where it is missing.
+extends: _common.yaml
+run_name: experiments/e3_bench_cluster_fill
+
+experiment:
+  id: e3_bench_cluster_fill
+  family: E3 data-driven industries
+  title: IND, BL and RRV with missing FF49 industries filled by a cluster of accounting ratios
+  hypothesis: >
+    Keeping SIC where it exists and using a cluster only for the 27% of firm-months without one
+    raises coverage and, by construction, leaves every prediction on the common firm-months
+    unchanged (firms with SIC keep exactly their SIC peers; firms without SIC are grouped only
+    with each other). The test is the error on the newly valued firms (exp_all_* columns): it
+    should be close to the baseline's error, not far above it.
+  baseline: replication
+  models: [IND_m2b, IND_v2a, IND_v2s, BL_m2b, BL_v2a, BL_v2s, RRV]
+
+clusters:
+  enabled: true
+  mode: fill
+  k: 20
+  n_components: 10
+  n_init: 10

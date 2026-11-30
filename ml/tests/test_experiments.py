@@ -221,3 +221,52 @@ def test_rf_experiment_is_compared_with_gbm_and_cart():
     assert exp.baseline_models("RF_lnm2b") == ["ML_lnm2b", "CART_lnm2b"]
     assert exp.baseline_models("ML_lnm2b") == ["ML_lnm2b"]  # default: same name
     assert SPECS["RF_lnm2b"].group == "extension"
+
+
+# ---- E3: data-driven industries ---------------------------------------------------------------
+def _cluster_cfg(mode: str) -> dict:
+    return {**_cfg(), "training_window": {"months": 1},
+            "benchmarks": {"ind_min_firms": 5, "rrv_min_firms": 30},
+            "clusters": {"enabled": True, "mode": mode, "k": 8, "n_components": 5, "n_init": 3}}  # fmt: skip
+
+
+def test_clusters_are_fitted_without_the_test_rows():
+    from relval.features.clusters import CLUSTER_FEATURES, assign_clusters
+
+    month = _panel(n_firms=300, months=1)
+    fit = np.ones(300, bool)
+    fit[240:] = False
+    cfg = _cluster_cfg("replace")
+    a = assign_clusters(month, fit, cfg, seed=3)
+    changed = month.copy()
+    changed.loc[240:, CLUSTER_FEATURES] = 1e9  # test rows' inputs cannot move the clustering
+    b = assign_clusters(changed, fit, cfg, seed=3)
+    assert (a[:240] == b[:240]).all()
+    assert len(np.unique(a)) == 8
+
+
+def test_cluster_modes():
+    from relval.features.clusters import FILL_OFFSET, with_clusters
+
+    month = _panel(n_firms=300, months=1)
+    month.loc[:99, "industry"] = np.nan
+    fit = np.ones(300, bool)
+    filled = with_clusters(month, fit, _cluster_cfg("fill"), seed=1)
+    assert filled["industry"].notna().all()
+    assert (filled.loc[100:, "industry"] == month.loc[100:, "industry"]).all()  # SIC kept
+    assert (filled.loc[:99, "industry"] >= FILL_OFFSET).all()
+    added = with_clusters(month, fit, _cluster_cfg("add"), seed=1)
+    assert "cluster" in added and added["industry"].equals(month["industry"])
+
+
+def test_cluster_runs_for_gbm_and_benchmarks():
+    month = _panel(n_firms=300, months=1)
+    month.loc[:99, "industry"] = np.nan
+    res = run_month(SPECS["ML_lnm2b"], month, _cluster_cfg("add"), seed=20230301,
+                    ctx={"want_shap": True})  # fmt: skip
+    assert len(res.pred) == 300 and "cluster" in res.shap.columns
+    base = run_month(SPECS["IND_m2b"], month, {**_cluster_cfg("replace"), "clusters": {"enabled": False}}, 20230301)
+    full = run_month(SPECS["IND_m2b"], month, _cluster_cfg("replace"), seed=20230301)
+    assert len(full.pred) > len(base.pred)  # every firm has a cluster: coverage rises
+    with pytest.raises(ValueError):
+        run_month(SPECS["IND_m2b"], month, _cluster_cfg("add"), seed=20230301)

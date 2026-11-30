@@ -1,0 +1,23 @@
+# E3a. GBM with a data-driven industry (k-means on accounting ratios) as one more input.
+extends: _common.yaml
+run_name: experiments/e3_gbm_cluster_add
+
+experiment:
+  id: e3_gbm_cluster_add
+  family: E3 data-driven industries
+  title: GBM + cluster of accounting ratios as an extra categorical input (k = 20)
+  hypothesis: >
+    The SIC-based industry is missing for 27% of firm-months and is today's code. A cluster of
+    firms with similar ratios exists for every firm. The GBM already sees the same ratios, so the
+    cluster adds little new information: we expect med(|eps|) to change by no more than seed noise.
+    A clear gain would mean that an explicit peer group helps the trees beyond the raw ratios.
+  baseline: replication
+  models: [ML_lnm2b, ML_lnv2a, ML_lnv2s]
+
+# Fixed before any run (see relval/features/clusters.py)
+clusters:
+  enabled: true
+  mode: add
+  k: 20
+  n_components: 10
+  n_init: 10
