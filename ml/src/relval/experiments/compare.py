@@ -90,13 +90,15 @@ def _delta_table(base: pd.DataFrame, exp: pd.DataFrame, key: pd.Series, name: st
 
 
 def compare_model(
-    exp: Experiment, base_cfg, model: str, size_q: pd.DataFrame | None, base_model: str | None = None
+    exp: Experiment, base_cfg, model: str, size_q: pd.DataFrame | None, base_model: str | None = None,
+    seed: int | None = None,
 ) -> dict | None:
-    """``model`` of the experiment against ``base_model`` of the baseline (default: same name)."""
+    """``model`` of the experiment against ``base_model`` of the baseline (default: same name), both
+    with the same ``seed`` (default: the headline seed), so the blocks are identical."""
     base_model = base_model or model
-    seed = exp.cfg.headline_seed
+    seed = int(seed or exp.cfg.headline_seed)
     e_all = _preds(exp.cfg, model, seed)
-    b_all = _preds(base_cfg, base_model, base_cfg.headline_seed)
+    b_all = _preds(base_cfg, base_model, seed)
     if e_all.empty or b_all.empty:
         return None
     b, e = paired(b_all, e_all)
@@ -108,7 +110,7 @@ def compare_model(
     delta = me["med_abs_eps"] - mb["med_abs_eps"]
     row = {
         "experiment": exp.id, "family": exp.family, "title": exp.title, "model": model,
-        "baseline": base_cfg.run_name, "base_model": base_model,
+        "baseline": base_cfg.run_name, "base_model": base_model, "seed": seed,
         "N_common": mb["N"], "coverage_vs_base": len(e_all) / len(b_all),
         # the experiment on everything it values (differs from exp_* when it covers more firms)
         "exp_all_N": len(e_all), "exp_all_med_abs_eps": float(np.median(np.abs(e_all["eps"]))),
@@ -124,7 +126,7 @@ def compare_model(
         "mean_n_train": float(e["n_train"].mean()), "base_mean_n_train": float(b["n_train"].mean()),
         "mean_trees": float(e["best_iteration"].mean()), "base_mean_trees": float(b["best_iteration"].mean()),
     }  # fmt: skip
-    ident = {"experiment": exp.id, "model": model, "base_model": base_model}
+    ident = {"experiment": exp.id, "model": model, "base_model": base_model, "seed": seed}
     decade = (b["date"].dt.year // 10 * 10).rename("decade")
     by_dec = _delta_table(b, e, decade, "decade").assign(**ident)
     by_size = pd.DataFrame()
@@ -134,6 +136,25 @@ def compare_model(
         by_size = _delta_table(b, e, q, "size_quintile").assign(**ident)
     monthly = pd.DataFrame({"base": month_b, "exp": month_e}).reset_index().assign(**ident)
     return {"row": row, "by_decade": by_dec, "by_size": by_size, "monthly": monthly}
+
+
+def seed_summary(board: pd.DataFrame) -> pd.DataFrame:
+    """One row per experiment, model and baseline model compared on several seeds: the difference of
+    med(|eps|) on each seed (each paired with the same seed of the baseline) and how many improve."""
+    multi = board.groupby(["experiment", "model", "base_model"])["seed"].transform("nunique") > 1
+    if not multi.any():
+        return pd.DataFrame()
+    g = board[multi].groupby(["experiment", "model", "base_model"])
+    return g.agg(
+        n_seeds=("seed", "nunique"),
+        base_med_abs_eps_mean=("base_med_abs_eps", "mean"),
+        exp_med_abs_eps_mean=("exp_med_abs_eps", "mean"),
+        delta_mean=("delta_med_abs_eps", "mean"),
+        delta_min=("delta_med_abs_eps", "min"),
+        delta_max=("delta_med_abs_eps", "max"),
+        seeds_better=("delta_med_abs_eps", lambda d: int((d < 0).sum())),
+        seeds_improve=("improves", "sum"),
+    ).reset_index()
 
 
 def _manifests(cfg) -> list[dict]:
@@ -193,24 +214,29 @@ def run(log=print, root: Path | None = None) -> dict[str, int]:
     rows, dec, size, monthly = [], [], [], []
     for exp in experiments:
         bcfg = baseline_config(exp)
-        for model in exp.models:
-            for base_model in exp.baseline_models(model):
-                sq = size_q if bcfg.run_name == base_cfg.run_name else None
-                res = compare_model(exp, bcfg, model, sq, base_model)
-                if res is None:
-                    log(f"[skip] compare {exp.id} {model} vs {base_model}: predictions missing")
-                    continue
-                rows.append(res["row"])
-                dec.append(res["by_decade"])
-                size.append(res["by_size"])
-                monthly.append(res["monthly"])
-                r = res["row"]
-                log(f"[done] {exp.id} {model} vs {base_model}: med|eps| {r['base_med_abs_eps']:.4f} -> "
-                    f"{r['exp_med_abs_eps']:.4f} (CI of monthly diff {r['ci95_low']:+.4f}, {r['ci95_high']:+.4f})")  # fmt: skip
+        # every seed the experiment and its baseline share, each paired with the same seed
+        seeds = [s for s in exp.cfg.seeds if s in bcfg.seeds] or [exp.cfg.headline_seed]
+        sq = size_q if bcfg.run_name == base_cfg.run_name else None
+        pairs = [(m, b, s) for m in exp.models for b in exp.baseline_models(m) for s in seeds]
+        for model, base_model, seed in pairs:
+            res = compare_model(exp, bcfg, model, sq, base_model, seed)
+            if res is None:
+                log(f"[skip] compare {exp.id} {model} vs {base_model} seed {seed}: predictions missing")
+                continue
+            rows.append(res["row"])
+            dec.append(res["by_decade"])
+            size.append(res["by_size"])
+            monthly.append(res["monthly"])
+            r = res["row"]
+            log(f"[done] {exp.id} {model} vs {base_model} seed {seed}: med|eps| {r['base_med_abs_eps']:.4f} -> "
+                f"{r['exp_med_abs_eps']:.4f} (CI of monthly diff {r['ci95_low']:+.4f}, {r['ci95_high']:+.4f})")  # fmt: skip
     board = pd.DataFrame(rows)
     cmp_dir = out / "comparison"
     if len(board):
         write_table(board, cmp_dir, "leaderboard", ".4f")
+        summary = seed_summary(board)
+        if len(summary):
+            write_table(summary, cmp_dir, "seed_summary", ".4f")
         write_table(pd.concat(dec, ignore_index=True), cmp_dir, "by_decade", ".4f")
         if any(len(s) for s in size):
             write_table(pd.concat(size, ignore_index=True), cmp_dir, "by_size", ".4f")

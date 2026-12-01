@@ -270,3 +270,19 @@ def test_cluster_runs_for_gbm_and_benchmarks():
     assert len(full.pred) > len(base.pred)  # every firm has a cluster: coverage rises
     with pytest.raises(ValueError):
         run_month(SPECS["IND_m2b"], month, _cluster_cfg("add"), seed=20230301)
+
+
+# ---- several seeds -----------------------------------------------------------------------------
+def test_five_seed_experiments_and_seed_summary():
+    exps = {e.id: e for e in registry.discover(ROOT)}
+    for exp_id in ("e1_l1_5s", "e4_rf_5s"):
+        assert len(exps[exp_id].cfg.seeds) == 5
+    assert exps["e1_l1_5s"].cfg.get("gbm.params.objective") == "regression_l1"
+    board = pd.DataFrame({
+        "experiment": ["x"] * 3, "model": ["RF_lnm2b"] * 3, "base_model": ["ML_lnm2b"] * 3,
+        "seed": [1, 2, 3], "base_med_abs_eps": [0.30, 0.30, 0.30], "exp_med_abs_eps": [0.29, 0.31, 0.28],
+        "delta_med_abs_eps": [-0.01, 0.01, -0.02], "improves": [True, False, True],
+    })  # fmt: skip
+    s = compare.seed_summary(board).iloc[0]
+    assert s["n_seeds"] == 3 and s["seeds_better"] == 2 and s["seeds_improve"] == 2
+    assert compare.seed_summary(board.iloc[:1]).empty  # one seed: no summary

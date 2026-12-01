@@ -187,7 +187,7 @@ def stage_status(cfg, args=None) -> None:
     """Which (model, seed) runs are complete."""
     rows = []
     for name in experiment_models(cfg) if is_experiment(cfg) else SPECS:
-        for seed in cfg.seeds if name in BASE_MODELS else [cfg.headline_seed]:
+        for seed in cfg.seeds if name in BASE_MODELS or is_experiment(cfg) else [cfg.headline_seed]:
             d = cfg.predictions_dir(name, seed)
             done = len(list(d.glob("year=*.parquet"))) if d.exists() else 0
             rows.append(

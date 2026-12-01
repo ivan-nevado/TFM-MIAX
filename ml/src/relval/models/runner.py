@@ -378,7 +378,10 @@ def train_models(cfg, models: list[str], seeds: list[int] | None = None, years: 
     written: dict[str, int] = {}
     for name in models:
         spec = SPECS[name]
-        model_seeds = seeds or (cfg.seeds if name in BASE_MODELS else [cfg.headline_seed])
+        # the replication trains only its base GBMs on every seed; an experiment lists its seeds on
+        # purpose, so every model it trains uses all of them
+        every_seed = name in BASE_MODELS or bool(cfg.get("experiment"))
+        model_seeds = seeds or (cfg.seeds if every_seed else [cfg.headline_seed])
         for seed in model_seeds:
             out_dir = cfg.predictions_dir(name, seed)
             pending = [y for y in years if force or not (out_dir / f"year={y}.parquet").exists()]
