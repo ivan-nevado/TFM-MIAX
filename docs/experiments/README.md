@@ -204,3 +204,31 @@ med(|ε|), with the change against the baseline. `improves` follows the reading 
 | `e2_w12_leaky` (diagnostic, invalid) | 0.0847 | 0.0864 | 0.0875 | |
 
 Full tables: `relval compare` writes `reports/experiments/comparison/`.
+
+### Results E3 and E4 (one seed, 1990-2019, run 2026-11-30/12-01)
+
+E4, random forest (all 421,392 firm-months, paired with the replication):
+
+| Model | vs GBM (replication) | vs CART (replication) | Improves on GBM |
+|---|---|---|---|
+| `RF_lnm2b` | 0.2759 → 0.2723 (−0.0037) | 0.3389 → 0.2723 | yes |
+| `RF_lnv2a` | 0.2909 → 0.2889 (−0.0021) | 0.3734 → 0.2889 | yes |
+| `RF_lnv2s` | 0.3080 → 0.3098 (+0.0018) | 0.4227 → 0.3098 | no |
+
+The forest gains most in the 1990s (lnm2b −0.0105) and in size quintiles 2-3, and loses in the
+smallest quintile and in the 2010s for lnv2s. `e1_l1` (GBM with L1 loss) is still lower in all
+three targets (0.2693 / 0.2871 / 0.3015).
+
+E3, data-driven industries. GBM (all firm-months): `add` +0.0006 to +0.0009 (CI includes zero:
+no effect); `replace` +0.0013 to +0.0023 (CI above zero: FF49 carries information the ratios do
+not). Benchmarks, `replace` (common firm-months; coverage = experiment rows / baseline rows):
+
+| Model | Coverage | Common sample | Everything valued |
+|---|---|---|---|
+| IND m2b / v2a / v2s | ×1.46 (all firms) | 0.397→0.358 / 0.454→0.407 / 0.577→0.525 | 0.366 / 0.398 / 0.516 |
+| BL m2b / v2a / v2s | ×1.60 | 0.562→0.525 / 0.533→0.482 / 0.582→0.535 | 0.511 / 0.461 / 0.531 |
+| RRV | ×2.30 | 0.287→0.285 (no change) | 0.320 |
+
+`fill`: IND predictions on the common sample are identical by construction, coverage ×1.37;
+BL improves (−0.009 to −0.020) because its pooled regression gains rows; RRV gains only 5%
+coverage (clusters of firms without SIC rarely reach 30 firms).
