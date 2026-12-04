@@ -229,6 +229,15 @@ not). Benchmarks, `replace` (common firm-months; coverage = experiment rows / ba
 | BL m2b / v2a / v2s | ×1.60 | 0.562→0.525 / 0.533→0.482 / 0.582→0.535 | 0.511 / 0.461 / 0.531 |
 | RRV | ×2.30 | 0.287→0.285 (no change) | 0.320 |
 
+Five seeds (`e1_l1_5s`, `e4_rf_5s`, run 2026-12-01/04; seed 1 copied from `e1_l1` / `e4_rf`
+and reproduced exactly). Each seed paired with the same seed of the replication's GBM
+(`comparison/seed_summary`):
+
+| Model | Mean difference of med(\|eps\|) | Range over seeds | Seeds that improve |
+|---|---|---|---|
+| RF lnm2b / lnv2a / lnv2s | −0.0039 / −0.0022 / +0.0012 | all of one sign per target | 5 / 5 / 0 |
+| GBM L1 lnm2b / lnv2a / lnv2s | −0.0073 / −0.0039 / −0.0062 | all negative | 5 / 5 / 5 |
+
 `fill`: IND predictions on the common sample are identical by construction, coverage ×1.37;
 BL improves (−0.009 to −0.020) because its pooled regression gains rows; RRV gains only 5%
 coverage (clusters of firms without SIC rarely reach 30 firms).
