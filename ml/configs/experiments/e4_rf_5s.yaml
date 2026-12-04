@@ -1,0 +1,21 @@
+# E4 repeated on the five seeds of the replication (same settings as e4_rf, which ran on one seed).
+extends: e4_rf.yaml
+run_name: experiments/e4_rf_5s
+
+experiment:
+  id: e4_rf_5s
+  family: E4 random forest
+  title: Random forest (500 trees, max_features 1/3, leaf size chosen on validation), five seeds
+  hypothesis: >
+    e4_rf beat the replication's GBM on the headline seed for lnm2b (-0.0037) and lnv2a (-0.0021)
+    but not lnv2s (+0.0018). If this is not an accident of one block assignment, each of the five
+    seeds, paired with the same seed of the replication's GBM, should show the same signs.
+  baseline: replication
+  models: [RF_lnm2b, RF_lnv2a, RF_lnv2s]
+  compare_to:
+    RF_lnm2b: [ML_lnm2b, CART_lnm2b]
+    RF_lnv2a: [ML_lnv2a, CART_lnv2a]
+    RF_lnv2s: [ML_lnv2s, CART_lnv2s]
+
+splits:
+  seeds: [20230301, 20230302, 20230303, 20230304, 20230305]

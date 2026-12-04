@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 from joblib import Parallel, delayed
 
+from relval.features import clusters
 from relval.features.registry import FEATURES
 from relval.io import read_parquet, read_partitioned, write_parquet
 from relval.models import window
@@ -25,6 +26,7 @@ from relval.models.benchmarks.ind import predict_ind
 from relval.models.cart import fit_predict_cart
 from relval.models.gbm import fit_gbm
 from relval.models.lasso import design_matrix, fit_predict_lasso
+from relval.models.rf import fit_predict_rf, rf_cfg
 from relval.models.specs import BASE_MODELS, SPECS, ModelSpec
 from relval.splits.blocks import add_blocks, firm_blocks, roles
 from relval.targets.multiples import target_values, to_equity_value, valuation_error
@@ -69,7 +71,11 @@ def gbm_inputs(
     categorical = cfg["gbm"].get("industry_categorical", True) and not spec.options.get(
         "industry_numeric", False
     )
-    return X, list(FEATURES), (["industry"] if categorical else [])
+    cols, cat = list(FEATURES), (["industry"] if categorical else [])
+    if "cluster" in df.columns:  # extension E3, mode 'add': one more categorical input
+        X = X.assign(cluster=df["cluster"].to_numpy())
+        cols, cat = [*cols, "cluster"], [*cat, "cluster"]
+    return X, cols, cat
 
 
 def sample_mask(spec: ModelSpec, df: pd.DataFrame, fit: np.ndarray, cfg: dict) -> np.ndarray:
@@ -168,6 +174,20 @@ def fit_gbm_block(
     return GbmBlock(model, X, cols, tr, te, n_hist)
 
 
+CLUSTER_KINDS = ("gbm", "ind", "bl", "ols_log", "rrv")  # models that use the industry
+
+
+def _clustered(spec: ModelSpec, df: pd.DataFrame, fit: np.ndarray, cfg: dict, seed: int) -> pd.DataFrame:
+    if spec.kind not in CLUSTER_KINDS:
+        raise ValueError(f"clusters are not defined for model {spec.name!r} (kinds {CLUSTER_KINDS})")
+    mode = clusters.clusters_cfg(cfg)["mode"]
+    if mode == "add" and spec.kind != "gbm":
+        raise ValueError("clusters.mode 'add' adds a GBM input: use 'replace' or 'fill' for benchmarks")
+    if window.uses_window(cfg):
+        raise ValueError("clusters and a training window together are not defined")
+    return clusters.with_clusters(df, fit, cfg, seed)
+
+
 def _run_block(spec: ModelSpec, df: pd.DataFrame, y: pd.Series, k: int, cfg: dict, seed: int, ctx: dict):
     """One test block. Returns (result frame indexed like df, shap frame or None, model dict or None)."""
     n_blocks = int(cfg["splits"]["n_blocks"])
@@ -178,6 +198,9 @@ def _run_block(spec: ModelSpec, df: pd.DataFrame, y: pd.Series, k: int, cfg: dic
     valid_y = ~np.isnan(yv)
     min_train = int(cfg["gbm"]["min_train_rows"])
     date = df["date"].iloc[0]
+    if clusters.uses_clusters(cfg):
+        # extension E3: data-driven industry fitted on this block's non-test rows (inputs only)
+        df = _clustered(spec, df, fit, cfg, block_seed(seed, date, k))
 
     if spec.kind == "gbm":
         blk = fit_gbm_block(spec, df, y, k, cfg, seed, ctx)
@@ -233,6 +256,15 @@ def _run_block(spec: ModelSpec, df: pd.DataFrame, y: pd.Series, k: int, cfg: dic
     if spec.kind == "bg":
         res = bg.predict_bg(df, fit, test, list(bench["bg_items"]), list(bench.get("bg_zero_fill") or []))
         return (res.assign(best_iteration=np.nan) if len(res) else None), None, None
+
+    if spec.kind == "rf":  # extension E4: same inputs and blocks as CART, missing values native
+        tr, va, te = train & valid_y, val & valid_y, test & valid_y
+        if tr.sum() < min_train or va.sum() < 5 or te.sum() == 0:
+            return None, None, None
+        X = df[FEATURES].to_numpy(dtype=float)
+        X[~np.isfinite(X)] = np.nan
+        yhat, leaf = fit_predict_rf(X, yv, tr, va, te, rf_cfg(cfg), block_seed(seed, date, k))
+        return _frame(df.index[te], yhat, int(tr.sum()), yv[tr].mean(), m[tr].mean(), leaf), None, None
 
     if spec.kind in ("lasso", "cart"):
         mask = valid_y & sample_mask(spec, df, fit, cfg)
@@ -346,7 +378,10 @@ def train_models(cfg, models: list[str], seeds: list[int] | None = None, years: 
     written: dict[str, int] = {}
     for name in models:
         spec = SPECS[name]
-        model_seeds = seeds or (cfg.seeds if name in BASE_MODELS else [cfg.headline_seed])
+        # the replication trains only its base GBMs on every seed; an experiment lists its seeds on
+        # purpose, so every model it trains uses all of them
+        every_seed = name in BASE_MODELS or bool(cfg.get("experiment"))
+        model_seeds = seeds or (cfg.seeds if every_seed else [cfg.headline_seed])
         for seed in model_seeds:
             out_dir = cfg.predictions_dir(name, seed)
             pending = [y for y in years if force or not (out_dir / f"year={y}.parquet").exists()]

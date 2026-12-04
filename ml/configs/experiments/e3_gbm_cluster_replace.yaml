@@ -1,0 +1,22 @@
+# E3b. GBM with the SIC/FF49 industry replaced by a data-driven industry.
+extends: _common.yaml
+run_name: experiments/e3_gbm_cluster_replace
+
+experiment:
+  id: e3_gbm_cluster_replace
+  family: E3 data-driven industries
+  title: GBM with the FF49 industry replaced by a cluster of accounting ratios (k = 20)
+  hypothesis: >
+    If a cluster of accounting ratios captures what the industry tells the GBM, replacing FF49 by
+    the cluster should leave med(|eps|) within seed noise of the replication, so a data-driven
+    industry is a valid substitute where SIC is missing or out of date. A clear loss would mean the
+    SIC industry carries information (products, markets) that ratios do not.
+  baseline: replication
+  models: [ML_lnm2b, ML_lnv2a, ML_lnv2s]
+
+clusters:
+  enabled: true
+  mode: replace
+  k: 20
+  n_components: 10
+  n_init: 10

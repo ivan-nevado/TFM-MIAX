@@ -185,3 +185,104 @@ def test_comparison_is_paired_on_the_same_firm_months():
     assert np.allclose(e["eps"], b["eps"] / 2)
     lo, hi = compare.bootstrap_mean_ci(np.full(50, -0.01))
     assert lo == pytest.approx(-0.01) and hi == pytest.approx(-0.01)
+
+
+# ---- E4: random forest -----------------------------------------------------------------------
+def test_rf_uses_only_train_and_validation_and_handles_missing_inputs():
+    from relval.models.rf import fit_predict_rf
+
+    rng = np.random.default_rng(0)
+    X = rng.normal(size=(400, 5))
+    y = X[:, 0] + 0.1 * rng.normal(size=400)
+    X[rng.random(X.shape) < 0.2] = np.nan  # missing inputs, no imputation
+    train, val, test = np.zeros(400, bool), np.zeros(400, bool), np.zeros(400, bool)
+    train[:240], val[240:320], test[320:] = True, True, True
+    rf = {"n_estimators": 50, "max_features": 1 / 3, "min_samples_leaf_grid": [1, 5, 20]}
+    yhat, leaf = fit_predict_rf(X, y, train, val, test, rf, seed=1)
+    assert len(yhat) == test.sum() and leaf in (1, 5, 20)
+    # changing the test targets cannot change anything (they are never used)
+    y2 = y.copy()
+    y2[test] = 1e6
+    yhat2, leaf2 = fit_predict_rf(X, y2, train, val, test, rf, seed=1)
+    assert leaf2 == leaf and np.allclose(yhat, yhat2)
+
+
+def test_rf_month_predicts_every_test_firm_once():
+    month = _panel(n_firms=300, months=1).drop(columns=[])
+    cfg = {**_cfg(), "training_window": {"months": 1},
+           "rf": {"n_estimators": 20, "max_features": 1 / 3, "min_samples_leaf_grid": [5]}}  # fmt: skip
+    res = run_month(SPECS["RF_lnm2b"], month, cfg, seed=20230301)
+    assert res.pred["id"].is_unique and len(res.pred) == len(month)
+    assert (res.pred["best_iteration"] == 5).all()  # the chosen leaf size is recorded
+
+
+def test_rf_experiment_is_compared_with_gbm_and_cart():
+    exp = {e.id: e for e in registry.discover(ROOT)}["e4_rf"]
+    assert exp.baseline_models("RF_lnm2b") == ["ML_lnm2b", "CART_lnm2b"]
+    assert exp.baseline_models("ML_lnm2b") == ["ML_lnm2b"]  # default: same name
+    assert SPECS["RF_lnm2b"].group == "extension"
+
+
+# ---- E3: data-driven industries ---------------------------------------------------------------
+def _cluster_cfg(mode: str) -> dict:
+    return {**_cfg(), "training_window": {"months": 1},
+            "benchmarks": {"ind_min_firms": 5, "rrv_min_firms": 30},
+            "clusters": {"enabled": True, "mode": mode, "k": 8, "n_components": 5, "n_init": 3}}  # fmt: skip
+
+
+def test_clusters_are_fitted_without_the_test_rows():
+    from relval.features.clusters import CLUSTER_FEATURES, assign_clusters
+
+    month = _panel(n_firms=300, months=1)
+    fit = np.ones(300, bool)
+    fit[240:] = False
+    cfg = _cluster_cfg("replace")
+    a = assign_clusters(month, fit, cfg, seed=3)
+    changed = month.copy()
+    changed.loc[240:, CLUSTER_FEATURES] = 1e9  # test rows' inputs cannot move the clustering
+    b = assign_clusters(changed, fit, cfg, seed=3)
+    assert (a[:240] == b[:240]).all()
+    assert len(np.unique(a)) == 8
+
+
+def test_cluster_modes():
+    from relval.features.clusters import FILL_OFFSET, with_clusters
+
+    month = _panel(n_firms=300, months=1)
+    month.loc[:99, "industry"] = np.nan
+    fit = np.ones(300, bool)
+    filled = with_clusters(month, fit, _cluster_cfg("fill"), seed=1)
+    assert filled["industry"].notna().all()
+    assert (filled.loc[100:, "industry"] == month.loc[100:, "industry"]).all()  # SIC kept
+    assert (filled.loc[:99, "industry"] >= FILL_OFFSET).all()
+    added = with_clusters(month, fit, _cluster_cfg("add"), seed=1)
+    assert "cluster" in added and added["industry"].equals(month["industry"])
+
+
+def test_cluster_runs_for_gbm_and_benchmarks():
+    month = _panel(n_firms=300, months=1)
+    month.loc[:99, "industry"] = np.nan
+    res = run_month(SPECS["ML_lnm2b"], month, _cluster_cfg("add"), seed=20230301,
+                    ctx={"want_shap": True})  # fmt: skip
+    assert len(res.pred) == 300 and "cluster" in res.shap.columns
+    base = run_month(SPECS["IND_m2b"], month, {**_cluster_cfg("replace"), "clusters": {"enabled": False}}, 20230301)
+    full = run_month(SPECS["IND_m2b"], month, _cluster_cfg("replace"), seed=20230301)
+    assert len(full.pred) > len(base.pred)  # every firm has a cluster: coverage rises
+    with pytest.raises(ValueError):
+        run_month(SPECS["IND_m2b"], month, _cluster_cfg("add"), seed=20230301)
+
+
+# ---- several seeds -----------------------------------------------------------------------------
+def test_five_seed_experiments_and_seed_summary():
+    exps = {e.id: e for e in registry.discover(ROOT)}
+    for exp_id in ("e1_l1_5s", "e4_rf_5s"):
+        assert len(exps[exp_id].cfg.seeds) == 5
+    assert exps["e1_l1_5s"].cfg.get("gbm.params.objective") == "regression_l1"
+    board = pd.DataFrame({
+        "experiment": ["x"] * 3, "model": ["RF_lnm2b"] * 3, "base_model": ["ML_lnm2b"] * 3,
+        "seed": [1, 2, 3], "base_med_abs_eps": [0.30, 0.30, 0.30], "exp_med_abs_eps": [0.29, 0.31, 0.28],
+        "delta_med_abs_eps": [-0.01, 0.01, -0.02], "improves": [True, False, True],
+    })  # fmt: skip
+    s = compare.seed_summary(board).iloc[0]
+    assert s["n_seeds"] == 3 and s["seeds_better"] == 2 and s["seeds_improve"] == 2
+    assert compare.seed_summary(board.iloc[:1]).empty  # one seed: no summary

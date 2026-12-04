@@ -37,6 +37,11 @@ Nothing of the replication is overwritten: experiments only write under `experim
 | `e2_w12_firmblocks` | E2 training window | window with blocks per firm | `e2_firmblocks_w1` |
 | `e2_w12_leaky` | E2 **diagnostic** | window with no guard: measures the leak. Never a result | replication |
 | `e12_l1_w12` | E1+E2 | L1 and the window together (run after reading E1 and E2) | replication |
+| `e3_gbm_cluster_add` | E3 data-driven industries | GBM + `cluster` as an extra categorical input | replication |
+| `e3_gbm_cluster_replace` | E3 data-driven industries | GBM with FF49 replaced by `cluster` | replication |
+| `e3_bench_cluster_replace` | E3 data-driven industries | IND, BL, RRV with FF49 replaced by `cluster` | replication |
+| `e3_bench_cluster_fill` | E3 data-driven industries | IND, BL, RRV: FF49 where present, `100 + cluster` where missing | replication |
+| `e4_rf` | E4 random forest | `RF_*`: 500 trees, `max_features` 1/3, leaf size from {1, 5, 20} chosen on validation | replication's GBM **and** CART (`compare_to`) |
 
 Notes on the method:
 
@@ -48,6 +53,21 @@ Notes on the method:
   recognise the firm it values. `n_train` in the predictions counts every training row; the
   R²oos reference mean stays month t's training mean, so R²oos is comparable with the baseline.
   The first 11 months of 1990 have a shorter window (the panel starts in 1990-01).
+- **E3.** `features/clusters.py`. Per month and test block: percentile ranks of the
+  business-model ratio categories (profitability, efficiency, liquidity, solvency,
+  capitalization, financial soundness; not growth, size, industry, beta or anything from prices),
+  ranked against the non-test rows with missing = 0.5, PCA to 10 components and k-means with
+  k = 20, all fitted on the non-test rows (inputs only, never targets). Test rows get the nearest
+  centroid. Coverage matters as much as error here: `compare` reports `coverage_vs_base` and the
+  experiment's error on everything it values (`exp_all_*`). Under `fill` the predictions on the
+  common firm-months are identical by construction; read `exp_all_*`. Peer weights are skipped.
+  Submit with `-Group base` (GBM) or `-Group benchmarks` and `-NoReport`.
+- **E4.** A new model kind (`models/rf.py`, group `extension`, never trained by the replication's
+  `--group all`). Same inputs (97, industry as a number, as CART), blocks and training rows as the
+  GBM; missing inputs handled natively by scikit-learn. `best_iteration` stores the chosen
+  `min_samples_leaf`. `experiment.compare_to` pairs each `RF_*` with `ML_*` and `CART_*` of the
+  replication. Submit with `-Group extension -NoReport` (the report and peer stages are built for
+  GBMs); `compare` does not need the report.
 - Decisions fixed before seeing any result: Huber delta 0.5, window 12 months, no lag decay.
   Change them only as a new experiment file, never by editing one that has run.
 
@@ -184,3 +204,40 @@ med(|ε|), with the change against the baseline. `improves` follows the reading 
 | `e2_w12_leaky` (diagnostic, invalid) | 0.0847 | 0.0864 | 0.0875 | |
 
 Full tables: `relval compare` writes `reports/experiments/comparison/`.
+
+### Results E3 and E4 (one seed, 1990-2019, run 2026-11-30/12-01)
+
+E4, random forest (all 421,392 firm-months, paired with the replication):
+
+| Model | vs GBM (replication) | vs CART (replication) | Improves on GBM |
+|---|---|---|---|
+| `RF_lnm2b` | 0.2759 → 0.2723 (−0.0037) | 0.3389 → 0.2723 | yes |
+| `RF_lnv2a` | 0.2909 → 0.2889 (−0.0021) | 0.3734 → 0.2889 | yes |
+| `RF_lnv2s` | 0.3080 → 0.3098 (+0.0018) | 0.4227 → 0.3098 | no |
+
+The forest gains most in the 1990s (lnm2b −0.0105) and in size quintiles 2-3, and loses in the
+smallest quintile and in the 2010s for lnv2s. `e1_l1` (GBM with L1 loss) is still lower in all
+three targets (0.2693 / 0.2871 / 0.3015).
+
+E3, data-driven industries. GBM (all firm-months): `add` +0.0006 to +0.0009 (CI includes zero:
+no effect); `replace` +0.0013 to +0.0023 (CI above zero: FF49 carries information the ratios do
+not). Benchmarks, `replace` (common firm-months; coverage = experiment rows / baseline rows):
+
+| Model | Coverage | Common sample | Everything valued |
+|---|---|---|---|
+| IND m2b / v2a / v2s | ×1.46 (all firms) | 0.397→0.358 / 0.454→0.407 / 0.577→0.525 | 0.366 / 0.398 / 0.516 |
+| BL m2b / v2a / v2s | ×1.60 | 0.562→0.525 / 0.533→0.482 / 0.582→0.535 | 0.511 / 0.461 / 0.531 |
+| RRV | ×2.30 | 0.287→0.285 (no change) | 0.320 |
+
+Five seeds (`e1_l1_5s`, `e4_rf_5s`, run 2026-12-01/04; seed 1 copied from `e1_l1` / `e4_rf`
+and reproduced exactly). Each seed paired with the same seed of the replication's GBM
+(`comparison/seed_summary`):
+
+| Model | Mean difference of med(\|eps\|) | Range over seeds | Seeds that improve |
+|---|---|---|---|
+| RF lnm2b / lnv2a / lnv2s | −0.0039 / −0.0022 / +0.0012 | all of one sign per target | 5 / 5 / 0 |
+| GBM L1 lnm2b / lnv2a / lnv2s | −0.0073 / −0.0039 / −0.0062 | all negative | 5 / 5 / 5 |
+
+`fill`: IND predictions on the common sample are identical by construction, coverage ×1.37;
+BL improves (−0.009 to −0.020) because its pooled regression gains rows; RRV gains only 5%
+coverage (clusters of firms without SIC rarely reach 30 firms).

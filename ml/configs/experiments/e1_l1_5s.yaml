@@ -1,0 +1,17 @@
+# E1a repeated on the five seeds of the replication (same settings as e1_l1, which ran on one seed).
+extends: e1_l1.yaml
+run_name: experiments/e1_l1_5s
+
+experiment:
+  id: e1_l1_5s
+  family: E1 robust loss
+  title: GBM with L1 loss (regression_l1), five seeds
+  hypothesis: >
+    e1_l1 lowered med(|eps|) on the headline seed by 0.004-0.007. If the gain comes from the loss
+    and not from one block assignment, every one of the five seeds, each paired with the same seed
+    of the replication, should show a lower med(|eps|) for all three targets.
+  baseline: replication
+  models: [ML_lnm2b, ML_lnv2a, ML_lnv2s]
+
+splits:
+  seeds: [20230301, 20230302, 20230303, 20230304, 20230305]
