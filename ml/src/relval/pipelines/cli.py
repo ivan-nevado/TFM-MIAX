@@ -95,6 +95,10 @@ def _parse_years(text: str | None, cfg) -> list[int]:
     return [int(y) for y in text.split(",")]
 
 
+def _group_rank(group: str) -> int:
+    return GROUP_ORDER.index(group) if group in GROUP_ORDER else len(GROUP_ORDER)
+
+
 def stage_train(cfg, args=None) -> None:
     from relval.models.runner import train_models
 
@@ -111,7 +115,9 @@ def stage_train(cfg, args=None) -> None:
     unknown = [m for m in models if m not in SPECS]
     if unknown:
         raise SystemExit(f"unknown models: {unknown}")
-    models.sort(key=lambda m: (GROUP_ORDER.index(SPECS[m].group), m not in BASE_MODELS))
+    # "extension" models (experiments only) are not in GROUP_ORDER, so `--group all` of the
+    # replication never trains them; they sort last
+    models.sort(key=lambda m: (_group_rank(SPECS[m].group), m not in BASE_MODELS))
     seeds = [int(s) for s in args.seeds.split(",")] if getattr(args, "seeds", None) else None
     years = _parse_years(getattr(args, "years", None), cfg)
     if not cfg.panel_path().exists():
@@ -129,9 +135,12 @@ def stage_peers(cfg, args=None) -> None:
 
     # The peer-weight identity (paper, appendix A.3) holds for the L2 loss on one month's training
     # firms. L1/Huber leaves are not residual means and a training window adds past rows: skip.
+    from relval.features import clusters
+
     objective = str(cfg.get("gbm.params.objective", "regression"))
-    if objective not in ("regression", "regression_l2", "l2") or window.uses_window(cfg.data):
-        log(f"[skip] peers: not defined for objective={objective!r} or a training window")
+    if (objective not in ("regression", "regression_l2", "l2") or window.uses_window(cfg.data)
+            or clusters.uses_clusters(cfg.data)):  # fmt: skip
+        log(f"[skip] peers: not defined for objective={objective!r}, a training window or clusters")
         return
     with manifest(cfg, "peers") as info:
         info["rows"] = explain.run(cfg, log)
@@ -178,7 +187,7 @@ def stage_status(cfg, args=None) -> None:
     """Which (model, seed) runs are complete."""
     rows = []
     for name in experiment_models(cfg) if is_experiment(cfg) else SPECS:
-        for seed in cfg.seeds if name in BASE_MODELS else [cfg.headline_seed]:
+        for seed in cfg.seeds if name in BASE_MODELS or is_experiment(cfg) else [cfg.headline_seed]:
             d = cfg.predictions_dir(name, seed)
             done = len(list(d.glob("year=*.parquet"))) if d.exists() else 0
             rows.append(

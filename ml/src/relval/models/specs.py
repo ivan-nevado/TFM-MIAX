@@ -12,9 +12,9 @@ MULTS = ["m2b", "v2a", "v2s"]
 @dataclass
 class ModelSpec:
     name: str
-    kind: str  # gbm | ind | bl | ols_log | rrv | bg | hp | lasso | cart
+    kind: str  # gbm | ind | bl | ols_log | rrv | bg | hp | lasso | cart | rf
     target: str  # lnm2b lnv2a lnv2s | m2b v2a v2s | lnM | M
-    group: str  # base | benchmarks | recon | robust | sensitivity
+    group: str  # base | benchmarks | recon | robust | sensitivity | extension (experiments only)
     features: str = "ml97"  # ml97 | bl10
     sample: str = "all"  # all | bl (10 BL variables present) | nm (all 97 present) | listed
     split: str = "60_20_20"  # 60_20_20 | 80_20 (no validation set, 20 trees) | fit4 (benchmarks)
@@ -77,6 +77,8 @@ def build_specs() -> dict[str, ModelSpec]:
                     options={"beta_column": f"CAPMbeta_{months}"},
                 )
             )
+        # ---- extensions (not in the paper; trained only by experiment configs) ------------
+        specs.append(ModelSpec(f"RF_{t}", "rf", t, "extension", label=f"Random forest : ML vars -> ln({m})"))
     specs.append(ModelSpec("RRV", "rrv", "lnM", "benchmarks", split="fit4"))
     specs.append(ModelSpec("BG", "bg", "M", "benchmarks", split="fit4"))
     specs.append(ModelSpec("GBMALT_lnM", "gbm", "lnM", "robust"))

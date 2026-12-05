@@ -9,6 +9,8 @@ An experiment config has an ``experiment`` block:
       hypothesis: ...                # written before the run, never edited after seeing results
       baseline: replication          # run whose predictions it is compared with
       models: [ML_lnm2b, ML_lnv2a, ML_lnv2s]
+      compare_to:                    # optional: baseline models of another name (default: same name)
+        RF_lnm2b: [ML_lnm2b, CART_lnm2b]
 """
 
 from __future__ import annotations
@@ -32,6 +34,11 @@ class Experiment:
     baseline: str
     models: list[str]
     cfg: Config
+    compare_to: dict[str, list[str]] | None = None
+
+    def baseline_models(self, model: str) -> list[str]:
+        """Baseline models paired with ``model`` (default: the model of the same name)."""
+        return list((self.compare_to or {}).get(model) or [model])
 
     @property
     def config_name(self) -> str:
@@ -61,6 +68,14 @@ def validate(cfg: Config) -> Experiment:
     unknown = [m for m in models if m not in SPECS]
     if unknown:
         problems.append(f"unknown models {unknown}")
+    compare_to = {str(k): [str(v) for v in (vs if isinstance(vs, list) else [vs])]
+                  for k, vs in (meta.get("compare_to") or {}).items()}  # fmt: skip
+    for model, bases in compare_to.items():
+        if model not in models:
+            problems.append(f"compare_to names {model!r}, which is not in experiment.models")
+        bad = [b for b in bases if b not in SPECS]
+        if bad:
+            problems.append(f"compare_to {model!r}: unknown baseline models {bad}")
     if problems:
         raise ValueError(f"invalid experiment config {cfg.source_file}: " + "; ".join(problems))
     return Experiment(
@@ -71,6 +86,7 @@ def validate(cfg: Config) -> Experiment:
         baseline=str(meta.get("baseline", "replication")),
         models=models,
         cfg=cfg,
+        compare_to=compare_to or None,
     )
 
 
