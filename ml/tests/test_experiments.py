@@ -265,7 +265,9 @@ def test_cluster_runs_for_gbm_and_benchmarks():
     res = run_month(SPECS["ML_lnm2b"], month, _cluster_cfg("add"), seed=20230301,
                     ctx={"want_shap": True})  # fmt: skip
     assert len(res.pred) == 300 and "cluster" in res.shap.columns
-    base = run_month(SPECS["IND_m2b"], month, {**_cluster_cfg("replace"), "clusters": {"enabled": False}}, 20230301)
+    base = run_month(
+        SPECS["IND_m2b"], month, {**_cluster_cfg("replace"), "clusters": {"enabled": False}}, 20230301
+    )
     full = run_month(SPECS["IND_m2b"], month, _cluster_cfg("replace"), seed=20230301)
     assert len(full.pred) > len(base.pred)  # every firm has a cluster: coverage rises
     with pytest.raises(ValueError):

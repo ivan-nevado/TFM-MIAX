@@ -9,6 +9,8 @@ manifest (config, git commit, library versions, seeds, row counts, timings).
     relval report       tables, figures and REPLICATION_REPORT.md
     relval replicate    everything above, in order
     relval compare      every experiment (ml/configs/experiments) against the replication
+    relval blend        E5: offline blend of two stored prediction sets (no training)
+    relval tune         E6a: random search of GBM hyperparameters on the validation blocks
     relval run-name     print the run name of --config (used by the AWS Batch entry point)
 
 Experiments: pass an experiment config, e.g. ``relval train --config experiments/e1_l1.yaml``.
@@ -105,6 +107,8 @@ def stage_train(cfg, args=None) -> None:
     groups = (getattr(args, "group", None) or "all").split(",")
     names = getattr(args, "models", None)
     models = names.split(",") if names else models_in_groups(GROUP_ORDER if "all" in groups else groups)
+    if cfg.get("tuning"):
+        raise SystemExit("this config describes a hyperparameter search: run `relval tune`, not train")
     if is_experiment(cfg) and not names:
         # an experiment never trains the whole registry by accident: --group only narrows its list
         registry.validate(cfg)
@@ -115,6 +119,12 @@ def stage_train(cfg, args=None) -> None:
     unknown = [m for m in models if m not in SPECS]
     if unknown:
         raise SystemExit(f"unknown models: {unknown}")
+    offline = [m for m in models if SPECS[m].kind in ("blend", "blend_val")]
+    if offline:  # extension E5: built from stored predictions by `relval blend`, never trained
+        log(f"[skip] {', '.join(offline)}: built by `relval blend` after training")
+        models = [m for m in models if m not in offline]
+        if not models:
+            raise SystemExit("this experiment has nothing to train: run `relval blend`")
     # "extension" models (experiments only) are not in GROUP_ORDER, so `--group all` of the
     # replication never trains them; they sort last
     models.sort(key=lambda m: (_group_rank(SPECS[m].group), m not in BASE_MODELS))
@@ -130,17 +140,20 @@ def stage_train(cfg, args=None) -> None:
 
 
 def stage_peers(cfg, args=None) -> None:
-    from relval.models import window
-    from relval.pipelines import explain
-
     # The peer-weight identity (paper, appendix A.3) holds for the L2 loss on one month's training
     # firms. L1/Huber leaves are not residual means and a training window adds past rows: skip.
     from relval.features import clusters
+    from relval.models import window
+    from relval.pipelines import explain
 
     objective = str(cfg.get("gbm.params.objective", "regression"))
     if (objective not in ("regression", "regression_l2", "l2") or window.uses_window(cfg.data)
-            or clusters.uses_clusters(cfg.data)):  # fmt: skip
-        log(f"[skip] peers: not defined for objective={objective!r}, a training window or clusters")
+            or clusters.uses_clusters(cfg.data) or cfg.get("gbm.params_by_target")):  # fmt: skip
+        # E6a: bagging, feature fraction and leaf penalties break the identity as well
+        log(
+            f"[skip] peers: not defined for objective={objective!r}, a training window, clusters or tuned "
+            "hyperparameters"
+        )
         return
     with manifest(cfg, "peers") as info:
         info["rows"] = explain.run(cfg, log)
@@ -179,6 +192,28 @@ def stage_compare(cfg, args=None) -> None:
         info["rows"] = compare.run(log, root=cfg.root)
 
 
+def stage_blend(cfg, args=None) -> None:
+    """E5: offline blends of stored predictions of the baseline run (no training)."""
+    from relval.experiments import offline_blend
+
+    with manifest(cfg, "blend") as info:
+        info["rows"] = offline_blend.run(cfg, log)
+
+
+def stage_tune(cfg, args=None) -> None:
+    """E6a: random search of GBM hyperparameters, scored on validation blocks only."""
+    import os
+
+    from relval.experiments import tune
+
+    # AWS Batch array: child i of n searches months i, i+n, ...; `--summarize` merges the parts
+    n_parts = int(os.environ.get("RELVAL_TUNE_PARTS", "0"))
+    part = (int(os.environ.get("AWS_BATCH_JOB_ARRAY_INDEX", "0")), n_parts) if n_parts > 1 else None
+    summarize = bool(getattr(args, "summarize", False))
+    with manifest(cfg, "tune") as info:
+        info["rows"] = tune.run(cfg, log, part=None if summarize else part, summarize_only=summarize)
+
+
 def stage_run_name(cfg, args=None) -> None:
     print(cfg.run_name)
 
@@ -205,7 +240,7 @@ def stage_status(cfg, args=None) -> None:
 STAGES = {
     "external": stage_external, "ingest": stage_ingest, "panel": stage_panel, "train": stage_train,
     "peers": stage_peers, "report": stage_report, "replicate": stage_replicate, "status": stage_status,
-    "compare": stage_compare, "run-name": stage_run_name,
+    "compare": stage_compare, "run-name": stage_run_name, "blend": stage_blend, "tune": stage_tune,
 }  # fmt: skip
 
 
@@ -229,6 +264,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--years", default=None, help="train: 1990-1999 or 1990,1991 (default: whole period)")
     parser.add_argument("--force", action="store_true", help="recompute finished work")
     parser.add_argument("--skip-existing", action="store_true", help="panel: keep an existing panel")
+    parser.add_argument(
+        "--summarize", action="store_true", help="tune: merge the parts written by an array job"
+    )
     args = parser.parse_args(argv)
     cfg = load_config(args.config)
     STAGES[args.stage](cfg, args)

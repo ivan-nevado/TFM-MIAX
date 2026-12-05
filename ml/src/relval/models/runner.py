@@ -23,8 +23,10 @@ from relval.models import window
 from relval.models.benchmarks import bg, hp, rrv
 from relval.models.benchmarks.bl import BL_FEATURES, bl_features, ols_fit_predict
 from relval.models.benchmarks.ind import predict_ind
+from relval.models.blend import blend_cfg, lasso_design_imputed, lasso_val_test
 from relval.models.cart import fit_predict_cart
-from relval.models.gbm import fit_gbm
+from relval.models.cb import cb_cfg, fit_predict_catboost
+from relval.models.gbm import fit_gbm, gbm_cfg_for
 from relval.models.lasso import design_matrix, fit_predict_lasso
 from relval.models.rf import fit_predict_rf, rf_cfg
 from relval.models.specs import BASE_MODELS, SPECS, ModelSpec
@@ -43,6 +45,7 @@ class MonthResult:
     pred: pd.DataFrame
     shap: pd.DataFrame | None = None
     models: list[dict] = field(default_factory=list)
+    parts: pd.DataFrame | None = None  # extension E5: validation and test predictions of the components
 
 
 def _frame(index, yhat, n_train, mean_y, mean_m, best_iteration=np.nan) -> pd.DataFrame:
@@ -157,7 +160,17 @@ def fit_gbm_block(
         tr = tr | va
         if rounds is None or tr.sum() < min_train or te.sum() == 0:
             return None
-        model = fit_gbm(X[tr], yv[tr], None, None, cols, cfg["gbm"], bseed, cat, fixed_rounds=int(rounds))
+        model = fit_gbm(
+            X[tr],
+            yv[tr],
+            None,
+            None,
+            cols,
+            gbm_cfg_for(cfg["gbm"], spec.target),
+            bseed,
+            cat,
+            fixed_rounds=int(rounds),
+        )
         return GbmBlock(model, X, cols, tr, te)
 
     X_fit, y_fit, w_fit, n_hist = X[tr], yv[tr], None, 0
@@ -170,11 +183,13 @@ def fit_gbm_block(
             w_fit = np.concatenate([np.ones(int(tr.sum())), wh])
     if len(y_fit) < min_train or va.sum() < 5 or te.sum() == 0:
         return None
-    model = fit_gbm(X_fit, y_fit, X[va], yv[va], cols, cfg["gbm"], bseed, cat, w_train=w_fit)
+    gcfg = gbm_cfg_for(cfg["gbm"], spec.target)  # extension E6a: per-target hyperparameters (default: paper)
+    model = fit_gbm(X_fit, y_fit, X[va], yv[va], cols, gcfg, bseed, cat, w_train=w_fit)
     return GbmBlock(model, X, cols, tr, te, n_hist)
 
 
 CLUSTER_KINDS = ("gbm", "ind", "bl", "ols_log", "rrv")  # models that use the industry
+OFFLINE_KINDS = ("blend", "blend_val")  # extension E5: built by `relval blend`, never trained
 
 
 def _clustered(spec: ModelSpec, df: pd.DataFrame, fit: np.ndarray, cfg: dict, seed: int) -> pd.DataFrame:
@@ -257,6 +272,47 @@ def _run_block(spec: ModelSpec, df: pd.DataFrame, y: pd.Series, k: int, cfg: dic
         res = bg.predict_bg(df, fit, test, list(bench["bg_items"]), list(bench.get("bg_zero_fill") or []))
         return (res.assign(best_iteration=np.nan) if len(res) else None), None, None
 
+    if spec.kind == "lasso_all":  # extension E5: LASSO on every firm, plus the paper's GBM as its partner
+        # Both are fitted on the training block; the LASSO penalty is chosen on the validation
+        # block. The predictions are the LASSO's; the validation and test predictions of both are
+        # kept (``parts``) so that `relval blend` can choose ONE weight per target on validation.
+        blk = fit_gbm_block(spec, df, y, k, cfg, seed, ctx)
+        if blk is None:
+            return None, None, None
+        tr, te = blk.train, blk.test
+        va = val & valid_y & sample_mask(spec, df, fit, cfg)
+        if va.sum() < 5:
+            return None, None, None
+        Z = lasso_design_imputed(df[[f for f in FEATURES if f != "industry"]].to_numpy(dtype=float),
+                                 df["industry"].to_numpy(dtype=float), tr, blend_cfg(cfg)["winsor"])  # fmt: skip
+        lasso_va, lasso_te = lasso_val_test(Z, yv, tr, va, te, int(bench["lasso_n_alphas"]))
+        gbm_va, gbm_te = blk.model.predict(blk.X[va]), blk.model.predict(blk.X[te])
+        ids = df["id"].to_numpy()
+        parts = pd.concat([
+            pd.DataFrame({"id": ids[va], "date": date, "block": k, "role": "validation", "y": yv[va],
+                          "gbm": gbm_va, "lasso": lasso_va}),
+            pd.DataFrame({"id": ids[te], "date": date, "block": k, "role": "test", "y": yv[te],
+                          "gbm": gbm_te, "lasso": lasso_te}),
+        ], ignore_index=True)  # fmt: skip
+        res = _frame(df.index[te], lasso_te, int(tr.sum()), yv[tr].mean(), m[tr].mean(), np.nan)
+        return res, None, {"parts": parts}
+
+    if spec.kind == "catboost":  # extension E6b: CatBoost, trees chosen on validation
+        tr, va, te = train & valid_y, val & valid_y, test & valid_y
+        if tr.sum() < min_train or va.sum() < 5 or te.sum() == 0:
+            return None, None, None
+        Xdf, cols, cat = gbm_inputs(spec, df, fit, cfg)
+        X = Xdf.to_numpy(dtype=float)
+        X[~np.isfinite(X)] = np.nan
+        yhat, trees = fit_predict_catboost(X, yv, cols, cat[0] if cat else None, tr, va, te, cb_cfg(cfg),
+                                           block_seed(seed, date, k))  # fmt: skip
+        return _frame(df.index[te], yhat, int(tr.sum()), yv[tr].mean(), m[tr].mean(), trees), None, None
+
+    if spec.kind in OFFLINE_KINDS:
+        raise ValueError(
+            f"{spec.name} is an offline blend of stored predictions: run `relval blend`, not train"
+        )
+
     if spec.kind == "rf":  # extension E4: same inputs and blocks as CART, missing values native
         tr, va, te = train & valid_y, val & valid_y, test & valid_y
         if tr.sum() < min_train or va.sum() < 5 or te.sum() == 0:
@@ -300,7 +356,7 @@ def run_month(
         df = df[df["origen"] == "final"].reset_index(drop=True)
     y = target_values(df, spec.target)
 
-    results, shaps, models = [], [], []
+    results, shaps, models, parts = [], [], [], []
     for k in range(n_blocks):
         res, shap, saved = _run_block(spec, df, y, k, cfg, seed, ctx)
         if res is None or len(res) == 0:
@@ -308,7 +364,9 @@ def run_month(
         results.append(res[RESULT_COLUMNS])
         if shap is not None:
             shaps.append(shap)
-        if saved is not None:
+        if saved is not None and "parts" in saved:
+            parts.append(saved["parts"])
+        elif saved is not None:
             models.append(saved)
 
     if not results:
@@ -331,7 +389,8 @@ def run_month(
         s = pd.concat(shaps)
         ident = df.loc[s.index, ["id", "date", "block"]].reset_index(drop=True)
         shap_df = pd.concat([ident, s.reset_index(drop=True)], axis=1)
-    return MonthResult(pred[PRED_COLUMNS], shap_df, models)
+    parts_df = pd.concat(parts, ignore_index=True) if parts else None
+    return MonthResult(pred[PRED_COLUMNS], shap_df, models, parts_df)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -433,6 +492,14 @@ def train_models(cfg, models: list[str], seeds: list[int] | None = None, years: 
                     r.shap for r in results if r.shap is not None and r.shap["date"].iloc[0].year == year
                 ]
                 mods = [m for r in results for m in r.models if m["date"].year == year]
+                parts = [
+                    r.parts for r in results if r.parts is not None and r.parts["date"].iloc[0].year == year
+                ]
+                if parts:  # extension E5: component predictions for `relval blend`
+                    write_parquet(
+                        pd.concat(parts, ignore_index=True),
+                        cfg.artifacts_dir("blend_parts", name, seed) / f"year={year}.parquet",
+                    )
                 if shaps:
                     write_parquet(
                         pd.concat(shaps, ignore_index=True),

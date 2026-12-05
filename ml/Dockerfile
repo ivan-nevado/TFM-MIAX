@@ -15,7 +15,7 @@ WORKDIR /workspace
 ENV RELVAL_ROOT=/workspace
 COPY ml/pyproject.toml ml/pyproject.toml
 COPY ml/src ml/src
-RUN pip install ./ml
+RUN pip install "./ml[extensions]"
 # configs, paper targets (tracked transcriptions) and the Batch entry point
 COPY ml/configs ml/configs
 COPY docs/replication/paper_targets docs/replication/paper_targets

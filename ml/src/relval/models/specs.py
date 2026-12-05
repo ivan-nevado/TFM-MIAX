@@ -12,7 +12,7 @@ MULTS = ["m2b", "v2a", "v2s"]
 @dataclass
 class ModelSpec:
     name: str
-    kind: str  # gbm | ind | bl | ols_log | rrv | bg | hp | lasso | cart | rf
+    kind: str  # gbm | ind | bl | ols_log | rrv | bg | hp | lasso | cart | rf | blend | lasso_all | blend_val | catboost
     target: str  # lnm2b lnv2a lnv2s | m2b v2a v2s | lnM | M
     group: str  # base | benchmarks | recon | robust | sensitivity | extension (experiments only)
     features: str = "ml97"  # ml97 | bl10
@@ -79,6 +79,20 @@ def build_specs() -> dict[str, ModelSpec]:
             )
         # ---- extensions (not in the paper; trained only by experiment configs) ------------
         specs.append(ModelSpec(f"RF_{t}", "rf", t, "extension", label=f"Random forest : ML vars -> ln({m})"))
+        # E5: GBM + LASSO. Offline blends of stored predictions (components in options) and a
+        # trained blend whose LASSO penalty and weight are chosen on the validation block
+        specs.append(ModelSpec(f"BLEND_NM_{t}", "blend", t, "extension", sample="nm",
+                               options={"components": [f"GBM_NM_{t}", f"LASSO_NM_{t}"]},
+                               label=f"0.5 GBM + 0.5 LASSO (nm) -> ln({m})"))  # fmt: skip
+        specs.append(ModelSpec(f"BLEND_MLLASSO_{t}", "blend", t, "extension", sample="nm",
+                               options={"components": [f"ML_{t}", f"LASSO_NM_{t}"]},
+                               label=f"0.5 GBM (all firms) + 0.5 LASSO (nm) -> ln({m})"))  # fmt: skip
+        specs.append(ModelSpec(f"LASSOALL_{t}", "lasso_all", t, "extension",
+                               label=f"LASSO : ML vars, every firm (imputed, winsorised) -> ln({m})"))  # fmt: skip
+        specs.append(ModelSpec(f"GBMLASSO_{t}", "blend_val", t, "extension", options={"parts_of": f"LASSOALL_{t}"},
+                               label=f"w GBM + (1 - w) LASSO, one w per target chosen on validation -> ln({m})"))  # fmt: skip
+        # E6b: CatBoost on the 97 inputs, industry categorical
+        specs.append(ModelSpec(f"CB_{t}", "catboost", t, "extension", label=f"CatBoost : ML vars -> ln({m})"))
     specs.append(ModelSpec("RRV", "rrv", "lnM", "benchmarks", split="fit4"))
     specs.append(ModelSpec("BG", "bg", "M", "benchmarks", split="fit4"))
     specs.append(ModelSpec("GBMALT_lnM", "gbm", "lnM", "robust"))

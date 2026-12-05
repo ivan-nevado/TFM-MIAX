@@ -76,6 +76,10 @@ def validate(cfg: Config) -> Experiment:
         bad = [b for b in bases if b not in SPECS]
         if bad:
             problems.append(f"compare_to {model!r}: unknown baseline models {bad}")
+    for name in meta.get("extra_baselines") or []:  # other runs to compare with (e.g. the five-seed L1 GBM)
+        stem = str(name) if str(name).endswith(".yaml") else f"{name}.yaml"
+        if not (cfg.root / "ml" / "configs" / stem).exists():
+            problems.append(f"extra_baselines: no config ml/configs/{stem}")
     if problems:
         raise ValueError(f"invalid experiment config {cfg.source_file}: " + "; ".join(problems))
     return Experiment(

@@ -1,0 +1,51 @@
+# E5c. GBM (L2) + LASSO on every firm; ONE weight of the GBM per target chosen on validation.
+# Two steps: `relval train` fits LASSOALL_* (the LASSO, and the paper's GBM as its partner, storing
+# the validation and test predictions of both); `relval blend` then builds GBMLASSO_*.
+extends: _common.yaml
+run_name: experiments/e5_gbm_lasso_val
+
+experiment:
+  id: e5_gbm_lasso_val
+  family: E5 GBM + LASSO
+  title: GBM (L2) + LASSO on every firm, one GBM weight per target chosen on validation
+  hypothesis: >
+    A LASSO and a GBM make different mistakes (their log errors correlate 0.62-0.71 on the
+    complete-case firms). On every firm, with the LASSO's inputs imputed and winsorised so it cannot
+    extrapolate, a weighted average with one weight per target chosen on validation should lower
+    med(|eps|) below the paper's GBM, most of all in V/S, where the offline complete-case blend
+    helped most. If the LASSO adds nothing, the chosen weight will be 1 and the blend will equal the
+    GBM. LASSOALL_* alone is reported for information: it should be clearly worse than the GBM.
+  reading_rule: >
+    Fixed before training. GBMLASSO_* improves on a reference when the team's rule holds against it
+    (CI of the mean monthly difference of med(|eps|) below zero, pooled difference negative and, if
+    the reference has five seeds, larger than their spread). It must not worsen M/B or V/A to gain
+    in V/S: a gain in one target with a significant loss in another is reported as mixed, not as an
+    improvement. rmse_y is read to detect extreme predictions.
+  limitations: >
+    (a) The validation block was already used by the GBM's early stopping and by the choice of the
+    LASSO penalty, so the weight is chosen on data that shaped both components (mildly optimistic;
+    the test block is untouched). (b) One weight per target estimated on the validation predictions
+    of all months uses information from months after the one being valued; it is a property of the
+    method over the whole period, not a real-time forecast.
+  baseline: replication
+  extra_baselines: [experiments/e1_l1_5s]
+  models: [LASSOALL_lnm2b, LASSOALL_lnv2a, LASSOALL_lnv2s, GBMLASSO_lnm2b, GBMLASSO_lnv2a, GBMLASSO_lnv2s]
+  compare_to:
+    LASSOALL_lnm2b: [ML_lnm2b]
+    LASSOALL_lnv2a: [ML_lnv2a]
+    LASSOALL_lnv2s: [ML_lnv2s]
+    GBMLASSO_lnm2b: [ML_lnm2b]
+    GBMLASSO_lnv2a: [ML_lnv2a]
+    GBMLASSO_lnv2s: [ML_lnv2s]
+
+# Fixed before training. GBM weight from 0 to 1 by 0.05, chosen per target by the mean over months
+# of the validation med(|eps|) (ties: the larger GBM weight). LASSO inputs clipped to the training
+# block's 1st and 99th percentiles, then imputed with the training median plus missing indicators.
+# The combination with the L1 GBM is NOT run: the validation predictions of e1_l1_5s were not
+# stored and its models were not saved, so it would need another full training.
+blend:
+  weight_grid: [0.0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1.0]
+  winsor: [0.01, 0.99]
+
+gbm:
+  save_shap: false

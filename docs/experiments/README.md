@@ -42,6 +42,12 @@ Nothing of the replication is overwritten: experiments only write under `experim
 | `e3_bench_cluster_replace` | E3 data-driven industries | IND, BL, RRV with FF49 replaced by `cluster` | replication |
 | `e3_bench_cluster_fill` | E3 data-driven industries | IND, BL, RRV: FF49 where present, `100 + cluster` where missing | replication |
 | `e4_rf` | E4 random forest | `RF_*`: 500 trees, `max_features` 1/3, leaf size from {1, 5, 20} chosen on validation | replication's GBM **and** CART (`compare_to`) |
+| `e5_blend_nm` | E5 GBM + LASSO | `BLEND_NM_*`: 0.5 `GBM_NM` + 0.5 `LASSO_NM` (stored predictions, no training) | `GBM_NM` **and** `LASSO_NM` |
+| `e5_blend_ml_lasso` | E5 GBM + LASSO | `BLEND_MLLASSO_*`: 0.5 `ML` + 0.5 `LASSO_NM` on complete-case firms (no training) | `ML`, `LASSO_NM` |
+| `e5_gbm_lasso_val` | E5 GBM + LASSO | `GBMLASSO_*`: GBM + LASSO on every firm (imputed, winsorised inputs), weight chosen on validation | `ML` |
+| `e6_tune` | E6 hyperparameters | random search (30 + the paper's) scored on validation blocks of 36 months; writes `chosen.yaml` | — (no predictions) |
+| `e6_gbm_tuned` | E6 hyperparameters | GBM with the values chosen by `e6_tune` (`gbm.params_by_target`); created after the search | replication |
+| `e6_catboost` | E6 CatBoost | `CB_*`: CatBoost, depth 6, learning rate 0.05, trees chosen on validation | `ML` |
 
 Notes on the method:
 
@@ -68,6 +74,24 @@ Notes on the method:
   `min_samples_leaf`. `experiment.compare_to` pairs each `RF_*` with `ML_*` and `CART_*` of the
   replication. Submit with `-Group extension -NoReport` (the report and peer stages are built for
   GBMs); `compare` does not need the report.
+- **E5.** `models/blend.py`. `relval blend` writes the offline blends from the baseline's stored
+  predictions; it checks that both components come from the same blocks and trains nothing. The
+  weight is fixed at 0.5. `GBMLASSO_*` is trained: in each month and block the paper's GBM and a
+  LASSO on every firm (training-block median imputation, a missing indicator per input, inputs
+  clipped to the training 1st/99th percentiles, industry dummies) are fitted on the training block;
+  the LASSO penalty and the GBM weight (0 to 1 by 0.05) are chosen on the validation block by MSE.
+  `best_iteration` stores the weight. Submit with `-Group extension -NoReport`.
+- **E6a.** `experiments/tune.py`, `relval tune`. 30 random configurations of the plan's space
+  (section 12) plus the paper's, on every 10th month (36), all five blocks, the three targets;
+  trees by early stopping on the validation block, score = mean monthly med(|eps|) of the
+  validation predictions (each firm of a month is a validation firm once). The test block is never
+  predicted. The best configuration per target goes into a new file `e6_gbm_tuned.yaml`
+  (`gbm.params_by_target`) before its full run. Read that run on the months **not** used by the
+  search as well: in a search month a validation firm is the test firm of another model.
+  On Batch: an array (`RELVAL_TUNE_PARTS` children) and one job with `group=summarize`.
+- **E6b.** `models/cb.py`. Needs `pip install ./ml[extensions]` (the training image installs it).
+  Same inputs as the GBM, industry as a categorical (missing = own category), patience 50.
+  Submit with `-Group extension -NoReport`.
 - Decisions fixed before seeing any result: Huber delta 0.5, window 12 months, no lag decay.
   Change them only as a new experiment file, never by editing one that has run.
 
@@ -241,3 +265,23 @@ and reproduced exactly). Each seed paired with the same seed of the replication'
 `fill`: IND predictions on the common sample are identical by construction, coverage ×1.37;
 BL improves (−0.009 to −0.020) because its pooled regression gains rows; RRV gains only 5%
 coverage (clusters of firms without SIC rarely reach 30 firms).
+
+### Results E5, offline blends (one seed, run locally 2026-12-05, no training)
+
+Complete-case firm-months (55,043), weight 0.5 fixed before the run. Difference of med(|eps|)
+against each component on the same firm-months; CI = bootstrap of the mean monthly difference.
+
+| Blend | vs | m2b | v2a | v2s |
+|---|---|---|---|---|
+| `BLEND_NM` | `GBM_NM` | 0.2803 → 0.2789 (−0.0014) | 0.2749 → 0.2749 (0.0000) | 0.3009 → 0.2833 (−0.0176) |
+| `BLEND_NM` | `LASSO_NM` | 0.3145 → 0.2789 (−0.0356) | 0.3030 → 0.2749 (−0.0281) | 0.3126 → 0.2833 (−0.0294) |
+| `BLEND_MLLASSO` | `ML` (all-firm GBM) | 0.2449 → 0.2621 (+0.0172) | 0.2379 → 0.2563 (+0.0184) | 0.2493 → 0.2606 (+0.0113) |
+
+- Averaging the two complete-case models helps clearly in V/S (−0.018, better in 74% of months),
+  slightly in M/B and not in V/A. GBM and LASSO log errors correlate 0.62-0.71, so there is room.
+- The GBM trained on every firm is already much better on these same firms (0.245 against
+  0.280 for the complete-case GBM): more training rows matter more than a second model, and a
+  fixed 50/50 average with the LASSO makes it worse in all three targets.
+- The blends inherit the LASSO's exploding predictions: rmse_y rises from ~0.4 to 90-210. The
+  median is not affected, the dollar metrics are. `e5_gbm_lasso_val` winsorises the LASSO's
+  inputs and lets validation choose the weight, which can fall back to the GBM.
