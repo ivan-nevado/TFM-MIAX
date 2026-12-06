@@ -82,7 +82,10 @@ case "$STAGE" in
     sync_up reports/experiments "${ART}/reports/experiments"
     ;;
   blend)
-    # E5: the components are predictions of the replication (see the experiment's compare_to)
+    # E5: the components are predictions of the replication (offline 50/50 blends) or the parts
+    # stored by this run's own training (e5_gbm_lasso_val: LASSOALL_* predictions and blend_parts)
+    aws s3 sync "${ART}/predictions/${RUN}" "data/predictions/${RUN}" --only-show-errors
+    aws s3 sync "${ART}/artifacts/${RUN}" "data/artifacts/${RUN}" --only-show-errors --exclude "*"       --include "blend_parts/*" --include "manifests/*"
     aws s3 sync "${ART}/predictions/replication" data/predictions/replication --only-show-errors       --exclude "*" --include "model=ML_*" --include "model=GBM_NM_*" --include "model=LASSO_NM_*"
     relval blend --config "$CONFIG"
     sync_up "data/predictions/${RUN}" "${ART}/predictions/${RUN}"

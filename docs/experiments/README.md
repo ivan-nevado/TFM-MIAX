@@ -42,12 +42,12 @@ Nothing of the replication is overwritten: experiments only write under `experim
 | `e3_bench_cluster_replace` | E3 data-driven industries | IND, BL, RRV with FF49 replaced by `cluster` | replication |
 | `e3_bench_cluster_fill` | E3 data-driven industries | IND, BL, RRV: FF49 where present, `100 + cluster` where missing | replication |
 | `e4_rf` | E4 random forest | `RF_*`: 500 trees, `max_features` 1/3, leaf size from {1, 5, 20} chosen on validation | replication's GBM **and** CART (`compare_to`) |
-| `e5_blend_nm` | E5 GBM + LASSO | `BLEND_NM_*`: 0.5 `GBM_NM` + 0.5 `LASSO_NM` (stored predictions, no training) | `GBM_NM` **and** `LASSO_NM` |
-| `e5_blend_ml_lasso` | E5 GBM + LASSO | `BLEND_MLLASSO_*`: 0.5 `ML` + 0.5 `LASSO_NM` on complete-case firms (no training) | `ML`, `LASSO_NM` |
-| `e5_gbm_lasso_val` | E5 GBM + LASSO | `GBMLASSO_*`: GBM + LASSO on every firm (imputed, winsorised inputs), weight chosen on validation | `ML` |
-| `e6_tune` | E6 hyperparameters | random search (30 + the paper's) scored on validation blocks of 36 months; writes `chosen.yaml` | — (no predictions) |
-| `e6_gbm_tuned` | E6 hyperparameters | GBM with the values chosen by `e6_tune` (`gbm.params_by_target`); created after the search | replication |
-| `e6_catboost` | E6 CatBoost | `CB_*`: CatBoost, depth 6, learning rate 0.05, trees chosen on validation | `ML` |
+| `e5_blend_nm` | E5 GBM + LASSO, **exploratory** | `BLEND_NM_*`: 0.5 `GBM_NM` + 0.5 `LASSO_NM`, complete-case firms only (55,043 firm-months; not comparable with models valued on every firm) | `GBM_NM` **and** `LASSO_NM` |
+| `e5_blend_ml_lasso` | E5 GBM + LASSO, **exploratory** | `BLEND_MLLASSO_*`: 0.5 `ML` + 0.5 `LASSO_NM`, complete-case firms only | `ML`, `LASSO_NM` |
+| `e5_gbm_lasso_val` | E5 GBM + LASSO | `LASSOALL_*` (LASSO on every firm, trained next to the paper's GBM) and `GBMLASSO_*` (one GBM weight per target chosen on validation) | GBM L2 (`replication`) and GBM L1 (`e1_l1_5s`) |
+| `e6_tune` | E6 hyperparameters | search of 32 configurations (30 random + the paper's with L2 and with L1) scored on the validation blocks of 36 fixed months; writes `chosen.yaml` | — (no predictions) |
+| `e6_gbm_tuned` | E6 hyperparameters | GBM with the configuration frozen from `e6_tune` (`gbm.params_by_target`); created after the search | GBM L2 and GBM L1; also without the search months |
+| `e6_catboost` | E6 CatBoost | `CB_*`: CatBoost, depth 6, learning rate 0.05, RMSE, trees chosen on validation | GBM L2 and GBM L1 |
 
 Notes on the method:
 
@@ -74,24 +74,39 @@ Notes on the method:
   `min_samples_leaf`. `experiment.compare_to` pairs each `RF_*` with `ML_*` and `CART_*` of the
   replication. Submit with `-Group extension -NoReport` (the report and peer stages are built for
   GBMs); `compare` does not need the report.
-- **E5.** `models/blend.py`. `relval blend` writes the offline blends from the baseline's stored
-  predictions; it checks that both components come from the same blocks and trains nothing. The
-  weight is fixed at 0.5. `GBMLASSO_*` is trained: in each month and block the paper's GBM and a
-  LASSO on every firm (training-block median imputation, a missing indicator per input, inputs
-  clipped to the training 1st/99th percentiles, industry dummies) are fitted on the training block;
-  the LASSO penalty and the GBM weight (0 to 1 by 0.05) are chosen on the validation block by MSE.
-  `best_iteration` stores the weight. Submit with `-Group extension -NoReport`.
-- **E6a.** `experiments/tune.py`, `relval tune`. 30 random configurations of the plan's space
-  (section 12) plus the paper's, on every 10th month (36), all five blocks, the three targets;
-  trees by early stopping on the validation block, score = mean monthly med(|eps|) of the
-  validation predictions (each firm of a month is a validation firm once). The test block is never
-  predicted. The best configuration per target goes into a new file `e6_gbm_tuned.yaml`
-  (`gbm.params_by_target`) before its full run. Read that run on the months **not** used by the
-  search as well: in a search month a validation firm is the test firm of another model.
-  On Batch: an array (`RELVAL_TUNE_PARTS` children) and one job with `group=summarize`.
+- **E5.** `models/blend.py`, `experiments/offline_blend.py`. `relval blend` builds the blends from
+  stored predictions and fits nothing. The two 50/50 blends are exploratory (complete-case firms).
+  `e5_gbm_lasso_val` has two steps: `relval train` fits `LASSOALL_*`, i.e. in each month and block
+  the paper's GBM (L2) and a LASSO on every firm, both on the training block, the LASSO penalty
+  on the validation block; the LASSO alone uses training-block winsorising (1st/99th percentiles),
+  median imputation, missing indicators and industry dummies, applied unchanged to validation and
+  test (the GBM keeps its native handling of gaps). The validation and test predictions of both
+  are stored in `artifacts/<run>/blend_parts`. `relval blend` then chooses ONE GBM weight per
+  target (0 to 1 by 0.05; ties go to the GBM) by the mean monthly validation med(|eps|) of all
+  months pooled, applies it to the test predictions (`GBMLASSO_*`, `best_iteration` = the weight)
+  and checks the GBM component against the replication's GBM (same model, same blocks). The L1 +
+  LASSO combination is not run: the validation predictions of `e1_l1_5s` were not stored.
+  Limitations written in the config: the validation block also served early stopping and the
+  LASSO penalty; one weight per target uses later months. Submit with `-Group extension -NoReport`,
+  then a `stage=blend` job.
+- **E6a.** `experiments/tune.py`, `relval tune`. 32 configurations: the paper's with L2 and with L1
+  (fixed) plus 30 random draws of the space written in `e6_tune.yaml` (the plan's section 12 plus
+  the loss); early stopping always on the training loss. Every configuration is fitted on the 36
+  months listed in the config (every 10th month from 1990-06), all five blocks, the three targets;
+  score = mean monthly validation med(|eps|) (each firm of a month is a validation firm once), with
+  RMSE, R2oos, bias and rho recorded. The test block is never predicted. The best configuration per
+  target (and the best of each loss) is written to `chosen.yaml` and frozen in `e6_gbm_tuned.yaml`.
+  Its run is read on all months and on the months not used by the search (`subset`): in a search
+  month a validation firm is the test firm of another model. On Batch: an array of 6 children
+  (`RELVAL_TUNE_PARTS=6`) and one job with `group=summarize`.
 - **E6b.** `models/cb.py`. Needs `pip install ./ml[extensions]` (the training image installs it).
-  Same inputs as the GBM, industry as a categorical (missing = own category), patience 50.
-  Submit with `-Group extension -NoReport`.
+  Same inputs, blocks and training rows as the GBM; industry categorical with a fixed category
+  "missing"; numeric inputs unimputed; RMSE, patience 50 on validation. Submit with
+  `-Group extension -NoReport`.
+- **Two references.** E5 (trained) and E6 set `experiment.extra_baselines: [experiments/e1_l1_5s]`:
+  `relval compare` pairs them with the replication's GBM (L2) and with the five-seed L1 GBM, using
+  the same `compare_to`, restricted to the models that run trained. E1-E4 pairs are unchanged
+  (test `test_e1_to_e4_comparisons_are_unchanged_and_new_ones_add_the_l1_reference`).
 - Decisions fixed before seeing any result: Huber delta 0.5, window 12 months, no lag decay.
   Change them only as a new experiment file, never by editing one that has run.
 
@@ -100,8 +115,13 @@ Notes on the method:
 For each experiment and model, `relval compare` pairs the predictions with the baseline's on the
 same firm-months (headline seed) and reports the Table 2 metrics of both, the difference of
 med(|ε|), the share of months the experiment wins and a bootstrap 95% CI of the mean monthly
-difference. **An experiment improves on its baseline when the CI is below zero and the pooled
-difference is larger than the baseline's seed spread** (column `improves`). Look also at
+difference. **An experiment improves on its baseline when the CI is below zero, the pooled
+difference is negative and larger than the baseline's seed spread** (column `improves`). When the
+baseline has one seed the spread is unknown: `improves` rests on the first two conditions and
+`robustness` says `not measured` (`measured` otherwise). The condition "pooled difference
+negative" was added on 2026-12-05: before, a one-seed baseline with a pooled difference of zero or
+above could be labelled an improvement. `nw_p` (Newey-West, 12 lags) and `nw_p_holm` (Holm within
+each family, baseline and month subset) are informative and never change `improves`. Look also at
 `by_decade` (E2 targets the thin 1990s), `by_size`, `med_eps` (bias must stay near zero) and
 `rmse_y`/`r2oos_M` (L1 may trade the tail for the median).
 
