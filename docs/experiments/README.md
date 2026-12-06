@@ -305,3 +305,50 @@ against each component on the same firm-months; CI = bootstrap of the mean month
 - The blends inherit the LASSO's exploding predictions: rmse_y rises from ~0.4 to 90-210. The
   median is not affected, the dollar metrics are. `e5_gbm_lasso_val` winsorises the LASSO's
   inputs and lets validation choose the weight, which can fall back to the GBM.
+
+### Results E5 and E6 (one seed, 1990-2019, all 421,392 firm-months, run 2026-12-05/06)
+
+Every model is paired with the two references on the same firm-months: GBM L2 (`replication`) and
+GBM L1 (`experiments/e1_l1_5s`). Cell: med(|ε|) of the model (difference against the reference;
+share of months better; label). Labels: **robust** = CI below zero, pooled difference negative and
+larger than the reference's five-seed spread (L2 0.0004 / 0.0009 / 0.0013, L1 0.0011 / 0.0008 /
+0.0009 for m2b / v2a / v2s); **none** = no improvement. Full table for E1-E6:
+`results/final_e1_e6.md` (made by `scripts/final_comparison.py` from the snapshot
+`comparison/history/20261206T151234Z`, copied in `results/comparison_20261206/`). Jobs, images and
+cost: `results/e5_e6_runs.md`.
+
+| Model | m2b vs L2 (0.2759) | m2b vs L1 (0.2693) | v2a vs L2 (0.2909) | v2a vs L1 (0.2871) | v2s vs L2 (0.3080) | v2s vs L1 (0.3015) |
+|---|---|---|---|---|---|---|
+| `e6_gbm_tuned` | 0.2662 (−0.0097; 89%; robust) | −0.0031; 64%; robust | 0.2790 (−0.0119; 91%; robust) | −0.0081; 78%; robust | 0.2929 (−0.0151; 91%; robust) | −0.0086; 77%; robust |
+| `e6_catboost` (`CB`) | 0.2676 (−0.0083; 82%; robust) | −0.0017; 57%; none (CI high +0.0001) | 0.2831 (−0.0078; 80%; robust) | −0.0040; 69%; robust | 0.2953 (−0.0127; 88%; robust) | −0.0062; 77%; robust |
+| `e5_gbm_lasso_val` (`GBMLASSO`) | 0.2731 (−0.0028; 70%; robust) | +0.0038; none | 0.2872 (−0.0037; 74%; robust) | +0.0001; none | 0.3038 (−0.0042; 74%; robust) | +0.0023; none |
+| `e5_gbm_lasso_val` (`LASSOALL`) | 0.3182 (+0.0423; none) | +0.0489; none | 0.3387 (+0.0478; none) | +0.0516; none | 0.3803 (+0.0723; none) | +0.0788; none |
+
+RMSE of y (references L2 / L1): m2b 0.5638 / 0.5616, v2a 0.4311 / 0.4273, v2s 0.4652 / 0.4699.
+Tuned GBM 0.5598 / 0.4180 / 0.4492; CatBoost 0.5540 / 0.4215 / 0.4524; GBMLASSO 0.5570 / 0.4250 /
+0.4588. All three lower the RMSE as well as the median error, so the gain is not bought with the
+tail.
+
+- **Tuned GBM (E6a).** Validation chose config 24 with L1 for m2b and config 21 with L2 for v2a
+  and v2s (`results/e6_tune/chosen.yaml`). On the months not used by the search the differences
+  are the same (vs L2 −0.0099 / −0.0118 / −0.0147, vs L1 −0.0031 / −0.0081 / −0.0087, all robust),
+  so the gain is not an artefact of picking on those months. Best in all three targets.
+- **CatBoost (E6b).** Defaults only (depth 6, learning rate 0.05, RMSE), not tuned. Second in all
+  three targets; against L1 it is robust in v2a and v2s, not in m2b. Training costs about 6x the
+  GBM (7.9 h against 1.2 h for 30 years).
+- **GBM + LASSO (E5).** Validation picks a GBM weight of 0.80 in all three targets (grid 0-1 by
+  0.05, one weight per target). It beats the paper's L2 GBM but not the L1 GBM, so the gain is of
+  the same size as switching the GBM loss to L1 and does not add to it. The LASSO alone is far
+  worse (+0.04 to +0.08). The L1 + LASSO blend was not run: `e1_l1_5s` did not store validation
+  predictions, so a fair weight cannot be chosen without retraining.
+- **Bias** (`med_eps`) stays within ±0.01 for every model. **By decade** the largest gains of the
+  tuned GBM and CatBoost over L2 are in the 1990s, the thinnest period.
+- NW p-values (12 lags) are below 0.001 for every improvement above; Holm-adjusted values are in
+  the leaderboard. They do not change the labels.
+- **Label changes in E1-E4 after the `improves` fix: none** (all 80 old rows identical,
+  `results/label_changes_e1_e4.csv` is empty). The only row the fix changes is the exploratory
+  `BLEND_NM_lnv2a` (difference +0.000003 with CI high −0.0004), which the old rule would have
+  labelled an improvement.
+- No global winner is claimed from one seed: the ranking is the same in the three targets, but
+  only the L2 and L1 references have five seeds. Next step, not launched: `e6_gbm_tuned` on the
+  other four seeds (~5 h, ~0.5 USD on Spot), then `e6_catboost` (~32 h, ~3.4 USD).

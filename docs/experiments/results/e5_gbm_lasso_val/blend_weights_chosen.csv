@@ -1,0 +1,4 @@
+target,seed,weight_gbm,rows,max_diff_vs_baseline_gbm
+lnm2b,20230301,0.8,421392,0.0
+lnv2a,20230301,0.8,421392,0.0
+lnv2s,20230301,0.8,421392,0.0
