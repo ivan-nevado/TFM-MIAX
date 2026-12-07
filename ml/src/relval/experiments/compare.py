@@ -101,6 +101,82 @@ def bootstrap_mean_ci(d: np.ndarray, n_boot: int = N_BOOT, seed: int = 0) -> tup
     return float(np.percentile(means, 2.5)), float(np.percentile(means, 97.5))
 
 
+BLOCK_LENGTHS = (12, 24)  # months; moving-block bootstrap (audit 2026-12-07), informative only
+N_BOOT_POOLED = 1000
+
+
+def circular_block_index(n: int, block: int, rng: np.random.Generator) -> np.ndarray:
+    """Indices 0..n-1 of one circular moving-block resample: ceil(n / block) blocks of ``block``
+    consecutive months (wrapping round the end), cut to length n."""
+    block = max(1, min(block, n))
+    starts = rng.integers(0, n, size=-(-n // block))
+    return ((starts[:, None] + np.arange(block)[None, :]) % n).ravel()[:n]
+
+
+def block_bootstrap_mean_ci(
+    d: np.ndarray, block: int, n_boot: int = N_BOOT, seed: int = 0
+) -> tuple[float, float]:
+    """95% percentile CI of the mean of the monthly series ``d`` (in date order) with a circular
+    moving-block bootstrap: keeps the dependence between nearby months that the IID bootstrap of
+    ``bootstrap_mean_ci`` ignores. Months without a value are dropped first."""
+    d = np.asarray(d, dtype=float)
+    d = d[~np.isnan(d)]
+    if len(d) < 2:
+        return np.nan, np.nan
+    rng = np.random.default_rng(seed)
+    means = np.array([d[circular_block_index(len(d), block, rng)].mean() for _ in range(n_boot)])
+    return float(np.percentile(means, 2.5)), float(np.percentile(means, 97.5))
+
+
+def _weighted_median(sorted_vals: np.ndarray, weights: np.ndarray) -> float:
+    """Lower median of ``sorted_vals`` repeated ``weights`` times."""
+    c = np.cumsum(weights)
+    return float(sorted_vals[np.searchsorted(c, 0.5 * c[-1])])
+
+
+def pooled_delta_block_ci(
+    abs_base: np.ndarray,
+    abs_exp: np.ndarray,
+    month: np.ndarray,
+    block: int,
+    n_boot: int = N_BOOT_POOLED,
+    seed: int = 0,
+) -> tuple[float, float]:
+    """95% percentile CI of the PUBLISHED estimator, the difference of pooled medians
+    med|eps_exp| - med|eps_base| over all firm-months, by resampling whole months in circular
+    blocks of consecutive months. Rows are paired (same firm-month in both arrays) and a resampled
+    month brings all its firms for both models, so the pairing is kept. A month drawn k times
+    counts k times (weighted median on pre-sorted values: fast and exact)."""
+    month = np.asarray(month)
+    months, code = np.unique(month, return_inverse=True)
+    if len(months) < 2:
+        return np.nan, np.nan
+    ob, oe = np.argsort(abs_base, kind="stable"), np.argsort(abs_exp, kind="stable")
+    vb, ve, cb, ce = abs_base[ob], abs_exp[oe], code[ob], code[oe]
+    rng = np.random.default_rng(seed)
+    deltas = np.empty(n_boot)
+    for i in range(n_boot):
+        k = np.bincount(circular_block_index(len(months), block, rng), minlength=len(months))
+        deltas[i] = _weighted_median(ve, k[ce]) - _weighted_median(vb, k[cb])
+    return float(np.percentile(deltas, 2.5)), float(np.percentile(deltas, 97.5))
+
+
+def block_ci_columns(base: pd.DataFrame, exp: pd.DataFrame, d: pd.Series) -> dict[str, float]:
+    """Block-bootstrap CIs added to every comparison (never used by ``improves``): of the mean
+    monthly difference ``d`` (date-ordered) and of the pooled difference of medians."""
+    out: dict[str, float] = {}
+    ab, ae = np.abs(base["eps"].to_numpy(float)), np.abs(exp["eps"].to_numpy(float))
+    month = base["date"].to_numpy()
+    for L in BLOCK_LENGTHS:
+        out[f"ci95_low_mb{L}"], out[f"ci95_high_mb{L}"] = block_bootstrap_mean_ci(
+            d.sort_index().to_numpy(), L
+        )
+        out[f"pooled_ci95_low_mb{L}"], out[f"pooled_ci95_high_mb{L}"] = pooled_delta_block_ci(
+            ab, ae, month, L
+        )
+    return out
+
+
 def seed_noise(cfg, model: str) -> float:
     """Range (max - min) of the pooled med(|eps|) across the baseline's seeds; NaN with one seed."""
     vals = []
@@ -172,6 +248,7 @@ def compare_model(
         "mean_n_train": float(e["n_train"].mean()), "base_mean_n_train": float(b["n_train"].mean()),
         "mean_trees": float(e["best_iteration"].mean()), "base_mean_trees": float(b["best_iteration"].mean()),
     }  # fmt: skip
+    row.update(block_ci_columns(b, e, d))
     ident = {"experiment": exp.id, "model": model, "base_model": base_model, "seed": seed, "subset": subset,
              "baseline": base_cfg.run_name}  # fmt: skip
     decade = (b["date"].dt.year // 10 * 10).rename("decade")

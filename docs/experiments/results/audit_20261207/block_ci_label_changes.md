@@ -1,0 +1,7 @@
+| experiment | model | baseline | seed | subset | delta_med_abs_eps | ci95_high | ci95_high_mb12 | ci95_high_mb24 | pooled_ci95_high_mb12 | pooled_ci95_high_mb24 | base_seed_noise | label_published | label_mean_mb12 | label_pooled_mb12 | label_mean_mb24 | label_pooled_mb24 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| e2_w12 | ML_lnv2a | replication | 20230301 | all months | -0.0029 | -0.0003 | 0.0027 | 0.0037 | 0.0012 | 0.0024 | 0.0009 | robust improvement | no improvement | no improvement | no improvement | no improvement |
+| e2_w12 | ML_lnv2s | replication | 20230301 | all months | -0.0050 | -0.0008 | 0.0008 | 0.0016 | -0.0020 | -0.0012 | 0.0013 | robust improvement | no improvement | robust improvement | no improvement | robust improvement |
+| e2_w12_firmblocks | ML_lnv2s | experiments/e2_firmblocks_w1 | 20230301 | all months | -0.0052 | -0.0001 | 0.0020 | 0.0023 | -0.0018 | -0.0015 |  | improvement (noise not measured) | no improvement | improvement (noise not measured) | no improvement | improvement (noise not measured) |
+| e6_catboost | CB_lnm2b | experiments/e1_l1_5s | 20230301 | all months | -0.0017 | 0.0001 | 0.0002 | 0.0002 | -0.0008 | -0.0008 | 0.0011 | no improvement | no improvement | robust improvement | no improvement | robust improvement |
+| e2_w12_firmblocks | ML_lnv2s | replication | 20230301 | all months | -0.0045 | 0.0005 | 0.0027 | 0.0032 | -0.0010 | -0.0003 | 0.0013 | no improvement | no improvement | robust improvement | no improvement | robust improvement |

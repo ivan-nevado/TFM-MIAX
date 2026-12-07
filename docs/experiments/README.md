@@ -111,6 +111,34 @@ Notes on the method:
 - Decisions fixed before seeing any result: Huber delta 0.5, window 12 months, no lag decay.
   Change them only as a new experiment file, never by editing one that has run.
 
+## What is measured
+
+The models predict the log multiple y (`lnm2b`, `lnv2a`, `lnv2s`). The prediction is turned into
+an equity value and compared with the market value M (`targets/multiples.py`,
+`to_equity_value` and `valuation_error`; paper, IA.4):
+
+    M/B: Mhat = exp(yhat) * B          V/A: Mhat = exp(yhat) * A - D          V/S: Mhat = exp(yhat) * S - D
+    eps = Mhat / M - 1                  (D = dltt + dlc + pstk; negative Mhat is kept and counted)
+
+So **med(|ε|) is the median absolute percentage error of the equity value**, not a median of log
+residuals. For M/B, eps = exp(yhat - y) - 1; for V/A and V/S, eps = (V/M) (exp(yhat - y) - 1), i.e.
+the error of the enterprise value scaled by leverage. `rmse_y` is the RMSE of the log multiple;
+`rmse_M` is in USD millions and is dominated by a few large firms. The GBM's loss (L2, L1, Huber)
+acts on y, so even L1 does not minimise med(|ε|) exactly: it targets the median log residual, which
+is a monotone transform of |ε| for M/B (up to the sign asymmetry of exp) but not for V/A and V/S,
+where leverage weights each firm differently.
+
+**Two estimators.** `delta_med_abs_eps` (the published difference) is the difference of pooled
+medians over all common firm-months. The CI (`ci95_low`, `ci95_high`) is an IID bootstrap over
+months (2,000 draws, seed 0, percentile) of a different statistic: the mean over months of the
+difference of monthly medians (`mean_monthly_delta`), which gives each month the same weight. Both
+are paired (same firm-months). Since the 2026-12-07 audit `relval compare` also writes, without
+changing `improves`: `ci95_*_mb12` / `ci95_*_mb24`, a circular moving-block bootstrap (blocks of 12
+and 24 consecutive months, 2,000 draws) of the same mean monthly difference, and
+`pooled_ci95_*_mb12` / `pooled_ci95_*_mb24`, a block bootstrap (1,000 draws) of the published
+pooled difference itself, resampling whole months with all their firms. Results on the stored
+predictions: `results/audit_20261207/`.
+
 ## Reading rule (fixed in advance)
 
 For each experiment and model, `relval compare` pairs the predictions with the baseline's on the
@@ -134,8 +162,10 @@ the paper only appears in the replication report (Table 2, ours next to theirs).
 
 Our LSEG sample is almost only firms listed today: 2,220 firms against 16,201 in the paper, about
 700 training rows per month against 2,265, and 1990-2019 instead of 1980-2019
-(`docs/replication/DEVIATIONS.md`). The bias affects both sides of each comparison equally, so the
-differences between models are valid for this sample. The levels are not comparable with the
+(`docs/replication/DEVIATIONS.md`). Each comparison is paired on the same firm-months, so the
+sample cannot favour one model mechanically and the differences between models are valid for this
+sample. The bias does not "cancel out", though: it changes which firms are valued and how hard
+they are, so it can change the size (or even the sign) of a difference. The levels are not comparable with the
 paper: our GBM with the paper's settings already has a lower med(|ε|) (0.276 / 0.291 / 0.308 for
 m2b / v2a / v2s, paper 0.29 / 0.30 / 0.32) because survivors are larger and easier to value, not
 because of the model.
@@ -348,8 +378,8 @@ cost: `results/e5_e6_runs.md`.
 
 RMSE of y (references L2 / L1): m2b 0.5638 / 0.5616, v2a 0.4311 / 0.4273, v2s 0.4652 / 0.4699.
 Tuned GBM 0.5598 / 0.4180 / 0.4492; CatBoost 0.5540 / 0.4215 / 0.4524; GBMLASSO 0.5570 / 0.4250 /
-0.4588. All three lower the RMSE as well as the median error, so the gain is not bought with the
-tail.
+0.4588. All three lower `rmse_y` (in logs) as well as the median error; for the tail of |ε| itself
+see the audit below (it is not lower than L1's in every target).
 
 - **Tuned GBM (E6a).** Validation chose config 24 with L1 for m2b and config 21 with L2 for v2a
   and v2s (`results/e6_tune/chosen.yaml`). On the months not used by the search the differences
@@ -401,3 +431,65 @@ per seed (s1 ... s5) and seeds where the reading rule holds; full table in
 - With five seeds on both sides, the tuned GBM is the best GBM in the three targets. CatBoost and
   GBMLASSO remain one-seed results.
 - Cost: 5.95 h of container time (31 jobs, no retries), about 0.64 USD.
+
+### Audit of E1-E6 (2026-12-07, stored predictions only, nothing retrained)
+
+`scripts/audit_e1_e6.py` → `results/audit_20261207/`: `block_ci.csv` (every comparison),
+`block_ci_label_changes.csv|md`, `e5_crossfit.csv|md`, `tail_metrics.csv|md`,
+`negative_equity_by_decade.csv`. Earlier snapshots are untouched.
+
+**Metric.** Confirmed in the code: eps = Mhat / M - 1 on the equity value (section "What is
+measured"). Earlier text in this file that called it a log error was wrong; `rmse_y` is in logs.
+
+**Block bootstrap.** 224 comparisons (the 182 rows of `comparison_20261207` plus the 42 rows of
+`final_e1_e6` against GBM L1 that the leaderboard does not have). The published difference and
+IID CI are reproduced exactly. The block CIs are wider (median width ×1.5 with 12-month blocks,
+×1.7 with 24), as expected with autocorrelated monthly errors. Labels that would differ under some
+block CI (the published `improves` is unchanged):
+
+| Experiment, model | vs | Δ | IID CI high | Mean, 12 / 24 m | Pooled, 12 / 24 m | Published → block |
+|---|---|---|---|---|---|---|
+| `e2_w12` lnv2a | L2 | −0.0029 | −0.0003 | +0.0027 / +0.0037 | +0.0012 / +0.0024 | robust → none (all block CIs) |
+| `e2_w12` lnv2s | L2 | −0.0050 | −0.0008 | +0.0008 / +0.0016 | −0.0020 / −0.0012 | robust → none with the mean estimator; robust with the pooled one |
+| `e2_w12_firmblocks` lnv2s | `e2_firmblocks_w1` | −0.0052 | −0.0001 | +0.0020 / +0.0023 | −0.0018 / −0.0015 | same pattern (noise not measured) |
+| `e2_w12_firmblocks` lnv2s | L2 | −0.0045 | +0.0005 | +0.0027 / +0.0032 | −0.0010 / −0.0003 | none → robust with the pooled estimator only |
+| `e6_catboost` lnm2b | L1 | −0.0017 | +0.0001 | +0.0002 / +0.0002 | −0.0008 / −0.0008 | none → robust with the pooled estimator only |
+
+Every other label holds under all four block CIs, in particular E1 (L1 and Huber), E4, `GBMLASSO`
+against L2 and every tuned-GBM row (one and five seeds, all months and the 324 months outside the
+search; the least favourable, m2b against L1, has a pooled 24-month CI high of −0.0021). E2's
+gains in V/A and V/S are the fragile ones. The pooled block CI needs the predictions: it is
+missing for `e6_gbm_tuned_5s` (stored in S3 only; its seed 1 is `e6_gbm_tuned`, which has it) and
+the diagnostic `e2_w12_leaky`; those rows get the mean-estimator block CIs from `monthly.csv`.
+
+**E5 cross-fitted by year parity.** The GBM weight chosen on the validation predictions of even
+years is applied to the test predictions of odd years and the other way round, so no test
+firm-month helps choose its own weight. Weights: m2b 0.80 / 0.75, v2a 0.75 / 0.80, v2s 0.80 / 0.80
+(published: 0.80). Cross-fitted against L2: −0.0025 / −0.0035 / −0.0042 (robust); against L1:
++0.0041 / +0.0003 / +0.0023 (no improvement): the same conclusion as the published blend. The
+blend is a weighted average of log multiples, i.e. a weighted geometric mean of the two multiples.
+The LASSO penalty is chosen by validation MSE of y, the weight by the mean monthly validation
+med(|ε|). E5 stays a secondary result.
+
+**E6 reading.** The main result is the 324 months not used by the search. Even there the
+selection is retrospective: one configuration per target was chosen on validation predictions
+spread over 1990-2019, so this is an out-of-sample comparison across firms within a historical
+sample, not a model that could have been chosen in real time at each date (that would need a
+walk-forward search). The search scored the mean of monthly validation medians of |ε| (the same
+ε, each month weighted equally); the tables report the pooled median.
+
+**Tails** (headline seed, the 421,392 firm-months every model values; `tail_metrics.md`). The
+tuned GBM lowers p90 and p95 of |ε| against L2 in the three targets, and against L1 in v2a and
+v2s; in m2b it ties L1 (p90 0.857 both, p95 1.347 against 1.343). Mean |ε| is dominated by a few
+firms with very small equity (1.0 / 2.0 / 3.1): the tuned GBM is below L2 in all three, but above
+L1 in m2b and v2a. CatBoost has the lightest tail in m2b. Negative predicted equity (V/A, V/S):
+L2 2,613 / 5,383, L1 2,296 / 6,404, tuned GBM 2,371 / 4,989 firm-months (0.6% / 1.2%).
+
+**Checked, no change needed.** `e6_tune.yaml` (space, 32 configurations, 36 months) was committed
+in 953b876 before the search ran with image `git-953b876`; its months equal `search_months.txt` and
+`e6_gbm_tuned`'s `search_months`; the frozen parameters equal `chosen.yaml`; `e6_gbm_tuned_5s` uses
+the same `gbm` block. E3's clustering uses no target and no test row (fitted on the training and
+validation rows of each block). Sector (current SIC) and restatements: `docs/replication/DEVIATIONS.md`.
+
+**Not done.** SHAP of the tuned and L1 GBMs (stored in S3 only), a walk-forward search and a
+second search seed: possible extensions, not run.
