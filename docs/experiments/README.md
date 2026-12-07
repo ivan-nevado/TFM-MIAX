@@ -126,6 +126,27 @@ each family, baseline and month subset) are informative and never change `improv
 `by_decade` (E2 targets the thin 1990s), `by_size`, `med_eps` (bias must stay near zero) and
 `rmse_y`/`r2oos_M` (L1 may trade the tail for the median).
 
+## What the results do and do not say (survivorship bias)
+
+Every comparison here is internal to our replication: an experiment against our own GBM, on the
+same firm-months, blocks and seed. None of them is against the numbers of Geertsema & Lu (2023);
+the paper only appears in the replication report (Table 2, ours next to theirs).
+
+Our LSEG sample is almost only firms listed today: 2,220 firms against 16,201 in the paper, about
+700 training rows per month against 2,265, and 1990-2019 instead of 1980-2019
+(`docs/replication/DEVIATIONS.md`). The bias affects both sides of each comparison equally, so the
+differences between models are valid for this sample. The levels are not comparable with the
+paper: our GBM with the paper's settings already has a lower med(|ε|) (0.276 / 0.291 / 0.308 for
+m2b / v2a / v2s, paper 0.29 / 0.30 / 0.32) because survivors are larger and easier to value, not
+because of the model.
+
+So a result reads "in this sample, X lowers med(|ε|) against the paper's GBM by ...", never "X beats
+Geertsema & Lu". The gains may not carry over to a sample with delisted firms. They could be
+smaller: the tuned GBM regularises more, which helps most with few rows (its largest gains are in
+the thin 1990s), and the paper has three times as many. Or they could be larger: delisted firms
+tend to be small or distressed, with extreme multiples, where an L1 loss and regularisation help.
+These data cannot tell which. Checking it needs data with delisted firms (CRSP/Compustat).
+
 ## Add an experiment
 
 1. Copy the closest YAML in `ml/configs/experiments/`, give it a new id (file name = `experiment.id`,
