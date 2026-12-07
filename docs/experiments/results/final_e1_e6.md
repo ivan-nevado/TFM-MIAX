@@ -105,3 +105,28 @@
 | lnv2s | GBM L2 | e5_blend_ml_lasso | BLEND_MLLASSO_lnv2s | all months | 0.2493 | 0.2606 | 0.0113 | 207.1213 | 0.2997 | 0.0107 | 0.0175 | exploratory |
 | lnv2s | GBM L2 | e5_blend_nm | BLEND_NM_lnv2s | all months | 0.2493 | 0.2833 | 0.0340 | 207.1215 | 0.1136 | 0.0412 | 0.0536 | exploratory |
 | lnv2s | GBM L2 | e5_gbm_lasso_val | LASSOALL_lnv2s | all months | 0.3080 | 0.3803 | 0.0723 | 0.5390 | 0.0056 | 0.0636 | 0.0688 | no improvement |
+
+## Five seeds
+
+Difference of med(|eps|) on each seed (s1 = 20230301 ... s5 = 20230305), each paired with the same seed of the reference; `seeds_improve` counts the seeds where the reading rule holds.
+
+| experiment | model | subset | reference | delta_s1 | delta_s2 | delta_s3 | delta_s4 | delta_s5 | delta_mean | seeds_better | seeds_improve | n_seeds | ref_rmse_y_mean | exp_rmse_y_mean |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| e6_gbm_tuned_5s | ML_lnm2b | all months | GBM L1 | -0.0031 | -0.0020 | -0.0021 | -0.0016 | -0.0015 | -0.0021 | 5 | 5 | 5 | 0.5618 | 0.5601 |
+| e6_gbm_tuned_5s | ML_lnm2b | excluding search months | GBM L1 | -0.0031 | -0.0020 | -0.0021 | -0.0015 | -0.0017 | -0.0021 | 5 | 5 | 5 | 0.5617 | 0.5600 |
+| e1_l1_5s | ML_lnm2b | all months | GBM L2 | -0.0066 | -0.0074 | -0.0074 | -0.0078 | -0.0073 | -0.0073 | 5 | 5 | 5 | 0.5644 | 0.5618 |
+| e6_gbm_tuned_5s | ML_lnm2b | all months | GBM L2 | -0.0097 | -0.0093 | -0.0095 | -0.0094 | -0.0089 | -0.0094 | 5 | 5 | 5 | 0.5644 | 0.5601 |
+| e6_gbm_tuned_5s | ML_lnm2b | excluding search months | GBM L2 | -0.0099 | -0.0093 | -0.0092 | -0.0093 | -0.0090 | -0.0094 | 5 | 5 | 5 | 0.5642 | 0.5600 |
+| e6_gbm_tuned_5s | ML_lnv2a | all months | GBM L1 | -0.0081 | -0.0082 | -0.0073 | -0.0070 | -0.0083 | -0.0078 | 5 | 5 | 5 | 0.4273 | 0.4180 |
+| e6_gbm_tuned_5s | ML_lnv2a | excluding search months | GBM L1 | -0.0081 | -0.0084 | -0.0074 | -0.0072 | -0.0084 | -0.0079 | 5 | 5 | 5 | 0.4271 | 0.4177 |
+| e1_l1_5s | ML_lnv2a | all months | GBM L2 | -0.0038 | -0.0037 | -0.0044 | -0.0046 | -0.0031 | -0.0039 | 5 | 5 | 5 | 0.4309 | 0.4273 |
+| e6_gbm_tuned_5s | ML_lnv2a | all months | GBM L2 | -0.0119 | -0.0119 | -0.0117 | -0.0116 | -0.0114 | -0.0117 | 5 | 5 | 5 | 0.4309 | 0.4180 |
+| e6_gbm_tuned_5s | ML_lnv2a | excluding search months | GBM L2 | -0.0118 | -0.0120 | -0.0119 | -0.0117 | -0.0113 | -0.0117 | 5 | 5 | 5 | 0.4307 | 0.4177 |
+| e6_gbm_tuned_5s | ML_lnv2s | all months | GBM L1 | -0.0086 | -0.0083 | -0.0086 | -0.0091 | -0.0082 | -0.0086 | 5 | 5 | 5 | 0.4708 | 0.4494 |
+| e6_gbm_tuned_5s | ML_lnv2s | excluding search months | GBM L1 | -0.0087 | -0.0086 | -0.0086 | -0.0092 | -0.0082 | -0.0087 | 5 | 5 | 5 | 0.4706 | 0.4492 |
+| e1_l1_5s | ML_lnv2s | all months | GBM L2 | -0.0065 | -0.0066 | -0.0061 | -0.0059 | -0.0058 | -0.0062 | 5 | 5 | 5 | 0.4650 | 0.4708 |
+| e6_gbm_tuned_5s | ML_lnv2s | all months | GBM L2 | -0.0151 | -0.0150 | -0.0147 | -0.0150 | -0.0140 | -0.0147 | 5 | 5 | 5 | 0.4650 | 0.4494 |
+| e6_gbm_tuned_5s | ML_lnv2s | excluding search months | GBM L2 | -0.0147 | -0.0149 | -0.0147 | -0.0149 | -0.0140 | -0.0146 | 5 | 5 | 5 | 0.4648 | 0.4492 |
+| e4_rf_5s | RF_lnm2b | all months | GBM L2 | -0.0037 | -0.0041 | -0.0039 | -0.0043 | -0.0038 | -0.0039 | 5 | 5 | 5 | 0.5644 | 0.5630 |
+| e4_rf_5s | RF_lnv2a | all months | GBM L2 | -0.0021 | -0.0024 | -0.0023 | -0.0022 | -0.0018 | -0.0022 | 5 | 5 | 5 | 0.4309 | 0.4285 |
+| e4_rf_5s | RF_lnv2s | all months | GBM L2 | 0.0018 | 0.0007 | 0.0011 | 0.0010 | 0.0017 | 0.0012 | 0 | 0 | 5 | 0.4650 | 0.4709 |

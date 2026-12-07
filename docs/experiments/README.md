@@ -47,6 +47,7 @@ Nothing of the replication is overwritten: experiments only write under `experim
 | `e5_gbm_lasso_val` | E5 GBM + LASSO | `LASSOALL_*` (LASSO on every firm, trained next to the paper's GBM) and `GBMLASSO_*` (one GBM weight per target chosen on validation) | GBM L2 (`replication`) and GBM L1 (`e1_l1_5s`) |
 | `e6_tune` | E6 hyperparameters | search of 32 configurations (30 random + the paper's with L2 and with L1) scored on the validation blocks of 36 fixed months; writes `chosen.yaml` | — (no predictions) |
 | `e6_gbm_tuned` | E6 hyperparameters | GBM with the configuration frozen from `e6_tune` (`gbm.params_by_target`); created after the search | GBM L2 and GBM L1; also without the search months |
+| `e6_gbm_tuned_5s` | E6 hyperparameters | `e6_gbm_tuned` on the five seeds of the replication, same frozen configurations (seed 1 copied) | each seed vs the same seed of GBM L2 and GBM L1 |
 | `e6_catboost` | E6 CatBoost | `CB_*`: CatBoost, depth 6, learning rate 0.05, RMSE, trees chosen on validation | GBM L2 and GBM L1 |
 
 Notes on the method:
@@ -349,6 +350,33 @@ tail.
   `results/label_changes_e1_e4.csv` is empty). The only row the fix changes is the exploratory
   `BLEND_NM_lnv2a` (difference +0.000003 with CI high −0.0004), which the old rule would have
   labelled an improvement.
-- No global winner is claimed from one seed: the ranking is the same in the three targets, but
-  only the L2 and L1 references have five seeds. Next step, not launched: `e6_gbm_tuned` on the
-  other four seeds (~5 h, ~0.5 USD on Spot), then `e6_catboost` (~32 h, ~3.4 USD).
+- The one-seed results above say nothing about CatBoost or GBMLASSO on other seeds; the tuned GBM
+  was repeated on five seeds (next section). CatBoost on five seeds would take ~32 h (~3.4 USD) and
+  was not run.
+
+### Results E6, tuned GBM on five seeds (run 2026-12-06/07)
+
+`e6_gbm_tuned_5s`: the same frozen configurations (24 with L1 for m2b, 21 with L2 for v2a and
+v2s), seeds 20230301-20230305; seed 1 copied from `e6_gbm_tuned` (reproduced exactly), the other
+four trained. Each seed is paired with the same seed of each reference. Difference of med(|ε|)
+per seed (s1 ... s5) and seeds where the reading rule holds; full table in
+`results/final_e1_e6.md` and `results/final_five_seeds.csv`.
+
+| Target | Reference | s1 | s2 | s3 | s4 | s5 | Mean | Seeds that improve | RMSE ref → tuned (mean) |
+|---|---|---|---|---|---|---|---|---|---|
+| m2b | L1 (`e1_l1_5s`) | −0.0031 | −0.0020 | −0.0021 | −0.0016 | −0.0015 | −0.0021 | 5 / 5 | 0.5618 → 0.5601 |
+| m2b | L2 (`replication`) | −0.0097 | −0.0093 | −0.0095 | −0.0094 | −0.0089 | −0.0094 | 5 / 5 | 0.5644 → 0.5601 |
+| v2a | L2 | −0.0119 | −0.0119 | −0.0117 | −0.0116 | −0.0114 | −0.0117 | 5 / 5 | 0.4309 → 0.4180 |
+| v2a | L1 | −0.0081 | −0.0082 | −0.0073 | −0.0070 | −0.0083 | −0.0078 | 5 / 5 | 0.4273 → 0.4180 |
+| v2s | L2 | −0.0151 | −0.0150 | −0.0147 | −0.0150 | −0.0140 | −0.0147 | 5 / 5 | 0.4650 → 0.4494 |
+| v2s | L1 | −0.0086 | −0.0083 | −0.0086 | −0.0091 | −0.0082 | −0.0086 | 5 / 5 | 0.4708 → 0.4494 |
+
+- Without the search months the counts are the same (5 / 5 in every row; means −0.0021, −0.0094,
+  −0.0117, −0.0079, −0.0146, −0.0087).
+- The weakest case is m2b against L1, as expected: −0.0015 to −0.0031, above the L1 spread
+  (0.0011) on every seed; on seed 5 the tuned GBM is better in 56% of months only.
+- The tuned GBM's own spread over the five seeds is small (m2b 0.2662-0.2673, v2a 0.2787-0.2793,
+  v2s 0.2929-0.2939), and so is its bias (med(ε) 0.005-0.009).
+- With five seeds on both sides, the tuned GBM is the best GBM in the three targets. CatBoost and
+  GBMLASSO remain one-seed results.
+- Cost: 5.95 h of container time (31 jobs, no retries), about 0.64 USD.

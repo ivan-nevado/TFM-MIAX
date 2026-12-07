@@ -10,8 +10,9 @@ compute environment was not changed). Seed 20230301 (headline seed of the replic
 |---|---|---|---|
 | `git-953b876` | `sha256:5f71b7d669221037e6783f10b1f5a1f083e0886bf29621594efcd468ee6463ee` | 953b876 | `relval-dev-pipeline:7` |
 | `git-b118ff9` | `sha256:a6f12632b2d03e1a7534a85e9afc96b51012b88d021fd1d46e4e0770c954ff50` | b118ff9 | `relval-dev-pipeline:8` |
+| `git-ff84d1c` | `sha256:1d0d88d5d50c7c45bf91e3dd2d85ef00ec95a559c99fd21297a970619c122a5f` | ff84d1c | `relval-dev-pipeline:9` |
 
-Terraform: `terraform apply -target=module.training_batch` twice; each plan was
+Terraform: `terraform apply -target=module.training_batch` three times; each plan was
 `0 to add, 1 to change, 0 to destroy` on `aws_batch_job_definition.pipeline` (new image; the
 environment variables are the same five, reordered). Nothing else changed.
 
@@ -31,9 +32,12 @@ environment variables are the same five, reordered). Nothing else changed.
 | e6_gbm_tuned train (array 30) | 214120e5-0ff5-47c4-bab9-fa208d745648 | git-b118ff9 | SUCCEEDED | 1.22 h |
 | e6_gbm_tuned report | 1e2815c8-dcf1-44ee-9fff-2dc8090a4ae0 | git-b118ff9 | SUCCEEDED | 0.01 h |
 | compare (final; snapshot 20261206T151234Z) | 31a955f4-c1df-47f6-8d31-eda41268dc0b | git-b118ff9 | SUCCEEDED | 0.05 h |
+| e6_gbm_tuned_5s train (array 30, seeds 2-5) | 9f833c4e-29d8-4edb-beea-2a0967ff1642 | git-ff84d1c | SUCCEEDED | 5.95 h with the compare below |
+| compare (snapshot 20261207T004610Z) | e1670a10-8948-499c-b593-7cdcc39fd2db | git-ff84d1c | SUCCEEDED | (included above) |
 
-Total container time 15.4 h, about 1.7 USD (Spot m5/m6 xlarge ~0.10 USD/h plus the public IPv4).
-Idle check afterwards: no job, 0 desired vCPUs, no instance, volume, IP, NAT, endpoint, load balancer
+Total container time 15.4 h for E5/E6, about 1.7 USD; plus 5.95 h, about 0.64 USD, for the five
+seeds of the tuned GBM (seed 1 copied in S3 from `e6_gbm_tuned`, not retrained) (Spot m5/m6 xlarge ~0.10 USD/h plus the public IPv4).
+Idle check after each round: no job, 0 desired vCPUs, no instance, volume, IP, NAT, endpoint, load balancer
 or ECS task; only S3 and ECR storage.
 
 ## Local checks before submitting

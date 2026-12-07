@@ -18,6 +18,10 @@ Labels (reading rule of docs/experiments/README.md):
 ``nw_p`` (Newey-West, 12 lags) and ``nw_p_holm`` (Holm within each family and reference) are
 informative. Reads local predictions (sync them from S3 first, see docs/experiments/README.md).
 Writes final_e1_e6.csv and final_e1_e6.md. Never writes predictions or reruns anything.
+
+Experiments run on five seeds get a second table, final_five_seeds.csv (and a section at the end of
+final_e1_e6.md), taken from the leaderboard of ``relval compare``: the difference of med(|eps|) on
+each seed against the same seed of each reference, how many seeds improve and the mean RMSE.
 """
 
 from __future__ import annotations
@@ -36,7 +40,11 @@ from relval.models.specs import SPECS
 
 TARGETS = ("lnm2b", "lnv2a", "lnv2s")
 EXPLORATORY = {"e5_blend_nm", "e5_blend_ml_lasso"}
-SKIP = {"e2_w12_leaky", "e6_tune"}  # diagnostic, and a search without predictions
+# diagnostic, a search without predictions, and the five-seed rerun of e6_gbm_tuned (its headline
+# seed is e6_gbm_tuned's, copied; it appears in the five-seed table)
+SKIP = {"e2_w12_leaky", "e6_tune", "e6_gbm_tuned_5s"}
+FIVE_SEEDS = ("e1_l1_5s", "e4_rf_5s", "e6_gbm_tuned_5s")
+REF_RUNS = {"replication": "GBM L2", "experiments/e1_l1_5s": "GBM L1"}
 REFS = {"GBM L2": "replication.yaml", "GBM L1": "experiments/e1_l1_5s.yaml"}
 
 
@@ -79,10 +87,33 @@ def one(exp, model: str, ref_name: str, ref_cfg, noise: float, exclude=None) -> 
     }  # fmt: skip
 
 
+def five_seeds(board: pd.DataFrame) -> pd.DataFrame:
+    """One row per five-seed experiment, model, reference and month subset (GBM references only)."""
+    b = board[board["experiment"].isin(FIVE_SEEDS) & board["baseline"].isin(REF_RUNS)]
+    b = b[b["base_model"].str.startswith("ML_")]
+    rows = []
+    for key, g in b.groupby(["experiment", "model", "baseline", "subset"]):
+        if g["seed"].nunique() < 2:
+            continue
+        g = g.sort_values("seed")
+        row = dict(zip(["experiment", "model", "baseline", "subset"], key, strict=True))
+        row["reference"] = REF_RUNS[row.pop("baseline")]
+        row.update({f"delta_s{i + 1}": v for i, v in enumerate(g["delta_med_abs_eps"])})
+        row.update({
+            "delta_mean": g["delta_med_abs_eps"].mean(), "seeds_better": int((g["delta_med_abs_eps"] < 0).sum()),
+            "seeds_improve": int(g["improves"].astype(bool).sum()), "n_seeds": len(g),
+            "ref_rmse_y_mean": g["base_rmse_y"].mean(), "exp_rmse_y_mean": g["exp_rmse_y"].mean(),
+        })  # fmt: skip
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="docs/experiments/results")
-    out = Path(ap.parse_args().out)
+    ap.add_argument("--leaderboard", default="reports/experiments/comparison/leaderboard.csv")
+    args = ap.parse_args()
+    out = Path(args.out)
     refs = {name: load_config(path) for name, path in REFS.items()}
     noise = {(name, t): compare.seed_noise(cfg, f"ML_{t}") for name, cfg in refs.items() for t in TARGETS}
     rows = []
@@ -109,10 +140,17 @@ def main() -> None:
     res.to_csv(out / "final_e1_e6.csv", index=False)
     cols = ["target", "reference", "experiment", "model", "subset", "ref_med_abs_eps", "exp_med_abs_eps",
             "delta_med_abs_eps", "exp_rmse_y", "share_months_better", "ci95_low", "ci95_high", "label"]  # fmt: skip
-    (out / "final_e1_e6.md").write_text(
-        to_markdown(res.sort_values(["target", "reference", "delta_med_abs_eps"])[cols], ".4f"),
-        encoding="utf-8",
-    )
+    text = to_markdown(res.sort_values(["target", "reference", "delta_med_abs_eps"])[cols], ".4f")
+    five = five_seeds(pd.read_csv(args.leaderboard))
+    if not five.empty:
+        five = five.sort_values(["model", "reference", "experiment", "subset"])
+        five.to_csv(out / "final_five_seeds.csv", index=False)
+        text += (
+            "\n\n## Five seeds\n\nDifference of med(|eps|) on each seed (s1 = 20230301 ... s5 = 20230305), "
+            "each paired with the same seed of the reference; `seeds_improve` counts the seeds where the "
+            "reading rule holds.\n\n" + to_markdown(five, ".4f")
+        )
+    (out / "final_e1_e6.md").write_text(text, encoding="utf-8")
     print(f"written {out / 'final_e1_e6.csv'} ({len(res)} rows)")
 
 
