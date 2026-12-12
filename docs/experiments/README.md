@@ -22,6 +22,11 @@ firm-months.
 | `reports/experiments/comparison/` | `leaderboard`, `by_decade`, `by_size`, `monthly`: every experiment against its baseline |
 | `reports/experiments/HISTORY.md` | Catalogue: hypothesis, every training run (date, commit, image, Batch job), result |
 | `reports/experiments/history/<utc>/` | Snapshot of the leaderboard at every `relval compare` (never overwritten) |
+| `ml/configs/portfolios/` | Portfolio catalogs (`main.yaml`, `exploratory.yaml`), data sources per period (`sources.yaml`) and the freeze (`FROZEN.yaml`, 2026-12-12) |
+| `ml/src/relval/portfolios/` | Portfolio engine, metrics and inference (`relval portfolios`); frozen code |
+| `ml/configs/oos/` | 2020–2025: panel config and the protocol A (`a_*`) and C (`c_*`) configs of the six five-seed models |
+| `ml/src/relval/models/temporal.py` | Protocol C: firm blocks by hash, models trained once on 2015–2019 (`relval train-temporal`) |
+| `docs/REPRODUCE.md` | How to repeat everything (panel, training, predictions, portfolios) on another panel |
 
 Nothing of the replication is overwritten: experiments only write under `experiments/`.
 
@@ -41,7 +46,7 @@ experiments M1–M6.
 | E5 GBM + LASSO | M5 | Part of E3 (stacking) |
 | E6a hyperparameter search | M6a | E1 (hyperparameters) |
 | E6b CatBoost | M6b | Part of E3 (other models) |
-| — | — | E0 (2020–2025), E2 (LLM scores), E4 (one value from the three multiples): not started |
+| — | — | E0 (2020–2025): prepared on 2026-12-12, waiting for the OK to run (below). E2 (LLM scores) and E4 (one value from the three multiples): not started |
 
 ## Differences from the team's plan
 
@@ -526,6 +531,41 @@ paper cannot be run (cluster series not published). Main results: value-weighted
 0.29-0.38% for the two GBMs; M6a minus the paper's GBM +0.02 to +0.07% a month, not
 significant; 2000-2009 carries the result.
 
+### 2020-2025: prepared, not run (2026-12-12)
+
+The test period is computed once, with the frozen portfolio specification (formation January
+2020 – November 2025, 71 holding months). Nothing has been run on AWS yet; the run is waiting for
+the team's OK.
+
+- **Panel.** `oos/panel_2015_2025.yaml` (panel `panel_oos`, January 2015 – December 2025),
+  built and checked locally.
+  - 275,443 firm-months in the sample. Its 2015–2019 rows are identical to the replication
+    panel: 126,805 rows, 0 of 157 columns differ.
+  - Firm-months per year grow from 24,366 in 2020 to 29,939 in 2025.
+  - The firms delisted in 2020–2023 are missing (survivorship).
+- **Protocol A** (`oos/a_*.yaml`): the paper's monthly protocol on 2020–2025 for the six
+  five-seed models. The GBM + LASSO weight is fixed at 0.80 (`blend.fixed_weight_gbm`), not chosen
+  again. `oos/a_replication.yaml` also trains the references IND, BL and RRV.
+- **Protocol C** (`oos/c_*.yaml`, `relval train-temporal`, Batch stage `temporal`): each model is
+  trained once on January 2015 – December 2019.
+  - Each firm sits in one of five blocks, from a hash of its id and the seed. For each held-out
+    block, 3 blocks train and 1 validates.
+  - The held-out block is predicted over 2020–2025, rotating through the five blocks.
+  - A test checks that a firm never appears in the training or validation rows of the model that
+    predicts it.
+  - C uses A's references, which use same-month information.
+- **Frozen settings.** `ml/tests/test_oos_configs.py` checks that every A and C config keeps the
+  hyperparameters and seeds of its design config.
+- **Portfolio sources.** `test_a` and `test_c` in `ml/configs/portfolios/sources.yaml`.
+- **Estimate.** About 70 h on the 4-vCPU queue, about 7–8 USD of jobs:
+  - A, about 44 h, scaled from the measured 2015–2019 yearly jobs;
+  - C, about 21–31 h, from local timings of one fit per model;
+  - the random forest takes about 41 of the 70 hours.
+
+  One C fit takes 5–8 s for a GBM, 125 s for CatBoost and 963 s for the random forest on 4 threads
+  (forests run one at a time with their trees in parallel, to stay within the job's memory).
+  Steps and commands: `docs/replication/PROGRESS.md` ("Next") and `docs/REPRODUCE.md`.
+
 ### Portfolio specification frozen (2026-12-12)
 
 `results/portfolios_design_20261212/` (README there) is the design run the specification was
@@ -547,7 +587,7 @@ market-value fill (`missing_returns_20261212`: the decision rule fails for Rando
 Q5 − Q1 FF6 alpha: VW 0.13-0.32, none after Holm; EW 0.35-0.45, 18 of 18 after Holm (6 of 18
 with "exclude"); only VW 2000-2009 survives by decade; M6a − GBM not significant. Exploratory: the
 spread is in small firms and the long leg, decays within 3-6 months and does not survive 25 bp of
-costs. Not frozen yet; 2020-2025 not computed.
+costs. Superseded by the design run of the frozen specification (above); kept as it was.
 
 ### Audit of E1-E6 (2026-12-07, stored predictions only, nothing retrained)
 

@@ -21,12 +21,17 @@ rest of the pipeline.
 ## 2. Thirteen-factor model (Table 3, panel "FF6 + 7 clusters of anomalies")
 
 - **Status:** not run. Table 3 reports the mean, Sharpe ratio and FF6 panels.
-- **Evidence:** the seven anomaly-cluster factor series of Geertsema & Lu (2020) are not in the
-  Ken French library, the paper's online appendix or the authors' public repositories.
+- **Evidence:** the seven anomaly-cluster factor series of Geertsema & Lu (2020, *Journal of
+  Banking & Finance*) are not in the Ken French library, the paper's online appendix or the
+  authors' public repositories. A time-boxed search on 2026-12-12 (authors' pages, the article's
+  supplementary material, GitHub) found nothing. The portfolio phase therefore reports FF6 only
+  (`DEVIATIONS.md`).
 - **To unblock:** monthly returns of the seven factors (EG, Accruals, STReversal, MarginGrowth,
   epsconsistency, ExternalFinance, seasonality) from the authors. `evaluation/portfolios.py`
-  takes the factor list as a constant (`FF6`); adding the seven columns to the factor table and a
-  second regression is a small change.
+  (replication report) and `relval.data.french` (the portfolio package) take the factor list as
+  a constant (`FF6`). Adding the seven columns to the factor table and a second regression is a
+  small change. In the portfolio package that change alters frozen code, so it needs a new
+  design run and a new documented freeze.
 
 ## 3. Exact replication on the paper's data (CRSP/Compustat, 1980–2019)
 
@@ -49,3 +54,35 @@ shows the state of every (model, seed).
 appendix PDF; the remaining rows have a different text layout. Coverage for all 97 inputs is
 available from the team's plan (`ia4_ia8.csv`), so only the paper's mean and median are missing
 for those rows. To unblock: extend the parser or transcribe the 17 rows by hand.
+
+## 6. Returns of t+1 missing for 7.3% of formation firm-months (2026-12-12)
+
+- **Status:** handled by the main treatment `gapfill`, fixed and frozen on 2026-12-12
+  (`DEVIATIONS.md`, "Missing monthly returns"). That treatment stands in for a re-download.
+- **Evidence:** 30,758 of 419,391 formation firm-months (692 firms) have a market value but no
+  LSEG return in t+1. The decision rule fixed beforehand (`docs/experiments/results/missing_returns_20261212`)
+  calls for re-downloading them: the missing share differs by more than 2 points across quintiles
+  for Random forest v2a and v2s.
+- **To unblock:** in LSEG CodeBook, download monthly returns for the 692 firms. The firm list is
+  `data/interim/redownload_returns_20261212/firms_missing_returns.csv` (not versioned). It gives
+  the first and last missing month, the count and the reason for each firm.
+  - Fields to request, to be confirmed in CodeBook: `TR.TotalReturn` (Frq=M), `TR.PriceClose`,
+    `TR.DivUnadjustedGross` and `TR.DivExDate`, `TR.IPODate` / first trade date, and exchange.
+  - Save the result as parquet or csv with columns `id, date, ret` (decimals, month-end dates).
+  - Point `returns_supplement` of the source in `ml/configs/portfolios/sources.yaml` to that file
+    and rerun `relval portfolios`. No code change is needed: the supplement fills only months
+    the market table lacks and never overwrites a return.
+
+## 7. Survivor sample: no full universe with delisted firms (2026-12-12)
+
+- **Status:** a known limitation of every result (`DEVIATIONS.md`, "Survivorship"). It cannot be
+  corrected with the current download.
+- **Evidence:** the download flags 139 firms as delisted. 122 of the 125 with market data were
+  still listed in 2024–2026, so firms that failed or were taken over during 1990–2023 are almost
+  all missing. LSEG gives no delisting returns or reasons.
+- **To unblock:** a download of the full historical US universe, delisted firms included, with
+  delisting dates and, if possible, delisting returns. CRSP/Compustat through WRDS (section 3)
+  would also do.
+  - Build it in a separate `RELVAL_ROOT`, so nothing already computed is overwritten.
+  - Run the same commands: `docs/REPRODUCE.md`, from `relval ingest` to `relval portfolios`.
+  - Retrain everything, then make a new design run and a new documented freeze (`relval portfolios --freeze`) before computing any test period.
