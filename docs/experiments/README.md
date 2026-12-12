@@ -25,6 +25,34 @@ firm-months.
 
 Nothing of the replication is overwritten: experiments only write under `experiments/`.
 
+## Names: this repository and the team's plan
+
+The families E1–E6 here are **not** the extensions E0–E4 of the team's plan
+(`docs/paper/Replica_paper1_y_extensiones_revisado_v3.docx`). In the plan, E2 is the thesis's main
+contribution (LLM qualitative scores), which is not started. The thesis text calls these
+experiments M1–M6.
+
+| Here | Thesis text | Plan |
+|---|---|---|
+| E1 robust loss | M1 | Part of E1 (hyperparameters and loss) |
+| E2 training window | M2 | Not in the plan |
+| E3 data-driven industries | M3 | Left by the plan for a later phase (section 14) |
+| E4 random forest | M4 | Part of E3 (other models) |
+| E5 GBM + LASSO | M5 | Part of E3 (stacking) |
+| E6a hyperparameter search | M6a | E1 (hyperparameters) |
+| E6b CatBoost | M6b | Part of E3 (other models) |
+| — | — | E0 (2020–2025), E2 (LLM scores), E4 (one value from the three multiples): not started |
+
+## Differences from the team's plan
+
+| Plan | What was done | Effect on the reading |
+|---|---|---|
+| Section 12: about 60 random configurations on 36–48 months; losses L2, Huber and L1; the 3 best taken to the test months | 30 random configurations plus the paper's with L2 and with L1 (32) on 36 months; losses L2 and L1 only (Huber is E1's `e1_huber`); the best configuration per target taken to the test months | A smaller search; a larger one could find a better configuration, not undo the measured gain |
+| Section 14: every model tuned with the same budget (e.g. 30 random configurations) | Tuned GBM: 32 configurations. Random forest: leaf size from 3 values. CatBoost: its defaults | Comparisons between model families favour the tuned GBM; CatBoost and the forest may be under-tuned |
+| Section 14: random forest as LightGBM `boosting_type='rf'` | scikit-learn `RandomForestRegressor`, industry as a number (as CART) | Same model family; the forest does not use the categorical industry |
+| Section 14: XGBoost, kNN, MLP, EBM, stacking | Not run (only the GBM + LASSO blend) | Open |
+| Section 13: the LLM arms compared with the paper's hyperparameters, and as a second version with hyperparameters re-tuned per arm | Not started. The tuned GBM (E6a) is the strongest model without LLM scores | The reference model of the LLM comparison must be fixed before it starts; reporting both is consistent with the plan |
+
 ## The experiments
 
 | id | Family | Changes | Compared with |
@@ -36,7 +64,7 @@ Nothing of the replication is overwritten: experiments only write under `experim
 | `e2_firmblocks_w1` | E2 control | blocks per firm, no window | replication |
 | `e2_w12_firmblocks` | E2 training window | window with blocks per firm | `e2_firmblocks_w1` |
 | `e2_w12_leaky` | E2 **diagnostic** | window with no guard: measures the leak. Never a result | replication |
-| `e12_l1_w12` | E1+E2 | L1 and the window together (run after reading E1 and E2) | replication |
+| `e12_l1_w12` | E1+E2 | L1 and the window together. **Configured, not run**: E2 does not beat L1 and the tuned GBM beats both | replication |
 | `e3_gbm_cluster_add` | E3 data-driven industries | GBM + `cluster` as an extra categorical input | replication |
 | `e3_gbm_cluster_replace` | E3 data-driven industries | GBM with FF49 replaced by `cluster` | replication |
 | `e3_bench_cluster_replace` | E3 data-driven industries | IND, BL, RRV with FF49 replaced by `cluster` | replication |
@@ -49,6 +77,8 @@ Nothing of the replication is overwritten: experiments only write under `experim
 | `e6_gbm_tuned` | E6 hyperparameters | GBM with the configuration frozen from `e6_tune` (`gbm.params_by_target`); created after the search | GBM L2 and GBM L1; also without the search months |
 | `e6_gbm_tuned_5s` | E6 hyperparameters | `e6_gbm_tuned` on the five seeds of the replication, same frozen configurations (seed 1 copied) | each seed vs the same seed of GBM L2 and GBM L1 |
 | `e6_catboost` | E6 CatBoost | `CB_*`: CatBoost, depth 6, learning rate 0.05, RMSE, trees chosen on validation | GBM L2 and GBM L1 |
+| `e6_catboost_5s` | E6 CatBoost | `e6_catboost` on the five seeds of the replication (seed 1 copied) | each seed vs the same seed of GBM L2 and GBM L1 |
+| `e5_gbm_lasso_val_5s` | E5 GBM + LASSO | `e5_gbm_lasso_val` on the five seeds (seed 1 copied: predictions and blend parts); one GBM weight per target and seed | each seed vs the same seed of GBM L2 and GBM L1 |
 
 Notes on the method:
 
@@ -91,8 +121,9 @@ Notes on the method:
   LASSO penalty; one weight per target uses later months. Submit with `-Group extension -NoReport`,
   then a `stage=blend` job.
 - **E6a.** `experiments/tune.py`, `relval tune`. 32 configurations: the paper's with L2 and with L1
-  (fixed) plus 30 random draws of the space written in `e6_tune.yaml` (the plan's section 12 plus
-  the loss); early stopping always on the training loss. Every configuration is fitted on the 36
+  (fixed) plus 30 random draws of the space written in `e6_tune.yaml` (the eleven hyperparameters
+  of the plan's section 12 and the loss, L2 or L1; the plan's Huber option is not in the space);
+  early stopping always on the training loss. Every configuration is fitted on the 36
   months listed in the config (every 10th month from 1990-06), all five blocks, the three targets;
   score = mean monthly validation med(|eps|) (each firm of a month is a validation firm once), with
   RMSE, R2oos, bias and rho recorded. The test block is never predicted. The best configuration per
@@ -393,7 +424,8 @@ see the audit below (it is not lower than L1's in every target).
   the same size as switching the GBM loss to L1 and does not add to it. The LASSO alone is far
   worse (+0.04 to +0.08). The L1 + LASSO blend was not run: `e1_l1_5s` did not store validation
   predictions, so a fair weight cannot be chosen without retraining.
-- **Bias** (`med_eps`) stays within ±0.01 for every model. **By decade** the largest gains of the
+- **Bias** (`med_eps`) stays within ±0.01 for every model except v2a of GBMLASSO (0.012) and
+  LASSOALL (0.014). **By decade** the largest gains of the
   tuned GBM and CatBoost over L2 are in the 1990s, the thinnest period.
 - NW p-values (12 lags) are below 0.001 for every improvement above; Holm-adjusted values are in
   the leaderboard. They do not change the labels.
@@ -402,8 +434,8 @@ see the audit below (it is not lower than L1's in every target).
   `BLEND_NM_lnv2a` (difference +0.000003 with CI high −0.0004), which the old rule would have
   labelled an improvement.
 - The one-seed results above say nothing about CatBoost or GBMLASSO on other seeds; the tuned GBM
-  was repeated on five seeds (next section). CatBoost on five seeds would take ~32 h (~3.4 USD) and
-  was not run.
+  was repeated on five seeds (next section). CatBoost and GBMLASSO were repeated on five seeds on
+  2026-12-10/12 (section "CatBoost and GBM + LASSO on five seeds").
 
 ### Results E6, tuned GBM on five seeds (run 2026-12-06/07)
 
@@ -428,9 +460,57 @@ per seed (s1 ... s5) and seeds where the reading rule holds; full table in
   (0.0011) on every seed; on seed 5 the tuned GBM is better in 56% of months only.
 - The tuned GBM's own spread over the five seeds is small (m2b 0.2662-0.2673, v2a 0.2787-0.2793,
   v2s 0.2929-0.2939), and so is its bias (med(ε) 0.005-0.009).
-- With five seeds on both sides, the tuned GBM is the best GBM in the three targets. CatBoost and
-  GBMLASSO remain one-seed results.
+- With five seeds on both sides, the tuned GBM is the best GBM in the three targets. (CatBoost and
+  GBMLASSO were one-seed results at the time; their five-seed runs are in the next section.)
 - Cost: 5.95 h of container time (31 jobs, no retries), about 0.64 USD.
+
+### Results CatBoost and GBM + LASSO on five seeds (run 2026-12-10/12)
+
+`e6_catboost_5s` and `e5_gbm_lasso_val_5s`: the same settings as the one-seed runs, seeds
+20230301-20230305; seed 1 copied in S3 from `e6_catboost` / `e5_gbm_lasso_val` and reproduced
+exactly (max difference of med(|ε|) and RMSE 0; the blend recomputed seed 1 from the copied parts),
+the other four trained. With these two runs every model compared against the references has five
+seeds: GBM L2, GBM L1, random forest, tuned GBM, CatBoost and GBM + LASSO. Snapshot
+`results/comparison_20261212/` (from `reports/experiments/comparison` of the compare job
+2bf0b4d1); five-seed table `results/final_20261212/final_five_seeds.csv` (made by
+`scripts/final_comparison.py --out docs/experiments/results/final_20261212 --leaderboard
+docs/experiments/results/comparison_20261212/leaderboard.csv`). The one-seed table of that folder is
+identical to `results/final_e1_e6.csv` (105 rows, difference 0). Earlier snapshots are untouched; in
+the new leaderboard only `nw_p_holm` of the older rows changes, because the Holm families now hold
+more tests.
+
+| Model | Target | Reference | s1 | s2 | s3 | s4 | s5 | Mean | Seeds better / improve | RMSE ref → model (mean) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| CatBoost | m2b | L2 | −0.0083 | −0.0076 | −0.0081 | −0.0081 | −0.0079 | −0.0080 | 5 / 5 | 0.5644 → 0.5543 |
+| CatBoost | m2b | L1 | −0.0017 | −0.0003 | −0.0007 | −0.0003 | −0.0006 | −0.0007 | 5 / **0** | 0.5618 → 0.5543 |
+| CatBoost | v2a | L2 | −0.0078 | −0.0076 | −0.0076 | −0.0079 | −0.0069 | −0.0076 | 5 / 5 | 0.4309 → 0.4220 |
+| CatBoost | v2a | L1 | −0.0040 | −0.0039 | −0.0032 | −0.0032 | −0.0038 | −0.0036 | 5 / 5 | 0.4273 → 0.4220 |
+| CatBoost | v2s | L2 | −0.0127 | −0.0135 | −0.0121 | −0.0132 | −0.0117 | −0.0126 | 5 / 5 | 0.4650 → 0.4528 |
+| CatBoost | v2s | L1 | −0.0062 | −0.0069 | −0.0060 | −0.0073 | −0.0059 | −0.0065 | 5 / 5 | 0.4708 → 0.4528 |
+| GBMLASSO | m2b | L2 | −0.0028 | −0.0021 | −0.0028 | −0.0023 | −0.0028 | −0.0026 | 5 / 5 | 0.5644 → 0.5575 |
+| GBMLASSO | m2b | L1 | +0.0038 | +0.0053 | +0.0046 | +0.0055 | +0.0045 | +0.0047 | 0 / 0 | 0.5618 → 0.5575 |
+| GBMLASSO | v2a | L2 | −0.0037 | −0.0039 | −0.0033 | −0.0039 | −0.0040 | −0.0037 | 5 / 5 | 0.4309 → 0.4249 |
+| GBMLASSO | v2a | L1 | +0.0001 | −0.0001 | +0.0011 | +0.0008 | −0.0009 | +0.0002 | 2 / 0 | 0.4273 → 0.4249 |
+| GBMLASSO | v2s | L2 | −0.0042 | −0.0042 | −0.0037 | −0.0041 | −0.0039 | −0.0040 | 5 / 5 | 0.4650 → 0.4588 |
+| GBMLASSO | v2s | L1 | +0.0023 | +0.0024 | +0.0024 | +0.0017 | +0.0019 | +0.0022 | 0 / 0 | 0.4708 → 0.4588 |
+
+- The one-seed conclusions hold on every seed. CatBoost beats L2 in the three targets and L1 in v2a
+  and v2s; against L1 in m2b it is lower on all five seeds but never by more than the L1 spread
+  (0.0011), so it is not an improvement under the rule. GBMLASSO beats L2 in the three targets and
+  never beats L1.
+- Validation picks a GBM weight of 0.80 for every target and seed (15 of 15); the GBM component
+  equals the replication's GBM of the same seed (max difference 0).
+- Own spread over the five seeds: CatBoost m2b 0.2676-0.2686, v2a 0.2831-0.2834, v2s
+  0.2952-0.2962; GBMLASSO 0.2731-0.2742, 0.2861-0.2877, 0.3038-0.3047. Bias (med(ε)): CatBoost
+  −0.007 to +0.006, GBMLASSO −0.004 to +0.012 (v2a the highest).
+- Share of months better than L2: CatBoost 81-84% / 75-82% / 86-88%, GBMLASSO 70-72% / 69-75% /
+  73-76% (m2b / v2a / v2s, range over seeds).
+- Ranking with five seeds (mean difference against L2): tuned GBM −0.0094 / −0.0117 / −0.0147,
+  CatBoost −0.0080 / −0.0076 / −0.0126, GBMLASSO −0.0026 / −0.0037 / −0.0040. The tuned GBM stays the
+  best model in the three targets; CatBoost, with its defaults and no search, is second. The tuned
+  GBM had a 32-configuration search and CatBoost none, so the comparison favours the GBM.
+- Cost: 39.0 h of container time (6.4 h GBM + LASSO, 31.9 h CatBoost, 0.7 h compare; no
+  retries), about 4 USD. Jobs and image in `results/e5_e6_runs.md`.
 
 ### Audit of E1-E6 (2026-12-07, stored predictions only, nothing retrained)
 

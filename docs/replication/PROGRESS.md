@@ -2,7 +2,17 @@
 
 Read this first when starting or resuming. Then `relval status` for the exact state of the runs.
 
-## State (2026-11-16)
+## Where the project stands (2026-12-09)
+
+- The replication is finished (table below, results from 2026-11-16).
+- Six families of model changes were run on top of it (repository names E1–E6; see
+  "Extensions" below and `docs/experiments/README.md`). The best model is the tuned GBM (E6a).
+- **Not started:** the thesis's main contribution (LLM qualitative scores, E2 of the team's
+  plan), the 2020–2025 period (E0 of the plan), the combination of the three
+  multiples (E4 of the plan), a model without `CAPMbeta` for unlisted firms, and the use cases.
+  There is no code for any of them yet.
+
+## State of the replication (2026-11-16)
 
 | Phase | Status |
 |---|---|
@@ -30,7 +40,9 @@ From `relval report`. Headline seed; paper values in brackets.
 | ML_lnv2a | 0.291 (0.30) | 0.010 (0.01) | 0.76 (0.75) | 0.82 (0.77) | 0.91 (0.89) |
 | ML_lnv2s | 0.308 (0.32) | 0.005 (0.01) | 0.79 (0.80) | 0.78 (0.76) | 0.90 (0.89) |
 
-- Seed spread of med(|ε|) across the five seeds is at most 0.0005 (`table2_seed_spread`).
+- Seed spread of med(|ε|) across the five seeds: standard deviation at most 0.0005
+  (`table2_seed_spread`); range (max − min) 0.0004 / 0.0009 / 0.0013 for m2b / v2a / v2s. The
+  experiments' reading rule uses the range.
 - All 15 working thresholds pass. The GBM is below IND and BL in 99.7–100% of months and below
   BG in every month.
 - IND med(|ε|) 0.397 / 0.454 / 0.577 (paper 0.42 / 0.47 / 0.64). BL 0.562 / 0.533 / 0.582
@@ -43,14 +55,16 @@ From `relval report`. Headline seed; paper values in brackets.
 - Peer weights reproduce every December 2019 prediction (max error 7.9e-09) and sum to one.
 - SHAP: Profitability then Growth lead m2b, as in the paper. v2a: Profitability then Solvency
   (paper: Growth second); `debt_capital_wr` is first. v2s: Efficiency leads with
-  `opleverage_an` first and rho −0.83 (paper −0.82). Industry ranks far lower than in the paper
-  (1.6–2.1 against 5.9–8.9), consistent with 73% industry coverage.
+  `opleverage_an` first and rho −0.83 (paper −0.82). Industry weighs far less than in the paper
+  (1.6–2.1% of scaled SHAP against 5.9–8.9%), consistent with 73% industry coverage. Because v2a
+  has Solvency second, finding 4 of the report does not hold.
 - Long-short portfolios on GBM errors: mean 0.12 / 0.14 / 0.18% per month, positive but not
   significant (paper 0.37 / 0.42 / 0.35%). Equal-weighted: 0.30 / 0.35 / 0.31%, FF6 alpha
-  significant (0.35 / 0.35 / 0.27%).
+  significant (0.35 / 0.35 / 0.27%). The plan's criterion R5 (positive and significant) holds
+  only for equal-weighted portfolios (`DEVIATIONS.md`, section 4).
 - Finding 1 of the report ("GBM has the lowest error") fails only against RRV (0.288), which
-  values 38% of firm-months. On the common sample the GBM wins: 0.287 / 0.288 / 0.301 against
-  RRV 0.357.
+  values 38% of firm-months, and only for v2a and v2s (GBM 0.291 / 0.308; for m2b the GBM's 0.276
+  is lower). On the common sample the GBM wins: 0.287 / 0.288 / 0.301 against RRV 0.357.
 
 ## Open issue: BL and OLS-on-BL dollar metrics
 
@@ -65,21 +79,46 @@ extreme values there. The next step is to inspect those inputs (`adjopmad`, `adj
 not winsorise or drop rows to move the number. RRV keeps its known exploding predictions (see
 `DEVIATIONS.md`).
 
-## Extensions (2026-11-27)
+## Extensions (2026-11-27 to 2026-12-07)
 
-Code for E1 (robust loss: L1, Huber) and E2 (12-month training window with leakage guards) is in
-place and tested, with one config per experiment in `ml/configs/experiments/` and `relval
-compare` to set them against this replication. Run on AWS Batch on 2026-11-27/29 (≈ 30 h of Spot,
-≈ 3 USD, no failed child; idle check clean afterwards). L1 loss lowers med(|ε|) by 0.004-0.007 in
-all three models; the 12-month window with level alignment by about 0.004; firm-fixed blocks alone
-change nothing; the unguarded window drops the error to 0.085, which confirms the leak the guards
-remove. Catalogue, reading rule, how to submit and the full results are in
-`docs/experiments/README.md`.
+One config per experiment in `ml/configs/experiments/`, compared with `relval compare` against
+this replication. The repository names E1–E6 are **not** the E0–E4 of the team's plan (where E2 is
+the LLM contribution); the correspondence is in `docs/experiments/README.md`. Catalogue, reading
+rule, results and the 2026-12-07 audit are there too.
+
+| Family | Runs | Seeds | Result against the paper's GBM (L2) |
+|---|---|---|---|
+| E1 robust loss | `e1_l1`, `e1_l1_5s`, `e1_huber` | L1: 5; Huber: 1 | L1 lower in all three targets and all five seeds; it became the second reference |
+| E2 training window | `e2_w12`, `e2_w12_aligned`, `e2_firmblocks_w1`, `e2_w12_firmblocks`, `e2_w12_leaky` (diagnostic) | 1 | Small gains, fragile under block-bootstrap CIs; the unguarded window (0.085) confirms the leak the guards remove |
+| E3 data-driven industries | `e3_gbm_cluster_*`, `e3_bench_cluster_*` | 1 | No gain for the GBM; IND and BL value more firms with lower error |
+| E4 random forest | `e4_rf`, `e4_rf_5s` | 5 | Lower in m2b and v2a, not v2s; worse than the L1 GBM |
+| E5 GBM + LASSO | `e5_blend_nm`, `e5_blend_ml_lasso` (exploratory), `e5_gbm_lasso_val`, `e5_gbm_lasso_val_5s` | blend: 5 | Lower in all three targets and all five seeds; never better than the L1 GBM |
+| E6 tuning and CatBoost | `e6_tune`, `e6_gbm_tuned`, `e6_gbm_tuned_5s`, `e6_catboost`, `e6_catboost_5s` | 5 | Tuned GBM lower than both references in all targets and all five seeds; CatBoost second (better than L1 in v2a and v2s, not in m2b) |
+
+Every model compared against the references now has five seeds (GBM L2, GBM L1, random forest,
+tuned GBM, CatBoost, GBM + LASSO). Huber, E2 and E3 stay on one seed (none of them improves).
+Not run: `e12_l1_w12` (configured), the L1 GBM + LASSO blend (needs the L1 GBM retrained with its
+validation predictions stored).
+
+AWS time and cost: E1/E2 ≈ 30 h and ≈ 3.0 USD; E5/E6 15.4 h and ≈ 1.7 USD; tuned GBM seeds 2–5
+5.95 h and ≈ 0.64 USD; CatBoost and GBM + LASSO seeds 2–5 39.0 h and ≈ 4 USD
+(`docs/experiments/results/e5_e6_runs.md`). Idle check clean after each
+round. The time and cost of E3, E4 and the five-seed L1 and RF runs were not recorded.
 
 ## Next
 
-1. Diagnose the BL extreme predictions (above).
-2. When the team wants to show results: apply the load balancer, API and frontend hosting.
+1. Push and merge `experiments/blend-tuning-catboost` and `feature/visual-report` into `main`;
+   delete the branches already merged.
+2. Decide and write down the reference model for the LLM contribution before starting it. The
+   plan's section 13 uses the 97 variables with the paper's hyperparameters (A0) and, as a second
+   version, hyperparameters re-tuned for each arm; the tuned GBM (E6a) is the strongest model
+   without LLM scores. Reporting both is consistent with the plan.
+3. Start the LLM contribution: decide what information the LLM scores and how each score is dated
+   (so no firm-month uses later information), then a pilot to fix the scoring format and the cost.
+4. Train a model without `CAPMbeta` (needed to value unlisted firms).
+5. SHAP of the tuned GBM against the L2 and L1 GBMs (the values are in S3).
+6. Diagnose the BL extreme predictions (above).
+7. When the team wants to show results: apply the load balancer, API and frontend hosting.
 
 ## Running on AWS
 
@@ -101,14 +140,19 @@ State of the `dev` environment (account 364694604800, eu-west-1, 2026-11-15):
   `replication-report`. Each waits for the previous one. Spot interruptions are retried (3
   attempts) and a retried child skips finished years.
   All three finished on 2026-11-16 (30 of 30 train children succeeded, none retried).
-- A Spot quota increase to 32 vCPUs was requested on 2026-11-15.
+- A Spot quota increase to 32 vCPUs was requested on 2026-11-15 and approved; the compute
+  environment still has a 4-vCPU maximum, so jobs run one after another.
+- The experiments (2026-11-27 to 2026-12-07) used new training images and job-definition
+  revisions applied with `terraform apply -target=module.training_batch`
+  (`docs/experiments/results/e5_e6_runs.md`).
 - Terraform state: `s3://relval-tfstate-364694604800/relval/dev/terraform.tfstate`.
 
 `dev` has no interface VPC endpoints and no NAT gateway: the API tasks and the Batch instances
 run in the public subnets with a public IP, and their security groups accept nothing from the
-internet. The API service defaults to 0 tasks. The account's Spot quota is 5 vCPUs, so
-`terraform.tfvars` sizes Batch for one 4-vCPU instance and the array children run one after
-another; raise `batch_max_vcpus` after a quota increase.
+internet. The API service defaults to 0 tasks. The Spot quota was 5 vCPUs when `dev` was set up,
+so `terraform.tfvars` sizes Batch for one 4-vCPU instance and the array children run one after
+another. The quota is now 32 vCPUs: raising `batch_max_vcpus` would run children in parallel
+(an apply, to agree first).
 
 Local timing test (2026-11-15): the three base models, first seed, 2019 only, 8 workers:
 142 seconds. Median absolute error 0.295 / 0.307 / 0.328.

@@ -14,7 +14,7 @@ Two things are kept apart throughout the project:
 |---|---|---|
 | Source: LSEG Workspace, not CRSP/Compustat | — | Item definitions differ (below) |
 | Period 1990-01 to 2019-12 (360 months), paper 1980–2019 (480) | — | No 1980s column in Tables 8 and 9; totals compared per month, never raw |
-| Survivorship: almost only firms listed today; the ~125 "delisted" firms with data left the market in 2024–2026 | 2,220 firms in the sample (paper 16,201); 1,170 firm-months per month (paper 3,775); 514 per month in 1990, 1,956 in 2019 | Fewer training rows per model (about 700 vs 2,265) raise errors, most in the 1990s; a sample tilted to large successful firms lowers them |
+| Survivorship: almost only firms listed today. The download flags 139 firms as delisted (`origen = desl`); 125 have market data, and for 122 of them the last market value is in 2025 (one each in 2024, 2019 and 2018), so they were listed through 1990–2019. 77 of them are in the sample (12,601 firm-months, 3.0%) | 2,220 firms in the sample (paper 16,201); 1,170 firm-months per month (paper 3,775); 514 per month in 1990, 1,956 in 2019 | Fewer training rows per model (about 700 vs 2,265) raise errors, most in the 1990s; a sample tilted to large successful firms lowers them |
 | Higher multiples | median lnm2b 0.65 / lnv2a 0.08 / lnv2s 0.63 (paper 0.48 / −0.03 / 0.35) | Consequence of the survivor sample |
 | Universe proxy from ISIN/CUSIP, TRBC and RIC suffix, not shrcd/exchcd | 547,642 universe firm-months, 2,716 firms | Exchange is today's, not historical: NYSE breakpoints are approximate |
 | Annual statements where no quarterly record is usable | 2.2% of sample firm-months (65% in 1990) | Annual data are older on average in 1990 |
@@ -26,6 +26,7 @@ Two things are kept apart throughout the project:
 | Receivables, inventories and current items sparse for financials | e.g. `debt2tang_an` 75% (paper 94%), `rect_turn_wr` 75% (91%) | More missing inputs; the GBM handles them |
 | The 52 `_wr` ratios are computed by us, not taken from the WRDS suite | Four exact duplicate pairs | SHAP splits arbitrarily inside a pair; pairs are also reported summed |
 | No delisting returns | — | Portfolio returns of firms that delist are missing in the delisting month |
+| Portfolios have 360 holding months, February 1990 to January 2020 (the master prompt expected 359) | Valuation errors of December 2019 are held in January 2020, whose returns exist in LSEG (market data run to 2025) | One more month than a series ending in December 2019; the paper's 479 months end in December 2019 |
 
 Coverage, mean and median of every input next to the paper's Table IA.4 are in
 `reports/replication/tables/ia4_summary_statistics.csv`.
@@ -58,7 +59,22 @@ early stopping, categorical industry, minimum sizes, R²oos training mean, LASSO
 section F (portfolio conventions, category orientation, decades, peer-weight divisors). The seed
 spread of every Table 2 metric is reported next to the headline numbers.
 
-## 4. What the sensitivity runs measure
+## 4. Against the team's plan
+
+The plan (`docs/paper/Replica_paper1_y_extensiones_revisado_v3.docx`, section 1) sets success
+criteria that are in places stricter than the master prompt's findings, which
+`REPLICATION_REPORT.md` checks:
+
+| Plan | Criterion | Result |
+|---|---|---|
+| R3 | The GBM beats every benchmark in almost every month | Holds against IND, BL and BG (99.7–100% of months). Not against RRV on its own 38% of firm-months: the GBM is lower in 47% / 38% / 28% of months (m2b / v2a / v2s). On the common sample the GBM is lower (0.287 / 0.288 / 0.301 against 0.357) |
+| R5 | Long–short returns and alphas positive **and significant** | Holds only in part. Value-weighted: positive means (0.12 / 0.14 / 0.18% a month) and FF6 alphas, none significant. Equal-weighted: FF6 alphas significant (0.35 / 0.35 / 0.27%). Finding 6 of the report asks only for positive means, so it "holds" |
+| R6 | Profitability, growth and efficiency lead the SHAP importance | m2b: Profitability, then Growth. v2s: Efficiency, then Profitability. v2a: Profitability, then **Solvency** (Growth is fourth), so finding 4 of the report does not hold |
+
+The extensions of the plan (E0–E4) are not the experiments named E1–E6 in this repository; the
+correspondence and the differences are in `docs/experiments/README.md`.
+
+## 5. What the sensitivity runs measure
 
 | Limitation | Run | Table |
 |---|---|---|

@@ -40,10 +40,10 @@ from relval.models.specs import SPECS
 
 TARGETS = ("lnm2b", "lnv2a", "lnv2s")
 EXPLORATORY = {"e5_blend_nm", "e5_blend_ml_lasso"}
-# diagnostic, a search without predictions, and the five-seed rerun of e6_gbm_tuned (its headline
-# seed is e6_gbm_tuned's, copied; it appears in the five-seed table)
-SKIP = {"e2_w12_leaky", "e6_tune", "e6_gbm_tuned_5s"}
-FIVE_SEEDS = ("e1_l1_5s", "e4_rf_5s", "e6_gbm_tuned_5s")
+# diagnostic, a search without predictions, and the five-seed reruns (their headline seed is a
+# copy of the one-seed run; they appear in the five-seed table)
+SKIP = {"e2_w12_leaky", "e6_tune", "e6_gbm_tuned_5s", "e6_catboost_5s", "e5_gbm_lasso_val_5s"}
+FIVE_SEEDS = ("e1_l1_5s", "e4_rf_5s", "e6_gbm_tuned_5s", "e6_catboost_5s", "e5_gbm_lasso_val_5s")
 REF_RUNS = {"replication": "GBM L2", "experiments/e1_l1_5s": "GBM L1"}
 REFS = {"GBM L2": "replication.yaml", "GBM L1": "experiments/e1_l1_5s.yaml"}
 

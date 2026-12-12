@@ -36,12 +36,12 @@ rest of the pipeline.
   `data/raw/wrds/`, implement the mapping described in the module docstring, set `source: wrds`,
   `period.start: "1980-01"` and the LSEG-specific switches off. Nothing else changes.
 
-## 4. Runs not completed on the development machine
+## 4. Runs not completed on the development machine (resolved)
 
-The pipeline is complete and resumable; the full set of model variants is heavy for a laptop
-(about 60 variants, several of which need thousands of trees). `PROGRESS.md` lists which groups
-have been run locally and which are left for AWS Batch. `relval status` shows the exact state and
-`relval replicate` continues from it.
+The full set of model variants is heavy for a laptop, so every group was run on AWS Batch on
+2026-11-15/16 (30 of 30 yearly children, none failed) and the outputs were synced back
+(`PROGRESS.md`, "Running on AWS"). Nothing of the replication is left to run. `relval status`
+shows the state of every (model, seed).
 
 ## 5. Table IA.4 of the paper: 17 of 100 rows not parsed
 
