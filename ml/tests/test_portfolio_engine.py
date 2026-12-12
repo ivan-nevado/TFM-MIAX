@@ -283,3 +283,17 @@ def test_portfolio_code_is_source_agnostic():
         text = f.read_text(encoding="utf-8")
         for word in ("relval.data.lseg", "LsegAdapter", "relval.data.wrds", "trbc_", "lseg_"):
             assert word not in text, f"{f.name} uses {word}"
+
+
+def test_frozen_specification_unchanged():
+    """Once FROZEN.yaml exists, the catalogs and the portfolio code must hash to its values; any
+    change needs a new, documented freeze (relval portfolios --freeze)."""
+    import yaml
+
+    from relval.portfolios.spec import catalog_digest, code_digest, frozen_file
+
+    if not frozen_file().exists():
+        pytest.skip("not frozen")
+    frozen = yaml.safe_load(frozen_file().read_text(encoding="utf-8"))
+    assert catalog_digest(list(frozen["catalogs"])) == frozen["catalogs"]
+    assert code_digest() == frozen["code"]

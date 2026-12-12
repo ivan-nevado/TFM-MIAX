@@ -526,6 +526,17 @@ paper cannot be run (cluster series not published). Main results: value-weighted
 0.29-0.38% for the two GBMs; M6a minus the paper's GBM +0.02 to +0.07% a month, not
 significant; 2000-2009 carries the result.
 
+### Portfolio specification frozen (2026-12-12)
+
+`results/portfolios_design_20261212/` (README there) is the design run the specification was
+frozen on (`ml/configs/portfolios/FROZEN.yaml`: catalogs, code hashes, rules, treatments). Main
+treatment of missing returns `gapfill` (gaps inside a firm's return history filled with the change
+in equity value, months before its first return excluded), robustness `exclude` and `mvfill`.
+Q5 − Q1 FF6 alpha: VW 0.10-0.30, none after Holm; EW 0.29-0.39, 18 of 18 with p < 0.05 and 7 of 18
+after Holm; by decade only VW 2000-2009 survives; M6a − GBM not significant. 2020-2025 runs only
+with the frozen specification (`relval portfolios --period test_a|test_c`). How to rerun
+everything on another panel: `docs/REPRODUCE.md`.
+
 ### Portfolio catalogs, design period (2026-12-12, stored predictions only)
 
 `relval portfolios --catalog main,exploratory --period design` → `results/portfolios_catalog_20261212/`
