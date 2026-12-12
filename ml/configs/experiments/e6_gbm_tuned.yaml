@@ -1,0 +1,71 @@
+# E6a, step 2. The GBM with the configuration frozen from the search e6_tune (one per target).
+# Hypothesis and reading rule written on 2026-12-05 while the search was running, before its
+# result was known; params_by_target is copied unchanged from reports/experiments/e6_tune/chosen.yaml.
+extends: _common.yaml
+run_name: experiments/e6_gbm_tuned
+
+experiment:
+  id: e6_gbm_tuned
+  family: E6 hyperparameters
+  title: GBM with the configuration chosen on validation by e6_tune (one per target)
+  hypothesis: >
+    The configuration chosen on validation should lower med(|eps|) against the reference with the
+    same loss, mostly in the 1990s, and keep the bias near zero. The search months were seen as
+    validation firms, so the gain should hold on the other 324 months to count.
+  reading_rule: >
+    Fixed before training. Per target: if the chosen loss is L1 the effect of tuning is the
+    comparison with e1_l1_5s, if L2 with replication; both are reported in any case. The tuned GBM
+    improves when the team's rule holds against that reference (CI below zero, pooled difference
+    negative and larger than its five-seed spread) on all months AND on the months not used by the
+    search. No global winner if the targets disagree.
+  baseline: replication
+  extra_baselines: [experiments/e1_l1_5s]
+  models: [ML_lnm2b, ML_lnv2a, ML_lnv2s]
+  search_months: ["1990-06", "1991-04", "1992-02", "1992-12", "1993-10", "1994-08", "1995-06", "1996-04", "1997-02", "1997-12", "1998-10", "1999-08", "2000-06", "2001-04", "2002-02", "2002-12", "2003-10", "2004-08", "2005-06", "2006-04", "2007-02", "2007-12", "2008-10", "2009-08", "2010-06", "2011-04", "2012-02", "2012-12", "2013-10", "2014-08", "2015-06", "2016-04", "2017-02", "2017-12", "2018-10", "2019-08"]
+
+# Frozen from the search (configuration 24 for lnm2b, 21 for lnv2a and lnv2s), not edited.
+gbm:
+  params_by_target:
+    lnm2b:
+      objective: regression_l1
+      learning_rate: 0.05
+      num_leaves: 31
+      min_data_in_leaf: 10
+      max_depth: 4
+      feature_fraction: 0.7
+      bagging_fraction: 1.0
+      lambda_l2: 10.0
+      lambda_l1: 1.0
+      min_gain_to_split: 0.01
+      path_smooth: 10.0
+      early_stopping_rounds: 50
+      metric: l1
+    lnv2a:
+      objective: regression
+      learning_rate: 0.03
+      num_leaves: 31
+      min_data_in_leaf: 10
+      max_depth: -1
+      feature_fraction: 0.5
+      bagging_fraction: 0.85
+      lambda_l2: 1.0
+      lambda_l1: 0.0
+      min_gain_to_split: 0.01
+      path_smooth: 1.0
+      early_stopping_rounds: 20
+      metric: l2
+    lnv2s:
+      objective: regression
+      learning_rate: 0.03
+      num_leaves: 31
+      min_data_in_leaf: 10
+      max_depth: -1
+      feature_fraction: 0.5
+      bagging_fraction: 0.85
+      lambda_l2: 1.0
+      lambda_l1: 0.0
+      min_gain_to_split: 0.01
+      path_smooth: 1.0
+      early_stopping_rounds: 20
+      metric: l2
+  save_models: false

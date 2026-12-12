@@ -1,0 +1,63 @@
+{
+  "commit": "2bd716fbc2ac8ef62f157f901f6c5b26c9128c08",
+  "worktree_clean": true,
+  "source": "design",
+  "source_entry": {
+    "formation": [
+      "1990-01-31",
+      "2019-11-30"
+    ],
+    "data_config": "replication.yaml",
+    "decades": true,
+    "search_months_config": "experiments/e6_gbm_tuned.yaml",
+    "regression_snapshot": "docs/experiments/results/portfolios_20261212",
+    "returns_supplement": null,
+    "predictions": {
+      "GBM paper (L2)": "replication.yaml",
+      "GBM tuned (M6a)": "experiments/e6_gbm_tuned_5s.yaml",
+      "GBM L1": "experiments/e1_l1_5s.yaml",
+      "Random forest": "experiments/e4_rf_5s.yaml",
+      "CatBoost": "experiments/e6_catboost_5s.yaml",
+      "GBM + LASSO": "experiments/e5_gbm_lasso_val_5s.yaml",
+      "benchmark": "replication.yaml"
+    }
+  },
+  "formation_months": [
+    "1990-01-31",
+    "2019-11-30"
+  ],
+  "holding_months": 359,
+  "catalogs": {
+    "main": "7f3bc9fed556677cd1229e27c93db21566a9da4b2ba1a7768c2ffe3e37201788",
+    "exploratory": "cb2f789148fcd1d58810191bc69f7086061bbdab622d3510377bee9348f87188"
+  },
+  "specs": 702,
+  "treatments": {
+    "gapfill": "missing returns inside the firm's return history filled with mv(t+1)/mv(t) - 1; months before the first or after the last return excluded",
+    "exclude": "every missing return excluded (portfolios_20261212)",
+    "mvfill": "every missing return filled with mv(t+1)/mv(t) - 1"
+  },
+  "returns": {
+    "supplement_rows": 0,
+    "supplement_used": 0,
+    "returns_of_t_plus_1_present": {
+      "original": 388633,
+      "exclude": 388633,
+      "mvfill": 419330,
+      "gapfill": 392672
+    }
+  },
+  "prediction_sets": 97,
+  "prediction_files": 2910,
+  "predictions_sha256_before": "7e3fb6493c323897ca5db2385cf9ea1c70daf1caa3f3a2555c6775e06a3669a1",
+  "predictions_sha256_after": "7e3fb6493c323897ca5db2385cf9ea1c70daf1caa3f3a2555c6775e06a3669a1",
+  "regression": {
+    "snapshot": "portfolios_20261212",
+    "series_compared": 194,
+    "max_abs_diff_returns": 0.0,
+    "max_abs_diff_stats": 3.9968028886505635e-15
+  },
+  "factor_model": "FF6 (Fama-French 5 factors 2x3 + UMD), Newey-West 3 lags",
+  "firm_months": 419391,
+  "firms": 2204
+}

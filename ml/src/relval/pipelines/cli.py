@@ -9,7 +9,10 @@ manifest (config, git commit, library versions, seeds, row counts, timings).
     relval report       tables, figures and REPLICATION_REPORT.md
     relval replicate    everything above, in order
     relval compare      every experiment (ml/configs/experiments) against the replication
+    relval blend        E5: offline blend of two stored prediction sets (no training)
+    relval tune         E6a: random search of GBM hyperparameters on the validation blocks
     relval run-name     print the run name of --config (used by the AWS Batch entry point)
+    relval portfolios   portfolio catalogs (ml/configs/portfolios) from stored predictions
 
 Experiments: pass an experiment config, e.g. ``relval train --config experiments/e1_l1.yaml``.
 It trains only the models listed in its ``experiment.models`` and writes under its own run name.
@@ -105,6 +108,8 @@ def stage_train(cfg, args=None) -> None:
     groups = (getattr(args, "group", None) or "all").split(",")
     names = getattr(args, "models", None)
     models = names.split(",") if names else models_in_groups(GROUP_ORDER if "all" in groups else groups)
+    if cfg.get("tuning"):
+        raise SystemExit("this config describes a hyperparameter search: run `relval tune`, not train")
     if is_experiment(cfg) and not names:
         # an experiment never trains the whole registry by accident: --group only narrows its list
         registry.validate(cfg)
@@ -115,6 +120,12 @@ def stage_train(cfg, args=None) -> None:
     unknown = [m for m in models if m not in SPECS]
     if unknown:
         raise SystemExit(f"unknown models: {unknown}")
+    offline = [m for m in models if SPECS[m].kind in ("blend", "blend_val")]
+    if offline:  # extension E5: built from stored predictions by `relval blend`, never trained
+        log(f"[skip] {', '.join(offline)}: built by `relval blend` after training")
+        models = [m for m in models if m not in offline]
+        if not models:
+            raise SystemExit("this experiment has nothing to train: run `relval blend`")
     # "extension" models (experiments only) are not in GROUP_ORDER, so `--group all` of the
     # replication never trains them; they sort last
     models.sort(key=lambda m: (_group_rank(SPECS[m].group), m not in BASE_MODELS))
@@ -129,18 +140,50 @@ def stage_train(cfg, args=None) -> None:
     log(f"[done] train: {len(info['rows'])} model-seed runs written")
 
 
-def stage_peers(cfg, args=None) -> None:
-    from relval.models import window
-    from relval.pipelines import explain
+def stage_train_temporal(cfg, args=None) -> None:
+    """Protocol C (out-of-sample): models trained once on temporal.train, firm blocks."""
+    from relval.models import temporal
 
+    names = getattr(args, "models", None)
+    if names:
+        models = names.split(",")
+    elif is_experiment(cfg):
+        registry.validate(cfg)
+        models = experiment_models(cfg)
+    else:
+        models = list(BASE_MODELS)
+    unknown = [m for m in models if m not in SPECS]
+    if unknown:
+        raise SystemExit(f"unknown models: {unknown}")
+    offline = [m for m in models if SPECS[m].kind in ("blend", "blend_val")]
+    if offline:
+        log(f"[skip] {', '.join(offline)}: built by `relval blend` after training")
+    models = [m for m in models if m not in offline]
+    seeds = [int(s) for s in args.seeds.split(",")] if getattr(args, "seeds", None) else None
+    if not cfg.panel_path().exists():
+        stage_panel(cfg)
+    with manifest(cfg, "train-temporal", {"models": models, "seeds": seeds or cfg.seeds,
+                                          "temporal": cfg.get("temporal")}) as info:  # fmt: skip
+        t = temporal.train_temporal(cfg, models, seeds, force=bool(getattr(args, "force", False)), log=log)
+        info["rows"] = {"fits": len(t), "seconds": round(sum(t.values()))}
+    log(f"[done] train-temporal: {info['rows']}")
+
+
+def stage_peers(cfg, args=None) -> None:
     # The peer-weight identity (paper, appendix A.3) holds for the L2 loss on one month's training
     # firms. L1/Huber leaves are not residual means and a training window adds past rows: skip.
     from relval.features import clusters
+    from relval.models import window
+    from relval.pipelines import explain
 
     objective = str(cfg.get("gbm.params.objective", "regression"))
     if (objective not in ("regression", "regression_l2", "l2") or window.uses_window(cfg.data)
-            or clusters.uses_clusters(cfg.data)):  # fmt: skip
-        log(f"[skip] peers: not defined for objective={objective!r}, a training window or clusters")
+            or clusters.uses_clusters(cfg.data) or cfg.get("gbm.params_by_target")):  # fmt: skip
+        # E6a: bagging, feature fraction and leaf penalties break the identity as well
+        log(
+            f"[skip] peers: not defined for objective={objective!r}, a training window, clusters or tuned "
+            "hyperparameters"
+        )
         return
     with manifest(cfg, "peers") as info:
         info["rows"] = explain.run(cfg, log)
@@ -179,6 +222,44 @@ def stage_compare(cfg, args=None) -> None:
         info["rows"] = compare.run(log, root=cfg.root)
 
 
+def stage_blend(cfg, args=None) -> None:
+    """E5: offline blends of stored predictions of the baseline run (no training)."""
+    from relval.experiments import offline_blend
+
+    with manifest(cfg, "blend") as info:
+        info["rows"] = offline_blend.run(cfg, log)
+
+
+def stage_tune(cfg, args=None) -> None:
+    """E6a: random search of GBM hyperparameters, scored on validation blocks only."""
+    import os
+
+    from relval.experiments import tune
+
+    # AWS Batch array: child i of n searches months i, i+n, ...; `--summarize` merges the parts
+    n_parts = int(os.environ.get("RELVAL_TUNE_PARTS", "0"))
+    part = (int(os.environ.get("AWS_BATCH_JOB_ARRAY_INDEX", "0")), n_parts) if n_parts > 1 else None
+    summarize = bool(getattr(args, "summarize", False))
+    with manifest(cfg, "tune") as info:
+        info["rows"] = tune.run(cfg, log, part=None if summarize else part, summarize_only=summarize)
+
+
+def stage_portfolios(cfg, args=None) -> None:
+    from pathlib import Path
+
+    from relval.portfolios import run
+
+    out = Path(args.out) if args and args.out else None
+    if out is None:
+        raise SystemExit("portfolios: give --out (a new snapshot directory under docs/experiments/results)")
+    data_out = cfg.root / "data" / "portfolios" / out.name
+    catalogs = (args.catalog or "main,exploratory").split(",")
+    if args.freeze:
+        log(f"[done] frozen: {run.freeze(catalogs, out)}")
+        return
+    run.main(catalogs, args.period or "design", out, data_out)
+
+
 def stage_run_name(cfg, args=None) -> None:
     print(cfg.run_name)
 
@@ -204,8 +285,10 @@ def stage_status(cfg, args=None) -> None:
 
 STAGES = {
     "external": stage_external, "ingest": stage_ingest, "panel": stage_panel, "train": stage_train,
+    "train-temporal": stage_train_temporal,
     "peers": stage_peers, "report": stage_report, "replicate": stage_replicate, "status": stage_status,
-    "compare": stage_compare, "run-name": stage_run_name,
+    "compare": stage_compare, "run-name": stage_run_name, "blend": stage_blend, "tune": stage_tune,
+    "portfolios": stage_portfolios,
 }  # fmt: skip
 
 
@@ -229,6 +312,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--years", default=None, help="train: 1990-1999 or 1990,1991 (default: whole period)")
     parser.add_argument("--force", action="store_true", help="recompute finished work")
     parser.add_argument("--skip-existing", action="store_true", help="panel: keep an existing panel")
+    parser.add_argument(
+        "--summarize", action="store_true", help="tune: merge the parts written by an array job"
+    )
+    parser.add_argument(
+        "--catalog", default=None, help="portfolios: comma-separated catalogs (main,exploratory)"
+    )
+    parser.add_argument(
+        "--period", default=None, help="portfolios: source in ml/configs/portfolios/sources.yaml (design)"
+    )
+    parser.add_argument("--out", default=None, help="portfolios: output directory (new snapshot)")
+    parser.add_argument(
+        "--freeze", action="store_true", help="portfolios: write FROZEN.yaml from the design snapshot --out"
+    )
     args = parser.parse_args(argv)
     cfg = load_config(args.config)
     STAGES[args.stage](cfg, args)

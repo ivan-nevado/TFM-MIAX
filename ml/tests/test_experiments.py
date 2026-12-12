@@ -265,7 +265,9 @@ def test_cluster_runs_for_gbm_and_benchmarks():
     res = run_month(SPECS["ML_lnm2b"], month, _cluster_cfg("add"), seed=20230301,
                     ctx={"want_shap": True})  # fmt: skip
     assert len(res.pred) == 300 and "cluster" in res.shap.columns
-    base = run_month(SPECS["IND_m2b"], month, {**_cluster_cfg("replace"), "clusters": {"enabled": False}}, 20230301)
+    base = run_month(
+        SPECS["IND_m2b"], month, {**_cluster_cfg("replace"), "clusters": {"enabled": False}}, 20230301
+    )
     full = run_month(SPECS["IND_m2b"], month, _cluster_cfg("replace"), seed=20230301)
     assert len(full.pred) > len(base.pred)  # every firm has a cluster: coverage rises
     with pytest.raises(ValueError):
@@ -275,8 +277,10 @@ def test_cluster_runs_for_gbm_and_benchmarks():
 # ---- several seeds -----------------------------------------------------------------------------
 def test_five_seed_experiments_and_seed_summary():
     exps = {e.id: e for e in registry.discover(ROOT)}
-    for exp_id in ("e1_l1_5s", "e4_rf_5s"):
+    for exp_id in ("e1_l1_5s", "e4_rf_5s", "e6_gbm_tuned_5s", "e6_catboost_5s", "e5_gbm_lasso_val_5s"):
         assert len(exps[exp_id].cfg.seeds) == 5
+    for exp_id, one in (("e6_catboost_5s", "e6_catboost"), ("e5_gbm_lasso_val_5s", "e5_gbm_lasso_val")):
+        assert exps[exp_id].models == exps[one].models  # same models, only the seeds change
     assert exps["e1_l1_5s"].cfg.get("gbm.params.objective") == "regression_l1"
     board = pd.DataFrame({
         "experiment": ["x"] * 3, "model": ["RF_lnm2b"] * 3, "base_model": ["ML_lnm2b"] * 3,

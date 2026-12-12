@@ -1,0 +1,31 @@
+# E6a repeated on the five seeds of the replication. Same frozen configurations as e6_gbm_tuned
+# (24 with L1 for lnm2b, 21 with L2 for lnv2a and lnv2s); nothing is tuned again. Seed 20230301 is
+# copied from e6_gbm_tuned, the other four are trained. Hypothesis and reading rule written on
+# 2026-12-06, before training the four new seeds.
+extends: e6_gbm_tuned.yaml
+run_name: experiments/e6_gbm_tuned_5s
+
+experiment:
+  id: e6_gbm_tuned_5s
+  family: E6 hyperparameters
+  title: GBM with the configuration chosen by e6_tune, five seeds
+  hypothesis: >
+    On the headline seed the tuned GBM lowered med(|eps|) by 0.010-0.015 against the L2 GBM and by
+    0.003-0.009 against the L1 GBM. If the gain comes from the configuration and not from one block
+    assignment, each of the five seeds, paired with the same seed of replication and of e1_l1_5s,
+    should show a lower med(|eps|) in all three targets, also on the months not used by the search.
+    The smallest margin is lnm2b against L1, so that is where a seed could fail.
+  reading_rule: >
+    Fixed before training. Per target and reference: count the seeds with a lower med(|eps|) and
+    the seeds where the team's rule holds (CI below zero, pooled difference negative and larger
+    than the reference's five-seed spread). The gain is confirmed when 5 of 5 seeds improve against
+    the reference with the chosen loss (e1_l1_5s for lnm2b, replication for lnv2a and lnv2s) on
+    all months and without the search months; the other reference is reported as well. Fewer than
+    5 is reported as it is. Seed 20230301 must reproduce e6_gbm_tuned exactly. RMSE is reported
+    next to it and must not get worse.
+  baseline: replication
+  extra_baselines: [experiments/e1_l1_5s]
+  models: [ML_lnm2b, ML_lnv2a, ML_lnv2s]
+
+splits:
+  seeds: [20230301, 20230302, 20230303, 20230304, 20230305]

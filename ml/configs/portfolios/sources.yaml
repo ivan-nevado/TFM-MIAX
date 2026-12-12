@@ -1,0 +1,58 @@
+# Where the data of each source come from: formation months, the data config (panel, standardised
+# market and static tables written by `relval ingest`, factors) and the config of every prediction
+# run named in the catalogs (by label; "benchmark" = the references). The catalogs say what to
+# build; this file says from which panel and predictions. Another panel or period = a new entry.
+#
+#   formation           first and last formation month (held one month later)
+#   decades             subsets and Holm family 2 by decade (1990-1999, 2000-2009, 2010-2019)
+#   search_months_config  config whose experiment.search_months gives the "excluding search months" subset
+#   regression_snapshot   snapshot of scripts/paper_portfolios.py the "exclude" treatment must reproduce
+#   returns_supplement    optional file (parquet or csv: id, date, ret in decimals) of re-downloaded
+#                         returns; fills months the market table lacks, before every treatment
+design:
+  formation: [1990-01-31, 2019-11-30]
+  data_config: replication.yaml
+  decades: true
+  search_months_config: experiments/e6_gbm_tuned.yaml
+  regression_snapshot: docs/experiments/results/portfolios_20261212
+  returns_supplement: null
+  predictions:
+    GBM paper (L2): replication.yaml
+    GBM tuned (M6a): experiments/e6_gbm_tuned_5s.yaml
+    GBM L1: experiments/e1_l1_5s.yaml
+    Random forest: experiments/e4_rf_5s.yaml
+    CatBoost: experiments/e6_catboost_5s.yaml
+    GBM + LASSO: experiments/e5_gbm_lasso_val_5s.yaml
+    benchmark: replication.yaml
+
+# Out-of-sample 2020-2025 (run once, with the specification frozen in FROZEN.yaml). Panel
+# panel_oos (ml/configs/oos/panel_2015_2025.yaml). Protocol A: the paper's monthly protocol on
+# 2020-2025. Protocol C: models trained once on 2015-2019, firm blocks (relval.models.temporal);
+# its references (IND, BL, RRV) are monthly rules that use same-month information, so C takes
+# protocol A's. No decades (six years) and no regression snapshot.
+test_a:
+  formation: [2020-01-31, 2025-11-30]
+  data_config: oos/a_replication.yaml
+  decades: false
+  returns_supplement: null
+  predictions:
+    GBM paper (L2): oos/a_replication.yaml
+    GBM tuned (M6a): oos/a_e6_gbm_tuned_5s.yaml
+    GBM L1: oos/a_e1_l1_5s.yaml
+    Random forest: oos/a_e4_rf_5s.yaml
+    CatBoost: oos/a_e6_catboost_5s.yaml
+    GBM + LASSO: oos/a_e5_gbm_lasso_val_5s.yaml
+    benchmark: oos/a_replication.yaml
+test_c:
+  formation: [2020-01-31, 2025-11-30]
+  data_config: oos/a_replication.yaml
+  decades: false
+  returns_supplement: null
+  predictions:
+    GBM paper (L2): oos/c_replication.yaml
+    GBM tuned (M6a): oos/c_e6_gbm_tuned_5s.yaml
+    GBM L1: oos/c_e1_l1_5s.yaml
+    Random forest: oos/c_e4_rf_5s.yaml
+    CatBoost: oos/c_e6_catboost_5s.yaml
+    GBM + LASSO: oos/c_e5_gbm_lasso_val_5s.yaml
+    benchmark: oos/a_replication.yaml

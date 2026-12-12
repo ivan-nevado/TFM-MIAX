@@ -1,0 +1,60 @@
+# Frozen portfolio specification. Sources other than `design` (2020-2025) run only while the
+# catalogs and the code below hash to these values (relval.portfolios.spec.check_frozen).
+# Changing either requires a new, documented freeze.
+frozen_on: '2026-12-12'
+commit: 2bd716fbc2ac8ef62f157f901f6c5b26c9128c08
+design_snapshot: docs/experiments/results/portfolios_design_20261212
+main_treatment: gapfill
+robustness_treatments:
+- exclude
+- mvfill
+treatment_definitions:
+  gapfill: missing returns inside the firm's return history filled with mv(t+1)/mv(t)
+    - 1; months before the first or after the last return excluded
+  exclude: every missing return excluded (portfolios_20261212)
+  mvfill: every missing return filled with mv(t+1)/mv(t) - 1
+rules:
+- signal of month t (eps of the model whose test block holds the firm-month), held
+  in t+1
+- NYSE quintile breakpoints; Q5 (highest eps, cheapest) minus Q1
+- value weights by equity value M of month t; equal weights drop firms below the NYSE
+  20th size percentile, computed among NYSE firms with a signal in month t
+- a firm without a return in a holding month leaves the position; legs renormalised
+- turnover per leg = sum |w(start of m) - w(end of m-1 after drift)| (buys plus sells)
+- 'sector-neutral and by-sector sorts: static.sector (TRBC economic sector in LSEG;
+  FF12 variant), all-firm breakpoints within the sector, at least 10 firms in the
+  sector-month'
+- 'tests on the average of the five seed series; FF6 alpha, Newey-West 3 lags; Holm
+  families (1) Q5-Q1 alphas, (2) by decade, (3) paired M6a - paper GBM; exploratory:
+  BH q'
+catalogs:
+  main: 7f3bc9fed556677cd1229e27c93db21566a9da4b2ba1a7768c2ffe3e37201788
+  exploratory: cb2f789148fcd1d58810191bc69f7086061bbdab622d3510377bee9348f87188
+code:
+  spec.py: df7c81474eb1395f602335b259474b295c5c95390d1a59124ac4adbfdb3db530
+  signals.py: 14b00c0bc8ca4a66dca7d0c912d90ef2a91b15cf7c082b81ad3eb928d78b03b0
+  engine.py: ee95e7442c57c66130027d1f76133d0bf3a690cfbae6795ed9e0caf5291ce919
+  returns.py: 1e0bfb6f5d8635595f1b5f38b8b65beb715a78925ee5002cfdc560f5c6f65d93
+  metrics.py: af3f17744f4ff0ad9bfeeecbc1ffbf48285a76fffd04ca31f9ade5214d2b2e14
+  inference.py: 19796c9f3d0ecf9b0f32bdfbad023c299e8a7631132bf2fcb45cd89912e85236
+  run.py: 6eab1abeb3d58f4bdefdb7fad4f1906d5d1b1795b4e48f14867ebb72e36dadab
+design_source:
+  formation:
+  - '1990-01-31'
+  - '2019-11-30'
+  data_config: replication.yaml
+  decades: true
+  search_months_config: experiments/e6_gbm_tuned.yaml
+  regression_snapshot: docs/experiments/results/portfolios_20261212
+  returns_supplement: null
+  predictions:
+    GBM paper (L2): replication.yaml
+    GBM tuned (M6a): experiments/e6_gbm_tuned_5s.yaml
+    GBM L1: experiments/e1_l1_5s.yaml
+    Random forest: experiments/e4_rf_5s.yaml
+    CatBoost: experiments/e6_catboost_5s.yaml
+    GBM + LASSO: experiments/e5_gbm_lasso_val_5s.yaml
+    benchmark: replication.yaml
+design_predictions_sha256: 7e3fb6493c323897ca5db2385cf9ea1c70daf1caa3f3a2555c6775e06a3669a1
+design_holding_months: 359
+design_specs: 702

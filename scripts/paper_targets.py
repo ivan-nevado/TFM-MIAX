@@ -14,6 +14,7 @@ Sources (no number is typed here):
   from it as well.
 
     python scripts/paper_targets.py appendix  # download the online appendix and parse IA.4-IA.6
+    python scripts/paper_targets.py ia7       # Table IA.7 (equal-weighted portfolios) from the appendix
 """
 
 from __future__ import annotations
@@ -190,6 +191,44 @@ def appendix() -> None:
     print(f"ia6: {len(ia6)} rows")
 
 
+IA7_COLUMNS = ["ML_lnm2b", "ML_lnv2a", "ML_lnv2s", "BL_m2b", "BL_v2a", "BL_v2s", "IND_m2b", "IND_v2a",
+               "IND_v2s", "HP_m2b", "HP_v2a", "HP_v2s", "RRV", "BG"]  # fmt: skip
+# (label in the PDF, panel, row) in page order; the rows of table3.csv plus the FF6 + 7 loadings
+IA7_ROWS = [("Const", "Mean", "Const"), ("Sharpe Ratio", "Mean", "Sharpe Ratio")]
+IA7_ROWS += [(f, "FF6", f) for f in ("MKTRF", "SMB", "HML", "RMW", "CMA", "UMD")]
+IA7_ROWS += [("Const", "FF6", "Const"), ("Adj. R2", "FF6", "Adjusted R2"), ("Information Ratio", "FF6", "Information Ratio")]
+IA7_ROWS += [(f, "FF6+7", f) for f in ("MKTRF", "SMB", "HML", "RMW", "CMA", "UMD", "EG", "Accruals", "STReversal",
+                                       "MarginGrowth", "epsconsistency", "ExternalFinance", "seasonality")]  # fmt: skip
+IA7_ROWS += [("Const", "FF6+7", "Const"), ("Adj. R2", "FF6+7", "Adjusted R2"),
+             ("Information Ratio", "FF6+7", "Information Ratio")]  # fmt: skip
+
+
+def ia7() -> None:
+    """Table IA.7 (equal-weighted portfolios) from the online appendix, in the layout of table3.csv.
+
+    Needs the appendix PDF (``appendix`` command, or download it to APPENDIX). Each row must have
+    exactly one value per model; values printed together on one line are split by the regex."""
+    import pymupdf as fitz
+
+    page = next(p.get_text() for p in fitz.open(APPENDIX) if "Table IA.7" in p.get_text())
+    body = page[page.index("Mean") :]
+    token = r"-?\d+\.\d+\**"
+    rows, pos = [], 0
+    for label, panel, row in IA7_ROWS:
+        start = body.index(label, pos)
+        values = []
+        cursor = start + len(label)
+        while len(values) < len(IA7_COLUMNS):
+            m = re.compile(token).search(body, cursor)
+            values.append(m.group(0))
+            cursor = m.end()
+        pos = cursor
+        rows.append({"panel": panel, "row": row, **dict(zip(IA7_COLUMNS, values, strict=True))})
+    df = pd.DataFrame(rows)
+    df.to_csv(OUT / "ia7.csv", index=False)
+    print(f"ia7: {len(df)} rows")
+
+
 def _numbers(text: str) -> set[str]:
     text = text.replace("−", "-").replace("–", "-").replace(",", "")
     return set(re.findall(r"-?\d+\.\d+|-?\d+", text))
@@ -235,5 +274,7 @@ if __name__ == "__main__":
         sys.exit(1 if verify() else 0)
     elif command == "appendix":
         appendix()
+    elif command == "ia7":
+        ia7()
     else:
         sys.exit(__doc__)

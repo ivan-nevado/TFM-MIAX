@@ -36,8 +36,11 @@ def fit_predict_rf(
     test: np.ndarray,
     rf: dict,
     seed: int,
+    n_jobs: int = 1,
 ) -> tuple[np.ndarray, int]:
-    """Predictions for the test rows and the chosen ``min_samples_leaf``."""
+    """Predictions for the test rows and the chosen ``min_samples_leaf``. Only the test
+    predictions of the best forest are kept, not the forest (memory on large training sets).
+    ``n_jobs`` parallelises over trees (protocol C); the trees do not depend on it."""
     best_leaf, best_mse, best = None, np.inf, None
     for leaf in rf["min_samples_leaf_grid"]:
         model = RandomForestRegressor(
@@ -45,10 +48,11 @@ def fit_predict_rf(
             max_features=float(rf["max_features"]),
             min_samples_leaf=int(leaf),
             bootstrap=True,
-            n_jobs=1,  # months already run in parallel
+            n_jobs=n_jobs,  # 1 in the monthly protocol: months already run in parallel
             random_state=int(seed),
         ).fit(X[train], y[train])
         mse = float(((model.predict(X[val]) - y[val]) ** 2).mean())
         if mse < best_mse:
-            best_leaf, best_mse, best = int(leaf), mse, model
-    return best.predict(X[test]), best_leaf
+            best_leaf, best_mse, best = int(leaf), mse, model.predict(X[test])
+        del model
+    return best, best_leaf

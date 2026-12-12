@@ -1,0 +1,42 @@
+# Main portfolios (approved plan, 2026-12-12; data sources per period in sources.yaml).
+# Formal tests on the average of the five seed series,
+# FF6 alpha with Newey-West t (3 lags), Holm within three families:
+#   1. Q5-Q1 alpha, all months: every model x target x weighting (main treatment)
+#   2. the same by decade (1990-1999, 2000-2009, 2010-2019)
+#   3. paired difference of the long-short returns, `paired.a` minus `paired.b`, per target x weighting
+# The same families are recomputed, separately, for each robustness treatment.
+# Specification of the paper (section 4.3): NYSE quintile breakpoints of eps at the end of month t,
+# long Q5 (cheapest) short Q1, held in t+1, value weights by equity value at t; equal weights drop
+# firms below the NYSE 20th size percentile.
+# Construction rules fixed 2026-12-12 (relval.portfolios.engine): the equal-weight size floor is
+# computed among NYSE firms with a signal in month t; turnover counts buys and sells; sector sorts
+# need 10 firms in the sector-month.
+catalog: main
+correction: holm
+# Treatments of missing returns of t+1 (relval.portfolios.returns); the first is the main one.
+# gapfill (2026-12-12): gaps inside a firm's return history filled with the change in equity
+# value, months before its first return excluded. Chosen by the reason a return is missing, not by
+# significance (DEVIATIONS.md). exclude and mvfill (fill everything) are robustness checks.
+treatments: [gapfill, exclude, mvfill]
+weightings: [vw, ew]
+seeds: [20230301, 20230302, 20230303, 20230304, 20230305]
+targets: [lnm2b, lnv2a, lnv2s]
+models:
+  - {label: GBM paper (L2), prefix: ML_}
+  - {label: GBM tuned (M6a), prefix: ML_}
+  - {label: GBM L1, prefix: ML_}
+  - {label: Random forest, prefix: RF_}
+  - {label: CatBoost, prefix: CB_}
+  - {label: GBM + LASSO, prefix: GBMLASSO_}
+paired: {a: GBM tuned (M6a), b: GBM paper (L2)}
+paper_run: GBM paper (L2)   # the column set next to the paper's Table 3 / IA.7
+portfolios:
+  - name: Q5-Q1
+    construction: {sort: quantile, n: 5, breakpoints: nyse}
+    signals: [model]
+# Benchmarks of Table 3 (replication, headline seed only): reported next to the models, not tested.
+references:
+  - name: Q5-Q1 benchmark
+    label: benchmark
+    seeds: [20230301]
+    models: [BL_m2b, BL_v2a, BL_v2s, IND_m2b, IND_v2a, IND_v2s, RRV]

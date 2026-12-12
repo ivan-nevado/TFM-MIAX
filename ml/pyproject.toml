@@ -25,6 +25,8 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6", "pymupdf>=1.24", "python-docx>=1.1"]
 s3 = ["s3fs>=2024.2"]
+# Experiment E6b (CatBoost). Kept out of the default install so the API image stays small.
+extensions = ["catboost>=1.2,<1.3"]
 
 [project.scripts]
 relval = "relval.pipelines.cli:main"

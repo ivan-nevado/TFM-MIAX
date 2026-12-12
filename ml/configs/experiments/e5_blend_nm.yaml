@@ -1,0 +1,26 @@
+# EXPLORATORY (no inference): covers only the 55,043 complete-case firm-months, so it is not
+# comparable with the models valued on every firm. Run 2026-12-05 before this note was added; the
+# hypothesis is unchanged.
+# E5a. Average of the GBM and the LASSO of Table 4 on the firms with every input (no training).
+extends: _common.yaml
+run_name: experiments/e5_blend_nm
+
+experiment:
+  id: e5_blend_nm
+  family: E5 GBM + LASSO
+  title: 0.5 GBM + 0.5 LASSO on the complete-case firms (offline, stored predictions)
+  hypothesis: >
+    In Table 4 LASSO and GBM are close on the firms with all 97 inputs, and in V/S not
+    significantly different. A linear and a tree model make different mistakes; if their errors are
+    not perfectly correlated, the plain average of the two log-multiple predictions should have a
+    lower med(|eps|) than either, most of all for V/S. The weight is fixed at 0.5 before any result,
+    so no data choose anything.
+  baseline: replication
+  models: [BLEND_NM_lnm2b, BLEND_NM_lnv2a, BLEND_NM_lnv2s]
+  compare_to:
+    BLEND_NM_lnm2b: [GBM_NM_lnm2b, LASSO_NM_lnm2b]
+    BLEND_NM_lnv2a: [GBM_NM_lnv2a, LASSO_NM_lnv2a]
+    BLEND_NM_lnv2s: [GBM_NM_lnv2s, LASSO_NM_lnv2s]
+
+blend:
+  weight: 0.5   # weight of the first component (the GBM); fixed a priori

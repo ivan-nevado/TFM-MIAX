@@ -62,8 +62,11 @@ def validate(cfg: Config) -> Experiment:
         problems.append("experiment.id is missing")
     if cfg.source_file is not None and Path(cfg.source_file).stem != exp_id:
         problems.append(f"experiment.id {exp_id!r} differs from the file name {Path(cfg.source_file).name!r}")
-    if cfg.run_name != RUN_PREFIX + exp_id:
-        problems.append(f"run_name must be {RUN_PREFIX + exp_id!r} (is {cfg.run_name!r})")
+    # experiments live in ml/configs/experiments (run experiments/<id>); out-of-sample runs of the
+    # same models in ml/configs/oos (run oos/<id>)
+    prefix = f"{Path(cfg.source_file).parent.name}/" if cfg.source_file is not None else RUN_PREFIX
+    if cfg.run_name != prefix + exp_id:
+        problems.append(f"run_name must be {prefix + exp_id!r} (is {cfg.run_name!r})")
     models = experiment_models(cfg)
     unknown = [m for m in models if m not in SPECS]
     if unknown:
@@ -76,6 +79,10 @@ def validate(cfg: Config) -> Experiment:
         bad = [b for b in bases if b not in SPECS]
         if bad:
             problems.append(f"compare_to {model!r}: unknown baseline models {bad}")
+    for name in meta.get("extra_baselines") or []:  # other runs to compare with (e.g. the five-seed L1 GBM)
+        stem = str(name) if str(name).endswith(".yaml") else f"{name}.yaml"
+        if not (cfg.root / "ml" / "configs" / stem).exists():
+            problems.append(f"extra_baselines: no config ml/configs/{stem}")
     if problems:
         raise ValueError(f"invalid experiment config {cfg.source_file}: " + "; ".join(problems))
     return Experiment(

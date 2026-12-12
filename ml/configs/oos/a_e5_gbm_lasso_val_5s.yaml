@@ -1,0 +1,26 @@
+# Out-of-sample 2020-2025, protocol A (Protocol A (the paper's): every month, five random blocks, models trained on other firms of the same month; the same as 1990-2019).
+# Prepared 2026-12-12; hyperparameters, losses and seeds are the frozen ones of experiments/e5_gbm_lasso_val_5s.yaml.
+# Panel: oos/panel_2015_2025.yaml (panel_oos_lseg.parquet; its 2015-2019 rows equal the replication's).
+#   relval train --config oos/a_e5_gbm_lasso_val_5s.yaml; relval blend --config oos/a_e5_gbm_lasso_val_5s.yaml
+extends: ../experiments/e5_gbm_lasso_val_5s.yaml
+run_name: oos/a_e5_gbm_lasso_val_5s
+panel_name: panel_oos
+period:
+  start: "2020-01"
+  end: "2025-12"
+experiment:
+  id: a_e5_gbm_lasso_val_5s
+  family: Out of sample 2020-2025
+  title: GBM (L2) + LASSO, GBM weight fixed at 0.80 (chosen in 1990-2019, not again), protocol A, five seeds
+  hypothesis: >
+    Not a test of the model: the predictions feed the frozen portfolio specification
+    (ml/configs/portfolios/FROZEN.yaml) once, for 2020-2025.
+  reading_rule: >
+    Read only through relval portfolios --period test_a.
+  baseline: oos/a_replication.yaml
+  extra_baselines: []
+gbm:
+  save_shap: false
+  save_models: false
+blend:
+  fixed_weight_gbm: 0.80   # the weight chosen on 1990-2019 for every target and seed

@@ -38,6 +38,23 @@ class GbmFit:
         return self.booster.model_to_string(num_iteration=self.best_iteration)
 
 
+def gbm_cfg_for(gbm_cfg: dict, target: str) -> dict:
+    """The gbm block for one target. Extension E6a (hyperparameters chosen on validation) sets
+    ``params_by_target``; without it every target uses ``params`` (the paper)."""
+    over = (gbm_cfg.get("params_by_target") or {}).get(target)
+    if not over:
+        return gbm_cfg
+    over = dict(over)
+    rounds = over.pop("early_stopping_rounds", None)
+    params = {**gbm_cfg["params"], **over}
+    if params.get("bagging_fraction", 1.0) < 1.0:
+        params.setdefault("bagging_freq", 1)
+    out = {**gbm_cfg, "params": params}
+    if rounds is not None:
+        out["early_stopping_rounds"] = int(rounds)
+    return out
+
+
 def lgb_params(gbm_cfg: dict, seed: int) -> dict:
     params = dict(gbm_cfg["params"])
     params.update({"seed": int(seed), "verbose": -1})

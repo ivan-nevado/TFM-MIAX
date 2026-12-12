@@ -1,0 +1,73 @@
+target,model,decade,n_negative_Mhat,N
+lnm2b,GBM L2 (replication),1990,0,79645
+lnm2b,GBM L2 (replication),2000,0,143121
+lnm2b,GBM L2 (replication),2010,0,198626
+lnm2b,GBM L1 (e1_l1_5s),1990,0,79645
+lnm2b,GBM L1 (e1_l1_5s),2000,0,143121
+lnm2b,GBM L1 (e1_l1_5s),2010,0,198626
+lnm2b,GBM Huber (e1_huber),1990,0,79645
+lnm2b,GBM Huber (e1_huber),2000,0,143121
+lnm2b,GBM Huber (e1_huber),2010,0,198626
+lnm2b,GBM window 12m aligned (e2_w12_aligned),1990,0,79645
+lnm2b,GBM window 12m aligned (e2_w12_aligned),2000,0,143121
+lnm2b,GBM window 12m aligned (e2_w12_aligned),2010,0,198626
+lnm2b,Random forest (e4_rf),1990,0,79645
+lnm2b,Random forest (e4_rf),2000,0,143121
+lnm2b,Random forest (e4_rf),2010,0,198626
+lnm2b,GBM + LASSO (e5_gbm_lasso_val),1990,0,79645
+lnm2b,GBM + LASSO (e5_gbm_lasso_val),2000,0,143121
+lnm2b,GBM + LASSO (e5_gbm_lasso_val),2010,0,198626
+lnm2b,CatBoost (e6_catboost),1990,0,79645
+lnm2b,CatBoost (e6_catboost),2000,0,143121
+lnm2b,CatBoost (e6_catboost),2010,0,198626
+lnm2b,Tuned GBM (e6_gbm_tuned),1990,0,79645
+lnm2b,Tuned GBM (e6_gbm_tuned),2000,0,143121
+lnm2b,Tuned GBM (e6_gbm_tuned),2010,0,198626
+lnv2a,GBM L2 (replication),1990,595,79645
+lnv2a,GBM L2 (replication),2000,950,143121
+lnv2a,GBM L2 (replication),2010,1068,198626
+lnv2a,GBM L1 (e1_l1_5s),1990,482,79645
+lnv2a,GBM L1 (e1_l1_5s),2000,854,143121
+lnv2a,GBM L1 (e1_l1_5s),2010,960,198626
+lnv2a,GBM Huber (e1_huber),1990,575,79645
+lnv2a,GBM Huber (e1_huber),2000,998,143121
+lnv2a,GBM Huber (e1_huber),2010,1162,198626
+lnv2a,GBM window 12m aligned (e2_w12_aligned),1990,398,79645
+lnv2a,GBM window 12m aligned (e2_w12_aligned),2000,870,143121
+lnv2a,GBM window 12m aligned (e2_w12_aligned),2010,791,198626
+lnv2a,Random forest (e4_rf),1990,512,79645
+lnv2a,Random forest (e4_rf),2000,1069,143121
+lnv2a,Random forest (e4_rf),2010,1127,198626
+lnv2a,GBM + LASSO (e5_gbm_lasso_val),1990,582,79645
+lnv2a,GBM + LASSO (e5_gbm_lasso_val),2000,935,143121
+lnv2a,GBM + LASSO (e5_gbm_lasso_val),2010,1061,198626
+lnv2a,CatBoost (e6_catboost),1990,540,79645
+lnv2a,CatBoost (e6_catboost),2000,1061,143121
+lnv2a,CatBoost (e6_catboost),2010,1187,198626
+lnv2a,Tuned GBM (e6_gbm_tuned),1990,459,79645
+lnv2a,Tuned GBM (e6_gbm_tuned),2000,886,143121
+lnv2a,Tuned GBM (e6_gbm_tuned),2010,1026,198626
+lnv2s,GBM L2 (replication),1990,1201,79645
+lnv2s,GBM L2 (replication),2000,2227,143121
+lnv2s,GBM L2 (replication),2010,1955,198626
+lnv2s,GBM L1 (e1_l1_5s),1990,1470,79645
+lnv2s,GBM L1 (e1_l1_5s),2000,2544,143121
+lnv2s,GBM L1 (e1_l1_5s),2010,2390,198626
+lnv2s,GBM Huber (e1_huber),1990,1239,79645
+lnv2s,GBM Huber (e1_huber),2000,2152,143121
+lnv2s,GBM Huber (e1_huber),2010,1935,198626
+lnv2s,GBM window 12m aligned (e2_w12_aligned),1990,1004,79645
+lnv2s,GBM window 12m aligned (e2_w12_aligned),2000,1860,143121
+lnv2s,GBM window 12m aligned (e2_w12_aligned),2010,1497,198626
+lnv2s,Random forest (e4_rf),1990,1533,79645
+lnv2s,Random forest (e4_rf),2000,2457,143121
+lnv2s,Random forest (e4_rf),2010,2373,198626
+lnv2s,GBM + LASSO (e5_gbm_lasso_val),1990,1196,79645
+lnv2s,GBM + LASSO (e5_gbm_lasso_val),2000,2126,143121
+lnv2s,GBM + LASSO (e5_gbm_lasso_val),2010,1918,198626
+lnv2s,CatBoost (e6_catboost),1990,1220,79645
+lnv2s,CatBoost (e6_catboost),2000,2083,143121
+lnv2s,CatBoost (e6_catboost),2010,1901,198626
+lnv2s,Tuned GBM (e6_gbm_tuned),1990,1196,79645
+lnv2s,Tuned GBM (e6_gbm_tuned),2000,1999,143121
+lnv2s,Tuned GBM (e6_gbm_tuned),2010,1794,198626

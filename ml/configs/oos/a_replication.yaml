@@ -1,0 +1,13 @@
+# Out-of-sample 2020-2025, protocol A (Protocol A (the paper's): every month, five random blocks, models trained on other firms of the same month; the same as 1990-2019).
+# Prepared 2026-12-12; hyperparameters, losses and seeds are the frozen ones of replication.yaml.
+# Panel: oos/panel_2015_2025.yaml (panel_oos_lseg.parquet; its 2015-2019 rows equal the replication's).
+#   relval train --config oos/a_replication.yaml --group base; relval train --config oos/a_replication.yaml --models BL_m2b,BL_v2a,BL_v2s,IND_m2b,IND_v2a,IND_v2s,RRV
+extends: ../replication.yaml
+run_name: oos/a_replication
+panel_name: panel_oos
+period:
+  start: "2020-01"
+  end: "2025-12"
+gbm:
+  save_shap: false     # not needed out of sample
+  save_models: false

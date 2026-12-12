@@ -1,0 +1,13 @@
+# Panel for the out-of-sample period (2026-12-12). January 2015 - December 2025: the 60 months
+# January 2015 - December 2019 train protocol C; 2020-2025 is predicted by protocols A and C.
+# Same code and settings as the replication; only the period and the panel file change, so the
+# 1990-2019 panel (panel_lseg.parquet) is never touched. Rows of 2015-2019 must equal the
+# replication panel's (every filter is monthly; betas use the market history before each month).
+#
+#   relval panel --config oos/panel_2015_2025.yaml
+extends: ../replication.yaml
+run_name: oos/panel_2015_2025
+panel_name: panel_oos
+period:
+  start: "2015-01"
+  end: "2025-12"

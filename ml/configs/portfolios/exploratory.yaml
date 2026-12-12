@@ -1,0 +1,75 @@
+# Exploratory portfolios (approved plan, 2026-12-12). Unadjusted p-values and Benjamini-Hochberg
+# q-values over the whole catalog; tests on the average of the five seed series. Signals from the
+# paper's GBM and the tuned GBM (M6a); the consensus signals use the six models of main.yaml.
+# Long-only portfolios are tested on the return minus the market (FF mktrf + rf).
+catalog: exploratory
+correction: bh
+treatments: [gapfill]   # main treatment of main.yaml
+weightings: [vw, ew]
+seeds: [20230301, 20230302, 20230303, 20230304, 20230305]
+targets: [lnm2b, lnv2a, lnv2s]
+models:
+  - {label: GBM paper (L2), prefix: ML_}
+  - {label: GBM tuned (M6a), prefix: ML_}
+  - {label: GBM L1, prefix: ML_}
+  - {label: Random forest, prefix: RF_}
+  - {label: CatBoost, prefix: CB_}
+  - {label: GBM + LASSO, prefix: GBMLASSO_}
+signal_models: [GBM paper (L2), GBM tuned (M6a)]
+consensus_models: [GBM paper (L2), GBM tuned (M6a), GBM L1, Random forest, CatBoost, GBM + LASSO]
+portfolios:
+  # Q5-Q1 on the combined signal (mean rank of the three targets, firms with at least two) and on
+  # the consensus of the six models (mean rank; or Q5/Q1 in at least 5 of the 6 models)
+  - name: Q5-Q1
+    construction: {sort: quantile, n: 5}
+    signals: [combined, consensus_rank, consensus_votes]
+  - name: long-only Q5
+    construction: {sort: quantile, n: 5, legs: long}
+    signals: [model, combined, consensus_rank]
+  - name: long-only Q1
+    construction: {sort: quantile, n: 5, legs: short}
+    signals: [model, combined, consensus_rank]
+  - name: top-k minus bottom-k
+    construction: {sort: top_k, k: 50}
+    expand: {k: [50, 100]}
+  - name: terciles T3-T1
+    construction: {sort: quantile, n: 3}
+  - name: deciles D10-D1
+    construction: {sort: quantile, n: 10}
+  # sector-neutral: quintiles within each sector (all-firm breakpoints, sectors with >= 10 firms),
+  # sectors weighted by equity value (vw) or firm count (ew), the same weights in both legs
+  - name: sector-neutral TRBC   # static.sector: TRBC economic sector in LSEG
+    construction: {sort: quantile, n: 5, breakpoints: all, neutral: sector}
+  - name: sector-neutral FF12
+    construction: {sort: quantile, n: 5, breakpoints: all, neutral: ff12}
+  # one sector at a time (all-firm breakpoints within the sector; months with < 10 firms skipped)
+  - name: by sector TRBC
+    construction: {sort: quantile, n: 5, breakpoints: all, sector_scheme: sector, sector: Technology}
+    expand:
+      sector: [Basic Materials, Consumer Cyclicals, Consumer Non-Cyclicals, Energy, Financials,
+               Healthcare, Industrials, Real Estate, Technology, Utilities]
+  - name: by sector FF12
+    construction: {sort: quantile, n: 5, breakpoints: all, sector_scheme: ff12, sector: "1"}
+    expand: {sector: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12"]}
+  # NYSE size terciles at t (1 = small), then NYSE eps quintiles within the tercile
+  - name: size x eps
+    construction: {sort: quantile, n: 5, size_group: 1}
+    expand: {size_group: [1, 2, 3]}
+  # value + quality: long leg only firms with ROE > 0 and debt / assets below the month's median
+  - name: value + quality Q5-Q1
+    construction: {sort: quantile, n: 5, long_filter: quality}
+  - name: value + quality long-only Q5
+    construction: {sort: quantile, n: 5, legs: long, long_filter: quality}
+  # holding horizon (overlapping, Jegadeesh-Titman) and rebalancing frequency (buy and hold between
+  # rebalances, formations in January / April / July / October or every January)
+  - name: horizon
+    construction: {sort: quantile, n: 5, hold: 3}
+    expand: {hold: [3, 6, 12]}
+  - name: rebalancing quarterly
+    construction: {sort: quantile, n: 5, hold: 3, every: 3}
+  - name: rebalancing annual
+    construction: {sort: quantile, n: 5, hold: 12, every: 12}
+  # net of trading costs: cost_bp per unit of turnover (both legs)
+  - name: net of costs
+    construction: {sort: quantile, n: 5, cost_bp: 10}
+    expand: {cost_bp: [10, 25, 50]}

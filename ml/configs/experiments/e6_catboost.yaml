@@ -1,0 +1,39 @@
+# E6b. CatBoost instead of LightGBM, same inputs, blocks and early stopping on validation.
+extends: _common.yaml
+run_name: experiments/e6_catboost
+
+experiment:
+  id: e6_catboost
+  family: E6 CatBoost
+  title: CatBoost (depth 6, learning rate 0.05, RMSE, trees chosen on validation)
+  hypothesis: >
+    CatBoost's ordered target statistics and symmetric trees are built to avoid overfitting a
+    categorical input with many levels on few rows, which is our case (FF49 industry, ~700 firms a
+    month). With its defaults it should match or beat the paper's LightGBM (L2) in med(|eps|), with
+    the largest gain where months are small (1990s) and where the industry matters most.
+  reading_rule: >
+    Fixed before training. CB_* improves on a reference (GBM L2 = replication, GBM L1 = e1_l1_5s)
+    when the team's rule holds against it (CI below zero, pooled difference negative and larger than
+    the reference's five-seed spread). Results are read per target; no global winner if they differ.
+  baseline: replication
+  extra_baselines: [experiments/e1_l1_5s]
+  models: [CB_lnm2b, CB_lnv2a, CB_lnv2s]
+  compare_to:
+    CB_lnm2b: [ML_lnm2b]
+    CB_lnv2a: [ML_lnv2a]
+    CB_lnv2s: [ML_lnv2s]
+
+# Fixed before any run: CatBoost's defaults except a fixed learning rate (its automatic one depends
+# on the iteration cap); RMSE loss and early stopping on the validation block (patience 50, cap
+# 10,000), as the paper's GBM. Industry is categorical with a fixed explicit category "missing";
+# numeric inputs are passed unimputed and untransformed (CatBoost handles gaps natively).
+catboost:
+  iterations: 10000
+  learning_rate: 0.05
+  depth: 6
+  l2_leaf_reg: 3.0
+  loss_function: RMSE
+  od_wait: 50
+
+gbm:
+  save_shap: false

@@ -1,0 +1,14 @@
+| target | reference | version | w_gbm_even_val | w_gbm_odd_val | w_gbm_all_val | N | ref_med_abs_eps | exp_med_abs_eps | delta_med_abs_eps | share_months_better | ci95_low_iid | ci95_high_iid | pooled_ci95_low_mb12 | pooled_ci95_high_mb12 | ref_seed_noise | label |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| lnm2b | GBM L2 | cross-fitted by year parity | 0.8000 | 0.7500 | 0.8000 | 421392 | 0.2759 | 0.2734 | -0.0025 | 0.6806 | -0.0036 | -0.0024 | -0.0033 | -0.0019 | 0.0004 | robust improvement |
+| lnm2b | GBM L2 | published (one weight, all years) | 0.8000 | 0.7500 | 0.8000 | 421392 | 0.2759 | 0.2731 | -0.0028 | 0.7028 | -0.0036 | -0.0025 | -0.0035 | -0.0022 | 0.0004 | robust improvement |
+| lnm2b | GBM L1 | cross-fitted by year parity | 0.8000 | 0.7500 | 0.8000 | 421392 | 0.2693 | 0.2734 | 0.0041 | 0.3222 | 0.0038 | 0.0058 | 0.0030 | 0.0051 | 0.0011 | no improvement |
+| lnm2b | GBM L1 | published (one weight, all years) | 0.8000 | 0.7500 | 0.8000 | 421392 | 0.2693 | 0.2731 | 0.0038 | 0.3139 | 0.0037 | 0.0058 | 0.0028 | 0.0049 | 0.0011 | no improvement |
+| lnv2a | GBM L2 | cross-fitted by year parity | 0.7500 | 0.8000 | 0.8000 | 421392 | 0.2909 | 0.2874 | -0.0035 | 0.7389 | -0.0049 | -0.0033 | -0.0046 | -0.0025 | 0.0009 | robust improvement |
+| lnv2a | GBM L2 | published (one weight, all years) | 0.7500 | 0.8000 | 0.8000 | 421392 | 0.2909 | 0.2872 | -0.0037 | 0.7444 | -0.0048 | -0.0034 | -0.0047 | -0.0029 | 0.0009 | robust improvement |
+| lnv2a | GBM L1 | cross-fitted by year parity | 0.7500 | 0.8000 | 0.8000 | 421392 | 0.2871 | 0.2874 | 0.0003 | 0.4556 | 0.0003 | 0.0027 | -0.0010 | 0.0017 | 0.0008 | no improvement |
+| lnv2a | GBM L1 | published (one weight, all years) | 0.7500 | 0.8000 | 0.8000 | 421392 | 0.2871 | 0.2872 | 0.0001 | 0.4417 | 0.0003 | 0.0027 | -0.0012 | 0.0015 | 0.0008 | no improvement |
+| lnv2s | GBM L2 | cross-fitted by year parity | 0.8000 | 0.8000 | 0.8000 | 421392 | 0.3080 | 0.3038 | -0.0042 | 0.7361 | -0.0058 | -0.0041 | -0.0056 | -0.0028 | 0.0013 | robust improvement |
+| lnv2s | GBM L2 | published (one weight, all years) | 0.8000 | 0.8000 | 0.8000 | 421392 | 0.3080 | 0.3038 | -0.0042 | 0.7361 | -0.0058 | -0.0041 | -0.0056 | -0.0028 | 0.0013 | robust improvement |
+| lnv2s | GBM L1 | cross-fitted by year parity | 0.8000 | 0.8000 | 0.8000 | 421392 | 0.3015 | 0.3038 | 0.0023 | 0.4139 | 0.0002 | 0.0030 | 0.0005 | 0.0038 | 0.0009 | no improvement |
+| lnv2s | GBM L1 | published (one weight, all years) | 0.8000 | 0.8000 | 0.8000 | 421392 | 0.3015 | 0.3038 | 0.0023 | 0.4139 | 0.0002 | 0.0030 | 0.0005 | 0.0038 | 0.0009 | no improvement |

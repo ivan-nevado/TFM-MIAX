@@ -4,8 +4,9 @@ extends: ../replication.yaml
 
 splits:
   # Headline seed only: the comparison is paired with the replication's headline seed, firm-month by
-  # firm-month. The baseline's spread across its five seeds (<= 0.0005 in med|eps|) is the noise
-  # level a change must beat. Add seeds here to measure an experiment's own seed spread.
+  # firm-month. The baseline's spread across its five seeds (range of the pooled med|eps|: 0.0004 /
+  # 0.0009 / 0.0013 for lnm2b / lnv2a / lnv2s) is the noise level a change must beat. Add seeds
+  # here to measure an experiment's own seed spread.
   seeds: [20230301]
 
 gbm:

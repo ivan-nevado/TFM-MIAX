@@ -1,0 +1,24 @@
+# EXPLORATORY (no inference): complete-case firm-months only (55,043). Run 2026-12-05 before this
+# note was added; the hypothesis is unchanged.
+# E5b. Average of the replication's GBM (trained on every firm) and the complete-case LASSO.
+extends: _common.yaml
+run_name: experiments/e5_blend_ml_lasso
+
+experiment:
+  id: e5_blend_ml_lasso
+  family: E5 GBM + LASSO
+  title: 0.5 GBM (all firms) + 0.5 LASSO on the complete-case firms (offline, stored predictions)
+  hypothesis: >
+    Same idea as e5_blend_nm with the headline GBM, which learns from every firm and is better than
+    the complete-case GBM. On the complete-case firms its average with the LASSO should still beat
+    the GBM alone if the LASSO adds a different view; if the GBM is already much better, the
+    average will be worse and only a weight chosen on validation (e5_gbm_lasso_val) can help.
+  baseline: replication
+  models: [BLEND_MLLASSO_lnm2b, BLEND_MLLASSO_lnv2a, BLEND_MLLASSO_lnv2s]
+  compare_to:
+    BLEND_MLLASSO_lnm2b: [ML_lnm2b, LASSO_NM_lnm2b]
+    BLEND_MLLASSO_lnv2a: [ML_lnv2a, LASSO_NM_lnv2a]
+    BLEND_MLLASSO_lnv2s: [ML_lnv2s, LASSO_NM_lnv2s]
+
+blend:
+  weight: 0.5

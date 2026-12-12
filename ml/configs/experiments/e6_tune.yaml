@@ -1,0 +1,47 @@
+# E6a, step 1. Random search of GBM hyperparameters and loss on the validation blocks (`relval tune`).
+# This file runs the search only (no predictions). The chosen values are frozen in
+# e6_gbm_tuned.yaml, which is then trained and compared.
+extends: _common.yaml
+run_name: experiments/e6_tune
+
+experiment:
+  id: e6_tune
+  family: E6 hyperparameters
+  title: Search of GBM hyperparameters and loss on validation (no predictions; see e6_gbm_tuned)
+  hypothesis: >
+    The paper's defaults (31 leaves, 20 firms per leaf, learning rate 0.1) were set for ~2,265
+    training rows; ours have ~700. Smoother trees (fewer leaves, more firms per leaf, a lower
+    learning rate, subsampling, leaf penalties), possibly with the L1 loss of E1, should lower the
+    validation med(|eps|), mostly in the thin 1990s.
+  reading_rule: >
+    Fixed before the search. Per target, the configuration with the lowest mean over the 36 months
+    of the monthly validation med(|eps|) is chosen (one configuration per target) and frozen. The
+    search scores only validation predictions; the test block is never predicted. The best
+    configuration of each loss is reported too. The paper's L2 and L1 configurations are fixed
+    candidates (configurations 0 and 1).
+  baseline: replication
+  models: [ML_lnm2b, ML_lnv2a, ML_lnv2s]
+
+# Fixed before the search: 30 random configurations + the paper's with L2 and with L1 = 32. Early
+# stopping always uses the training loss (l2 / l1). Months: every 10th month of 1990-2019 starting
+# at the 6th, spread over the whole period (listed below; the code checks the list).
+tuning:
+  n_configs: 30
+  every: 10
+  offset: 5
+  seed: 20261205
+  targets: [lnm2b, lnv2a, lnv2s]
+  months: ["1990-06", "1991-04", "1992-02", "1992-12", "1993-10", "1994-08", "1995-06", "1996-04", "1997-02", "1997-12", "1998-10", "1999-08", "2000-06", "2001-04", "2002-02", "2002-12", "2003-10", "2004-08", "2005-06", "2006-04", "2007-02", "2007-12", "2008-10", "2009-08", "2010-06", "2011-04", "2012-02", "2012-12", "2013-10", "2014-08", "2015-06", "2016-04", "2017-02", "2017-12", "2018-10", "2019-08"]
+  space:
+    objective: [regression, regression_l1]
+    learning_rate: [0.03, 0.05, 0.1]
+    num_leaves: [7, 15, 31, 63]
+    min_data_in_leaf: [10, 20, 40, 80]
+    max_depth: [-1, 4, 6, 8]
+    feature_fraction: [0.5, 0.7, 1.0]
+    bagging_fraction: [0.7, 0.85, 1.0]
+    lambda_l2: [0.0, 1.0, 10.0, 50.0]
+    lambda_l1: [0.0, 1.0, 10.0]
+    min_gain_to_split: [0.0, 0.01, 0.1]
+    path_smooth: [0.0, 1.0, 10.0]
+    early_stopping_rounds: [20, 50, 100]

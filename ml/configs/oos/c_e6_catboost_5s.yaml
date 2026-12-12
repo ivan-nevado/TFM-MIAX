@@ -1,0 +1,27 @@
+# Out-of-sample 2020-2025, protocol C (Protocol C: models trained once on January 2015 - December 2019 (60 months), firm-level blocks from a hash of the id, each firm predicted by the model whose training never saw it; predicts every month of 2020-2025).
+# Prepared 2026-12-12; hyperparameters, losses and seeds are the frozen ones of experiments/e6_catboost_5s.yaml.
+# Panel: oos/panel_2015_2025.yaml (panel_oos_lseg.parquet; its 2015-2019 rows equal the replication's).
+#   relval train-temporal --config oos/c_e6_catboost_5s.yaml
+extends: ../experiments/e6_catboost_5s.yaml
+run_name: oos/c_e6_catboost_5s
+panel_name: panel_oos
+period:
+  start: "2015-01"
+  end: "2025-12"
+temporal:
+  train: ["2015-01", "2019-12"]
+  predict: ["2020-01", "2025-12"]
+experiment:
+  id: c_e6_catboost_5s
+  family: Out of sample 2020-2025
+  title: CatBoost with its defaults, protocol C, five seeds
+  hypothesis: >
+    Not a test of the model: the predictions feed the frozen portfolio specification
+    (ml/configs/portfolios/FROZEN.yaml) once, for 2020-2025.
+  reading_rule: >
+    Read only through relval portfolios --period test_c.
+  baseline: oos/c_replication.yaml
+  extra_baselines: []
+gbm:
+  save_shap: false
+  save_models: false
