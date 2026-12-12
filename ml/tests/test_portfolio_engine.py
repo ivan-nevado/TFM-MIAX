@@ -10,8 +10,8 @@ import pandas as pd
 import pytest
 
 from relval.evaluation import paper_portfolios as pp
-from relval.portfolios import engine, inference, signals
-from relval.portfolios.spec import Construction, Signal, load_catalog
+from relval.portfolios import engine, inference, returns, signals
+from relval.portfolios.spec import Construction, Signal, load_catalog, load_source, text_digest
 
 RUNS = ("A", "B", "C", "D", "E", "F")
 TARGETS = ("lnm2b", "lnv2a", "lnv2s")
@@ -26,7 +26,7 @@ def make_frame(T: int = 36, N: int = 80, seed: int = 0) -> pd.DataFrame:
     n = len(f)
     f["nyse"] = f["id"].str[-1].isin(list("02468"))
     f["M"] = np.exp(rng.normal(5, 1.5, n))
-    f["trbc"] = np.array(["Energy", "Technology", "Healthcare", None], dtype=object)[
+    f["sector"] = np.array(["Energy", "Technology", "Healthcare", None], dtype=object)[
         f["id"].str[-1].astype(int) % 4
     ]
     f["ff12"] = (f["id"].str[-2:].astype(int) % 3 + 1).astype(float)
@@ -88,8 +88,8 @@ CONSTRUCTIONS = {
     "short-only": Construction(legs="short"),
     "top_k": Construction(sort="top_k", k=8),
     "terciles": Construction(n=3),
-    "neutral trbc": Construction(breakpoints="all", neutral="trbc", n=3),
-    "by sector": Construction(breakpoints="all", sector_scheme="trbc", sector="Technology", n=3),
+    "neutral sector": Construction(breakpoints="all", neutral="sector", n=3),
+    "by sector": Construction(breakpoints="all", sector_scheme="sector", sector="Technology", n=3),
     "size group": Construction(size_group=2, n=3),
     "quality": Construction(long_filter="quality"),
     "horizon 6": Construction(hold=6),
@@ -210,8 +210,76 @@ def test_catalogs_expand_with_unique_stable_ids():
     _, ex = load_catalog("exploratory")
     ids = [s.spec_id for s in main + ex]
     assert len(ids) == len(set(ids))
-    # 6 models x 3 targets x 2 weightings x 2 treatments + 7 benchmarks x 2 x 2
-    assert len(main) == 6 * 3 * 2 * 2 + 7 * 2 * 2
+    # 6 models x 3 targets x 2 weightings x 3 treatments + 7 benchmarks x 2 x 3
+    assert len(main) == 6 * 3 * 2 * 3 + 7 * 2 * 3
+    assert {s.treatment for s in main} == {"gapfill", "exclude", "mvfill"}
+    assert {s.treatment for s in ex} == {"gapfill"}
     s = main[0]
     assert replace(s, name="renamed", catalog="other").spec_id == s.spec_id
     assert replace(s, treatment="exclude" if s.treatment != "exclude" else "mvfill").spec_id != s.spec_id
+
+
+def _market():
+    """One firm: months 1-2 before its first return, a gap in month 5, nothing after month 7."""
+    dates = pd.date_range("2000-01-31", periods=10, freq="ME")
+    ret = [np.nan, np.nan, 0.10, 0.20, 0.05, np.nan, 0.10, 0.02, np.nan, np.nan]
+    mv = [100.0, 110.0, 121.0, 145.2, 152.46, 160.0, 176.0, 179.52, 200.0, 210.0]
+    return pd.DataFrame({"id": "a", "date": dates, "ret": ret, "mv": mv}), dates
+
+
+def test_treatments_by_reason():
+    market, dates = _market()
+    formation = dates[:-1]
+    hr = returns.holding_returns(market, np.array(["a"]), formation, 3.0)
+    held = {k: v[:, 0] for k, v in hr.matrices.items()}
+    # holding month j = dates[j + 1]
+    proxy_gap = 160.0 / 152.46 - 1.0
+    assert np.isnan(held["exclude"][0]) and np.isnan(held["exclude"][4])
+    assert held["mvfill"][0] == pytest.approx(0.10)  # before the first return: filled only by mvfill
+    assert np.isnan(held["gapfill"][0])
+    assert held["gapfill"][4] == pytest.approx(proxy_gap) == held["mvfill"][4]  # gap inside the history
+    assert np.isnan(held["gapfill"][7]) and held["mvfill"][7] == pytest.approx(200.0 / 179.52 - 1.0)  # after
+    for name in ("gapfill", "mvfill"):  # an observed return is never replaced
+        np.testing.assert_allclose(held[name][[1, 2, 3, 5, 6]], held["exclude"][[1, 2, 3, 5, 6]])
+
+
+def test_supplement_fills_and_never_overwrites():
+    market, dates = _market()
+    formation = dates[:-1]
+    sup = pd.DataFrame({"id": "a", "date": [dates[1], dates[5], dates[3]], "ret": [0.09, 0.04, 0.99]})
+    hr = returns.holding_returns(market, np.array(["a"]), formation, 3.0, sup)
+    g = hr.matrices["gapfill"][:, 0]
+    assert g[0] == pytest.approx(0.09)  # downloaded return: the history now starts in month 2
+    assert g[4] == pytest.approx(0.04)  # the downloaded return replaces the market-value fill
+    assert g[2] == pytest.approx(0.20)  # the market table's own return wins over the supplement
+    assert hr.info["supplement_used"] == 2
+    assert np.isnan(hr.original[0, 0])  # the original series (panel check) is unchanged
+    with pytest.raises(ValueError):
+        returns.holding_returns(market, np.array(["a"]), formation, 3.0, sup.assign(ret=sup["ret"] * 100))
+
+
+def test_digest_ignores_line_endings(tmp_path):
+    a, b = tmp_path / "a.yaml", tmp_path / "b.yaml"
+    a.write_bytes(b"x: 1\ny: 2\n")
+    b.write_bytes(b"x: 1\r\ny: 2\r\n")
+    assert text_digest(a) == text_digest(b)
+
+
+def test_design_source():
+    src = load_source("design")
+    assert [str(x) for x in src["formation"]] == ["1990-01-31", "2019-11-30"]
+    _, main = load_catalog("main")
+    assert {s.signal.run for s in main} <= set(src["predictions"])
+
+
+def test_portfolio_code_is_source_agnostic():
+    """The portfolio package reads data through the schemas only: no vendor adapter, no vendor
+    column names, no hard-coded period."""
+    from pathlib import Path
+
+    import relval.portfolios as pkg
+
+    for f in Path(pkg.__file__).parent.glob("*.py"):
+        text = f.read_text(encoding="utf-8")
+        for word in ("relval.data.lseg", "LsegAdapter", "relval.data.wrds", "trbc_", "lseg_"):
+            assert word not in text, f"{f.name} uses {word}"

@@ -28,15 +28,26 @@ def frozen_file() -> Path:
     return catalog_dir() / "FROZEN.yaml"
 
 
-# Formation months (the signal of month t, held in t+1). Holding months run one month later.
-PERIODS = {
-    "design": (pd.Timestamp("1990-01-31"), pd.Timestamp("2019-11-30")),
-    "test": (pd.Timestamp("2020-01-31"), pd.Timestamp("2025-11-30")),
-}
-TREATMENTS = {
-    "mvfill": "missing return of t+1 replaced by mv(t+1)/mv(t) - 1 (no dividends)",
-    "exclude": "firms without a return of t+1 dropped from the month (portfolios_20261212)",
-}
+# Code that defines what a portfolio is and how it is tested; frozen together with the catalogs.
+FROZEN_CODE = ("spec.py", "signals.py", "engine.py", "returns.py", "metrics.py", "inference.py", "run.py")
+
+
+def text_digest(path: Path) -> str:
+    """SHA-256 of a text file with line endings normalised (Windows checkouts use CRLF)."""
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def code_digest() -> dict[str, str]:
+    here = Path(__file__).parent
+    return {f: text_digest(here / f) for f in FROZEN_CODE}
+
+
+def load_source(name: str) -> dict:
+    """Entry ``name`` of ``sources.yaml``: formation months, data config, prediction configs."""
+    sources = yaml.safe_load((catalog_dir() / "sources.yaml").read_text(encoding="utf-8"))
+    if name not in sources:
+        raise SystemExit(f"unknown source {name!r}; sources.yaml has {sorted(sources)}")
+    return sources[name]
 
 
 @dataclass(frozen=True)
@@ -50,8 +61,8 @@ class Construction:
     legs: str = "long_short"  # long_short | long | short (long-only top or bottom portfolio)
     weighting: str = "vw"  # vw (equity value at t) | ew
     ew_floor: float = 0.20  # ew: drop firms below this NYSE size percentile at t
-    neutral: str | None = None  # trbc | ff12: sort within sectors, sector weights equal in both legs
-    sector_scheme: str | None = None  # trbc | ff12: with ``sector``, only firms of that sector
+    neutral: str | None = None  # sector (static.sector; TRBC in LSEG) | ff12: sort within sectors
+    sector_scheme: str | None = None  # sector | ff12: with ``sector``, only firms of that sector
     sector: str | None = None
     size_group: int | None = None  # 1..size_groups: NYSE size groups at t, then the eps sort
     size_groups: int = 3
@@ -67,8 +78,8 @@ class Construction:
             (self.breakpoints in ("nyse", "all"), f"breakpoints {self.breakpoints}"),
             (self.legs in ("long_short", "long", "short"), f"legs {self.legs}"),
             (self.weighting in ("vw", "ew"), f"weighting {self.weighting}"),
-            (self.neutral in (None, "trbc", "ff12"), f"neutral {self.neutral}"),
-            (self.sector_scheme in (None, "trbc", "ff12"), f"sector_scheme {self.sector_scheme}"),
+            (self.neutral in (None, "sector", "ff12"), f"neutral {self.neutral}"),
+            (self.sector_scheme in (None, "sector", "ff12"), f"sector_scheme {self.sector_scheme}"),
             ((self.sector is None) == (self.sector_scheme is None), "sector needs sector_scheme"),
             (self.long_filter in (None, "quality"), f"long_filter {self.long_filter}"),
             (self.hold >= 1 and self.every >= 1 and self.every <= self.hold, "hold/every"),
@@ -140,7 +151,7 @@ def catalog_path(name: str) -> Path:
 
 
 def catalog_digest(names: list[str]) -> dict[str, str]:
-    return {n: hashlib.sha256(catalog_path(n).read_bytes()).hexdigest() for n in names}
+    return {n: text_digest(catalog_path(n)) for n in names}
 
 
 def load_catalog(name: str) -> tuple[dict, list[Spec]]:
@@ -204,14 +215,17 @@ def load_catalog(name: str) -> tuple[dict, list[Spec]]:
     return raw, specs
 
 
-def check_frozen(period: str, catalogs: list[str]) -> None:
-    """The test period runs only with frozen catalogs whose bytes have not changed since freezing."""
-    if period == "design":
+def check_frozen(source: str, catalogs: list[str]) -> None:
+    """Every source except ``design`` runs only once the catalogs and the portfolio code are frozen
+    (``FROZEN.yaml``) and neither has changed since."""
+    if source == "design":
         return
     if not frozen_file().exists():
-        raise SystemExit(f"period {period!r} needs {frozen_file()} (freeze the catalogs first)")
-    frozen = yaml.safe_load(frozen_file().read_text(encoding="utf-8"))["catalogs"]
+        raise SystemExit(f"source {source!r} needs {frozen_file()} (freeze first)")
+    frozen = yaml.safe_load(frozen_file().read_text(encoding="utf-8"))
     now = catalog_digest(catalogs)
-    changed = [c for c in catalogs if frozen.get(c) != now[c]]
+    changed = [c for c in catalogs if frozen["catalogs"].get(c) != now[c]]
+    code = code_digest()
+    changed += [f for f in FROZEN_CODE if frozen["code"].get(f) != code[f]]
     if changed:
-        raise SystemExit(f"catalogs changed after freezing: {changed}")
+        raise SystemExit(f"changed after freezing: {changed}")

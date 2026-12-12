@@ -225,6 +225,9 @@ def stage_portfolios(cfg, args=None) -> None:
         raise SystemExit("portfolios: give --out (a new snapshot directory under docs/experiments/results)")
     data_out = cfg.root / "data" / "portfolios" / out.name
     catalogs = (args.catalog or "main,exploratory").split(",")
+    if args.freeze:
+        log(f"[done] frozen: {run.freeze(catalogs, out)}")
+        return
     run.main(catalogs, args.period or "design", out, data_out)
 
 
@@ -285,8 +288,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--catalog", default=None, help="portfolios: comma-separated catalogs (main,exploratory)"
     )
-    parser.add_argument("--period", default=None, choices=["design", "test"], help="portfolios: period")
+    parser.add_argument(
+        "--period", default=None, help="portfolios: source in ml/configs/portfolios/sources.yaml (design)"
+    )
     parser.add_argument("--out", default=None, help="portfolios: output directory (new snapshot)")
+    parser.add_argument(
+        "--freeze", action="store_true", help="portfolios: write FROZEN.yaml from the design snapshot --out"
+    )
     args = parser.parse_args(argv)
     cfg = load_config(args.config)
     STAGES[args.stage](cfg, args)

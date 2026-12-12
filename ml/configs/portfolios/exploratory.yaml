@@ -4,17 +4,17 @@
 # Long-only portfolios are tested on the return minus the market (FF mktrf + rf).
 catalog: exploratory
 correction: bh
-treatments: [mvfill]
+treatments: [gapfill]   # main treatment of main.yaml
 weightings: [vw, ew]
 seeds: [20230301, 20230302, 20230303, 20230304, 20230305]
 targets: [lnm2b, lnv2a, lnv2s]
 models:
-  - {label: GBM paper (L2), config: replication.yaml, prefix: ML_}
-  - {label: GBM tuned (M6a), config: experiments/e6_gbm_tuned_5s.yaml, prefix: ML_}
-  - {label: GBM L1, config: experiments/e1_l1_5s.yaml, prefix: ML_}
-  - {label: Random forest, config: experiments/e4_rf_5s.yaml, prefix: RF_}
-  - {label: CatBoost, config: experiments/e6_catboost_5s.yaml, prefix: CB_}
-  - {label: GBM + LASSO, config: experiments/e5_gbm_lasso_val_5s.yaml, prefix: GBMLASSO_}
+  - {label: GBM paper (L2), prefix: ML_}
+  - {label: GBM tuned (M6a), prefix: ML_}
+  - {label: GBM L1, prefix: ML_}
+  - {label: Random forest, prefix: RF_}
+  - {label: CatBoost, prefix: CB_}
+  - {label: GBM + LASSO, prefix: GBMLASSO_}
 signal_models: [GBM paper (L2), GBM tuned (M6a)]
 consensus_models: [GBM paper (L2), GBM tuned (M6a), GBM L1, Random forest, CatBoost, GBM + LASSO]
 portfolios:
@@ -38,13 +38,13 @@ portfolios:
     construction: {sort: quantile, n: 10}
   # sector-neutral: quintiles within each sector (all-firm breakpoints, sectors with >= 10 firms),
   # sectors weighted by equity value (vw) or firm count (ew), the same weights in both legs
-  - name: sector-neutral TRBC
-    construction: {sort: quantile, n: 5, breakpoints: all, neutral: trbc}
+  - name: sector-neutral TRBC   # static.sector: TRBC economic sector in LSEG
+    construction: {sort: quantile, n: 5, breakpoints: all, neutral: sector}
   - name: sector-neutral FF12
     construction: {sort: quantile, n: 5, breakpoints: all, neutral: ff12}
   # one sector at a time (all-firm breakpoints within the sector; months with < 10 firms skipped)
   - name: by sector TRBC
-    construction: {sort: quantile, n: 5, breakpoints: all, sector_scheme: trbc, sector: Technology}
+    construction: {sort: quantile, n: 5, breakpoints: all, sector_scheme: sector, sector: Technology}
     expand:
       sector: [Basic Materials, Consumer Cyclicals, Consumer Non-Cyclicals, Energy, Financials,
                Healthcare, Industrials, Real Estate, Technology, Utilities]

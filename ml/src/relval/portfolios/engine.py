@@ -54,7 +54,7 @@ class Universe:
         self.roe = f["roe"].to_numpy(dtype=float) if "roe" in f else np.full(len(f), np.nan)
         self.debt = f["debt"].to_numpy(dtype=float) if "debt" in f else np.full(len(f), np.nan)
         self.sectors = {}
-        for scheme in ("trbc", "ff12"):
+        for scheme in ("sector", "ff12"):
             if scheme in f:
                 labels = f[scheme].map(sector_label)
                 cats = sorted(labels.dropna().unique())

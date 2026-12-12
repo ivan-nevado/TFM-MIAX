@@ -9,11 +9,12 @@ alpha use the return minus the risk-free rate. Every series also gets volatility
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import pandas as pd
 
 from relval.evaluation import portfolios
-from relval.evaluation.paper_portfolios import DECADES
 
 KEYS = (
     "n_months",
@@ -30,19 +31,23 @@ KEYS = (
 
 
 def subsets(
-    index: pd.DatetimeIndex, period: str, search_months: list[str] | None = None
+    index: pd.DatetimeIndex, decades: bool = True, search_months: list[str] | None = None
 ) -> dict[str, np.ndarray]:
-    """Masks over holding months: all; in the design period also by decade and without the months
-    whose formation month was used by the E6a hyperparameter search."""
+    """Masks over holding months: all; with ``decades`` one per calendar decade the holding months
+    touch (1990-1999, 2000-2009, ...); with ``search_months`` the months whose formation month was
+    not used by the E6a search."""
     out = {"all months": np.ones(len(index), dtype=bool)}
-    if period != "design":
-        return out
     if search_months:
         formation = set(pd.to_datetime(search_months) + pd.offsets.MonthEnd(0))
         out["excluding search months"] = ~np.asarray((index - pd.offsets.MonthEnd(1)).isin(formation))
-    for name, (a, b) in DECADES.items():
-        out[name] = (index.year >= a) & (index.year <= b)
+    if decades and len(index):
+        for a in range(index.year.min() // 10 * 10, index.year.max() + 1, 10):
+            out[f"{a}-{a + 9}"] = (index.year >= a) & (index.year <= a + 9)
     return out
+
+
+def is_decade(subset: str) -> bool:
+    return bool(re.fullmatch(r"\d{4}-\d{4}", subset))
 
 
 def max_drawdown(ret: pd.Series) -> float:
