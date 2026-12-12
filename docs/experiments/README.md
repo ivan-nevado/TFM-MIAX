@@ -526,6 +526,18 @@ paper cannot be run (cluster series not published). Main results: value-weighted
 0.29-0.38% for the two GBMs; M6a minus the paper's GBM +0.02 to +0.07% a month, not
 significant; 2000-2009 carries the result.
 
+### Portfolio catalogs, design period (2026-12-12, stored predictions only)
+
+`relval portfolios --catalog main,exploratory --period design` → `results/portfolios_catalog_20261212/`
+(README there). Declarative catalogs (`ml/configs/portfolios/`), one `spec_id` per portfolio, 652
+portfolios on 359 months, tests on the seed-mean series. The "exclude" treatment reproduces
+`portfolios_20261212` exactly. Main treatment of the missing returns, provisionally, the
+market-value fill (`missing_returns_20261212`: the decision rule fails for Random forest v2a and v2s).
+Q5 − Q1 FF6 alpha: VW 0.13-0.32, none after Holm; EW 0.35-0.45, 18 of 18 after Holm (6 of 18
+with "exclude"); only VW 2000-2009 survives by decade; M6a − GBM not significant. Exploratory: the
+spread is in small firms and the long leg, decays within 3-6 months and does not survive 25 bp of
+costs. Not frozen yet; 2020-2025 not computed.
+
 ### Audit of E1-E6 (2026-12-07, stored predictions only, nothing retrained)
 
 `scripts/audit_e1_e6.py` → `results/audit_20261207/`: `block_ci.csv` (every comparison),

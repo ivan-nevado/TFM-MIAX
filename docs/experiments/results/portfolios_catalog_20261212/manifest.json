@@ -1,0 +1,31 @@
+{
+  "commit": "88232fd4bb75ac129bfb588fb6b652e6ee1314bf",
+  "worktree_clean": true,
+  "period": "design",
+  "formation_months": [
+    "1990-01-31",
+    "2019-11-30"
+  ],
+  "holding_months": 359,
+  "catalogs": {
+    "main": "a6441069f087ca0476fc2559cee60324316edcceeba0503acb0368e793929fee",
+    "exploratory": "7ac57e11b76cf600637efcb332fca2cd46fd26ede016e66090fb3941f37b7e59"
+  },
+  "specs": 652,
+  "treatments": {
+    "mvfill": "missing return of t+1 replaced by mv(t+1)/mv(t) - 1 (no dividends)",
+    "exclude": "firms without a return of t+1 dropped from the month (portfolios_20261212)"
+  },
+  "prediction_sets": 97,
+  "prediction_files": 2910,
+  "predictions_sha256_before": "7e3fb6493c323897ca5db2385cf9ea1c70daf1caa3f3a2555c6775e06a3669a1",
+  "predictions_sha256_after": "7e3fb6493c323897ca5db2385cf9ea1c70daf1caa3f3a2555c6775e06a3669a1",
+  "regression_portfolios_20261212": {
+    "series_compared": 194,
+    "max_abs_diff_returns": 0.0,
+    "max_abs_diff_stats": 3.9968028886505635e-15
+  },
+  "factor_model": "FF6 (Fama-French 5 factors 2x3 + UMD), Newey-West 3 lags",
+  "firm_months": 419391,
+  "firms": 2204
+}
