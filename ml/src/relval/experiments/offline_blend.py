@@ -44,7 +44,10 @@ def blend_from_parts(cfg, src, name: str, seed: int, scale: pd.DataFrame, log) -
     grid = blend_cfg(cfg.data)["weight_grid"]
     val = parts[parts["role"] == "validation"].merge(scale, on=["id", "date"], how="left")
     scores = validation_scores(val, spec.target, grid)
-    w = choose_weight(scores)
+    # out-of-sample runs reuse the weight chosen in 1990-2019 (blend.fixed_weight_gbm) instead of
+    # choosing it again; the validation scores are still written for reference
+    fixed = blend_cfg(cfg.data).get("fixed_weight_gbm")
+    w = float(fixed) if fixed is not None else choose_weight(scores)
     test = parts[parts["role"] == "test"][["id", "date", "gbm", "lasso"]]
     out = lasso.merge(test, on=["id", "date"], how="inner", validate="one_to_one")
     out = out.merge(scale[["id", "date", "B", "A", "S", "D"]], on=["id", "date"], how="left")
@@ -65,7 +68,7 @@ def blend_from_parts(cfg, src, name: str, seed: int, scale: pd.DataFrame, log) -
     scores.assign(target=spec.target, seed=seed, chosen=scores["weight_gbm"] == w).to_csv(
         rep / f"blend_weights_{spec.target}_seed{seed}.csv", index=False
     )
-    log(f"[done] {name} seed {seed}: GBM weight {w:.2f} chosen on validation "
+    log(f"[done] {name} seed {seed}: GBM weight {w:.2f} {'fixed' if fixed is not None else 'chosen on validation'} "
         f"(val mean monthly med|eps| {scores.loc[scores.weight_gbm == w, 'val_mean_monthly_med_abs_eps'].iloc[0]:.4f}, "
         f"GBM alone {scores.loc[scores.weight_gbm == 1.0, 'val_mean_monthly_med_abs_eps'].iloc[0]:.4f}); "
         f"max |GBM component - baseline GBM| = {check:.2e}; {len(out):,} firm-months")  # fmt: skip

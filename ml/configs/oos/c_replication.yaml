@@ -1,0 +1,16 @@
+# Out-of-sample 2020-2025, protocol C (Protocol C: models trained once on January 2015 - December 2019 (60 months), firm-level blocks from a hash of the id, each firm predicted by the model whose training never saw it; predicts every month of 2020-2025).
+# Prepared 2026-12-12; hyperparameters, losses and seeds are the frozen ones of replication.yaml.
+# Panel: oos/panel_2015_2025.yaml (panel_oos_lseg.parquet; its 2015-2019 rows equal the replication's).
+#   relval train-temporal --config oos/c_replication.yaml
+extends: ../replication.yaml
+run_name: oos/c_replication
+panel_name: panel_oos
+period:
+  start: "2015-01"
+  end: "2025-12"
+temporal:
+  train: ["2015-01", "2019-12"]
+  predict: ["2020-01", "2025-12"]
+gbm:
+  save_shap: false     # not needed out of sample
+  save_models: false

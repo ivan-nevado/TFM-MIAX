@@ -140,6 +140,35 @@ def stage_train(cfg, args=None) -> None:
     log(f"[done] train: {len(info['rows'])} model-seed runs written")
 
 
+def stage_train_temporal(cfg, args=None) -> None:
+    """Protocol C (out-of-sample): models trained once on temporal.train, firm blocks."""
+    from relval.models import temporal
+
+    names = getattr(args, "models", None)
+    if names:
+        models = names.split(",")
+    elif is_experiment(cfg):
+        registry.validate(cfg)
+        models = experiment_models(cfg)
+    else:
+        models = list(BASE_MODELS)
+    unknown = [m for m in models if m not in SPECS]
+    if unknown:
+        raise SystemExit(f"unknown models: {unknown}")
+    offline = [m for m in models if SPECS[m].kind in ("blend", "blend_val")]
+    if offline:
+        log(f"[skip] {', '.join(offline)}: built by `relval blend` after training")
+    models = [m for m in models if m not in offline]
+    seeds = [int(s) for s in args.seeds.split(",")] if getattr(args, "seeds", None) else None
+    if not cfg.panel_path().exists():
+        stage_panel(cfg)
+    with manifest(cfg, "train-temporal", {"models": models, "seeds": seeds or cfg.seeds,
+                                          "temporal": cfg.get("temporal")}) as info:  # fmt: skip
+        t = temporal.train_temporal(cfg, models, seeds, force=bool(getattr(args, "force", False)), log=log)
+        info["rows"] = {"fits": len(t), "seconds": round(sum(t.values()))}
+    log(f"[done] train-temporal: {info['rows']}")
+
+
 def stage_peers(cfg, args=None) -> None:
     # The peer-weight identity (paper, appendix A.3) holds for the L2 loss on one month's training
     # firms. L1/Huber leaves are not residual means and a training window adds past rows: skip.
@@ -256,6 +285,7 @@ def stage_status(cfg, args=None) -> None:
 
 STAGES = {
     "external": stage_external, "ingest": stage_ingest, "panel": stage_panel, "train": stage_train,
+    "train-temporal": stage_train_temporal,
     "peers": stage_peers, "report": stage_report, "replicate": stage_replicate, "status": stage_status,
     "compare": stage_compare, "run-name": stage_run_name, "blend": stage_blend, "tune": stage_tune,
     "portfolios": stage_portfolios,
