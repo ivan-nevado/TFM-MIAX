@@ -1,0 +1,27 @@
+{
+  "commit": "d94b8f03d922e7505a9471f53ac0d926e7ce2955",
+  "prediction_sets": 97,
+  "prediction_files": 2910,
+  "predictions_sha256_before": "7e3fb6493c323897ca5db2385cf9ea1c70daf1caa3f3a2555c6775e06a3669a1",
+  "predictions_sha256_after": "7e3fb6493c323897ca5db2385cf9ea1c70daf1caa3f3a2555c6775e06a3669a1",
+  "formation_months": [
+    "1990-01-31",
+    "2019-11-30"
+  ],
+  "holding_months": 359,
+  "delisted_firms_in_sample": 77,
+  "delisting_events_1990_2019": 2,
+  "delisting_events_in_sample": 1,
+  "firm_months_changed_by_delisting_fill_per_set": {
+    "delisting 0%": [
+      0,
+      1
+    ],
+    "delisting -30%": [
+      0,
+      1
+    ]
+  },
+  "factor_model": "FF6 (Fama-French 5 factors 2x3 + UMD); 13-factor model not available",
+  "newey_west_lags": 3
+}

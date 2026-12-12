@@ -62,6 +62,12 @@ From `relval report`. Headline seed; paper values in brackets.
   significant (paper 0.37 / 0.42 / 0.35%). Equal-weighted: 0.30 / 0.35 / 0.31%, FF6 alpha
   significant (0.35 / 0.35 / 0.27%). The plan's criterion R5 (positive and significant) holds
   only for equal-weighted portfolios (`DEVIATIONS.md`, section 4).
+  These figures are the report's (headline seed, 360 months up to January 2020). The portfolios
+  that follow the paper exactly (359 months, February 1990 – December 2019, five seeds, the tuned
+  GBM too) are in `docs/experiments/results/portfolios_20261212/`: value-weighted not significant
+  on any seed, equal-weighted FF6 alphas significant on 5 of 5 seeds; the tuned GBM is not
+  significantly better than the paper's GBM; the result comes from 2000–2009 (negative in the
+  1990s, about zero in the 2010s).
 - Finding 1 of the report ("GBM has the lowest error") fails only against RRV (0.288), which
   values 38% of firm-months, and only for v2a and v2s (GBM 0.291 / 0.308; for m2b the GBM's 0.276
   is lower). On the common sample the GBM wins: 0.287 / 0.288 / 0.301 against RRV 0.357.

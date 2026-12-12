@@ -512,6 +512,20 @@ more tests.
 - Cost: 39.0 h of container time (6.4 h GBM + LASSO, 31.9 h CatBoost, 0.7 h compare; no
   retries), about 4 USD. Jobs and image in `results/e5_e6_runs.md`.
 
+### Long-short portfolios as in the paper (2026-12-12, stored predictions only)
+
+`scripts/paper_portfolios.py` → `results/portfolios_20261212/` (README there): the paper's section
+4.3 specification (NYSE quintiles of ε of month t, Q5 − Q1 held in t+1, value and equal weights,
+Newey-West 3 lags, FF6) on 359 holding months, February 1990 – December 2019, for the paper's GBM
+and the tuned GBM (M6a) on five seeds, the other five-seed models and the benchmarks; by decade,
+without the E6a search months, a paired test M6a − paper GBM, and robustness for delisting returns
+(0% / −30%), all-firm breakpoints, the +300% guard and missing returns. The 13-factor model of the
+paper cannot be run (cluster series not published). Main results: value-weighted means 0.13-0.23%
+(two GBMs; 0.10-0.30% for the other models) a month, not significant on any seed of any model (paper
+0.35-0.42%***); equal-weighted FF6 alphas significant on 5 of 5 seeds for every model and target,
+0.29-0.38% for the two GBMs; M6a minus the paper's GBM +0.02 to +0.07% a month, not
+significant; 2000-2009 carries the result.
+
 ### Audit of E1-E6 (2026-12-07, stored predictions only, nothing retrained)
 
 `scripts/audit_e1_e6.py` → `results/audit_20261207/`: `block_ci.csv` (every comparison),
