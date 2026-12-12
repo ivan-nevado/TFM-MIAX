@@ -71,7 +71,7 @@ def block_masks(in_train, in_pred, block, k: int, n_blocks: int):
     return tr, va, te
 
 
-def fit_block(spec, df: pd.DataFrame, block, tr, va, te, cfg: dict, seed: int):
+def fit_block(spec, df: pd.DataFrame, block, tr, va, te, cfg: dict, seed: int, n_jobs: int = 1):
     """Fit one test block on the stacked frame ``df`` (``block``: each row's firm block). Returns
     (rows predicted, predictions, best_iteration, validation-and-test parts or None) or None."""
     y = target_values(df, spec.target).to_numpy(dtype=float)
@@ -101,7 +101,7 @@ def fit_block(spec, df: pd.DataFrame, block, tr, va, te, cfg: dict, seed: int):
     if spec.kind == "rf":
         X = df[FEATURES].to_numpy(dtype=float)
         X[~np.isfinite(X)] = np.nan
-        yhat, leaf = fit_predict_rf(X, y, tr, va, te, rf_cfg(cfg), seed)
+        yhat, leaf = fit_predict_rf(X, y, tr, va, te, rf_cfg(cfg), seed, n_jobs)
         return te, yhat, leaf, None
     if spec.kind == "catboost":
         Xdf, cols, cat = gbm_inputs(spec, df, fit, cfg)
@@ -112,10 +112,12 @@ def fit_block(spec, df: pd.DataFrame, block, tr, va, te, cfg: dict, seed: int):
     raise ValueError(f"protocol C is not defined for model kind {spec.kind!r} ({spec.name})")
 
 
-def _fit_one(spec, df, b, in_train, in_pred, k: int, n_blocks: int, cfg: dict, seed: int, log):
+def _fit_one(
+    spec, df, b, in_train, in_pred, k: int, n_blocks: int, cfg: dict, seed: int, log, inner: int = 1
+):
     tr, va, te = block_masks(in_train, in_pred, b, k, n_blocks)
     t0 = time.time()
-    res = fit_block(spec, df, b, tr, va, te, cfg, seed * 10 + k)
+    res = fit_block(spec, df, b, tr, va, te, cfg, seed * 10 + k, inner)
     sec = time.time() - t0
     log(f"[fit] {spec.name} seed {seed} block {k}: {int(tr.sum()):,} train, {int(va.sum()):,} val, "
         f"{int(te.sum()):,} predicted, {sec:.0f}s")  # fmt: skip
@@ -127,7 +129,8 @@ def train_temporal(
 ) -> dict[str, float]:
     """Train and predict every (model, seed) with protocol C. Resumable per (model, seed). The
     (seed, block) fits of a model run in parallel threads (``n_jobs``); each fit is
-    single-threaded and seeded, so the result does not depend on the scheduling.
+    single-threaded and seeded, so the result does not depend on the scheduling. Random forests
+    run one at a time with their trees in parallel instead (memory).
     ``blocks``: test blocks to fit (default all; a subset is only for timing and writes nothing).
     Returns seconds per fit."""
     tc = temporal_cfg(cfg)
@@ -156,8 +159,10 @@ def train_temporal(
         ks = list(blocks) if blocks is not None else list(range(n_blocks))
         y_all = target_values(df, spec.target).to_numpy(dtype=float)
 
-        out = Parallel(n_jobs=cfg.n_jobs, backend="threading")(
-            delayed(_fit_one)(spec, df, block_of[s], in_train, in_pred, k, n_blocks, cfg.data, s, log)
+        # a random forest on the whole training window is large: one at a time, trees in parallel
+        outer, inner = (1, cfg.n_jobs) if spec.kind == "rf" else (cfg.n_jobs, 1)
+        out = Parallel(n_jobs=outer, backend="threading")(
+            delayed(_fit_one)(spec, df, block_of[s], in_train, in_pred, k, n_blocks, cfg.data, s, log, inner)
             for s in todo
             for k in ks
         )
