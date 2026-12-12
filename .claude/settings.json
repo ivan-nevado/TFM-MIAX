@@ -1,5 +1,10 @@
 {
   "env": {
     "AWS_PROFILE": "relval"
+  },
+  "includeCoAuthoredBy": false,
+  "attribution": {
+    "commit": "",
+    "pr": ""
   }
 }
