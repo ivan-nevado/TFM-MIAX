@@ -141,7 +141,7 @@ Everything in this section was computed locally from stored predictions. Nothing
   - There is a synthetic leak test for every construction and signal.
   - Month counts are exact, and no date falls outside its period.
 
-**What the freeze fixes.** `FROZEN.yaml`, made from commit `2bd716f` with a clean tree, records:
+**What the freeze fixes.** `FROZEN.yaml`, made from commit `b5bd544` with a clean tree, records the following. The file itself cites the hash that commit had before the rewrite, `2bd716f`; see `docs/experiments/results/REWRITTEN_COMMITS.md`.
 - the hashes of the two catalogs and of the portfolio code;
 - the construction rules;
 - the main and robustness treatments of missing returns;
