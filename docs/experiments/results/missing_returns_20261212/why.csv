@@ -1,0 +1,5 @@
+reason,firm_months,firms,share_of_missing,mv_of_t_plus_1_present
+before the firm's first LSEG return,25120,338,0.8166980948046036,0.9988455414012739
+gap inside the firm's return history,4052,396,0.13173808440080628,0.9987660414610069
+firm has no return in LSEG,1584,11,0.05149879706092724,1.0
+after the firm's last LSEG return,2,1,6.502373366278691e-05,0.5
