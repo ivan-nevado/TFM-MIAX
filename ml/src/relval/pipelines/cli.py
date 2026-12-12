@@ -12,6 +12,7 @@ manifest (config, git commit, library versions, seeds, row counts, timings).
     relval blend        E5: offline blend of two stored prediction sets (no training)
     relval tune         E6a: random search of GBM hyperparameters on the validation blocks
     relval run-name     print the run name of --config (used by the AWS Batch entry point)
+    relval portfolios   portfolio catalogs (ml/configs/portfolios) from stored predictions
 
 Experiments: pass an experiment config, e.g. ``relval train --config experiments/e1_l1.yaml``.
 It trains only the models listed in its ``experiment.models`` and writes under its own run name.
@@ -214,6 +215,19 @@ def stage_tune(cfg, args=None) -> None:
         info["rows"] = tune.run(cfg, log, part=None if summarize else part, summarize_only=summarize)
 
 
+def stage_portfolios(cfg, args=None) -> None:
+    from pathlib import Path
+
+    from relval.portfolios import run
+
+    out = Path(args.out) if args and args.out else None
+    if out is None:
+        raise SystemExit("portfolios: give --out (a new snapshot directory under docs/experiments/results)")
+    data_out = cfg.root / "data" / "portfolios" / out.name
+    catalogs = (args.catalog or "main,exploratory").split(",")
+    run.main(catalogs, args.period or "design", out, data_out)
+
+
 def stage_run_name(cfg, args=None) -> None:
     print(cfg.run_name)
 
@@ -241,6 +255,7 @@ STAGES = {
     "external": stage_external, "ingest": stage_ingest, "panel": stage_panel, "train": stage_train,
     "peers": stage_peers, "report": stage_report, "replicate": stage_replicate, "status": stage_status,
     "compare": stage_compare, "run-name": stage_run_name, "blend": stage_blend, "tune": stage_tune,
+    "portfolios": stage_portfolios,
 }  # fmt: skip
 
 
@@ -267,6 +282,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--summarize", action="store_true", help="tune: merge the parts written by an array job"
     )
+    parser.add_argument(
+        "--catalog", default=None, help="portfolios: comma-separated catalogs (main,exploratory)"
+    )
+    parser.add_argument("--period", default=None, choices=["design", "test"], help="portfolios: period")
+    parser.add_argument("--out", default=None, help="portfolios: output directory (new snapshot)")
     args = parser.parse_args(argv)
     cfg = load_config(args.config)
     STAGES[args.stage](cfg, args)

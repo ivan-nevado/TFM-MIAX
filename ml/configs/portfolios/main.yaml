@@ -1,0 +1,36 @@
+# Main portfolios (approved plan, 2026-12-12). Formal tests on the average of the five seed series,
+# FF6 alpha with Newey-West t (3 lags), Holm within three families:
+#   1. Q5-Q1 alpha, all months: every model x target x weighting (main treatment)
+#   2. the same by decade (1990-1999, 2000-2009, 2010-2019)
+#   3. paired difference of the long-short returns, `paired.a` minus `paired.b`, per target x weighting
+# The same families are recomputed, separately, for each robustness treatment.
+# Specification of the paper (section 4.3): NYSE quintile breakpoints of eps at the end of month t,
+# long Q5 (cheapest) short Q1, held in t+1, value weights by equity value at t; equal weights drop
+# firms below the NYSE 20th size percentile.
+catalog: main
+correction: holm
+# First treatment = main. mvfill is provisional until the LSEG re-download of the missing returns
+# (rule of missing_returns_20261212 fails for Random forest v2a and v2s).
+treatments: [mvfill, exclude]
+weightings: [vw, ew]
+seeds: [20230301, 20230302, 20230303, 20230304, 20230305]
+targets: [lnm2b, lnv2a, lnv2s]
+models:
+  - {label: GBM paper (L2), config: replication.yaml, prefix: ML_}
+  - {label: GBM tuned (M6a), config: experiments/e6_gbm_tuned_5s.yaml, prefix: ML_}
+  - {label: GBM L1, config: experiments/e1_l1_5s.yaml, prefix: ML_}
+  - {label: Random forest, config: experiments/e4_rf_5s.yaml, prefix: RF_}
+  - {label: CatBoost, config: experiments/e6_catboost_5s.yaml, prefix: CB_}
+  - {label: GBM + LASSO, config: experiments/e5_gbm_lasso_val_5s.yaml, prefix: GBMLASSO_}
+paired: {a: GBM tuned (M6a), b: GBM paper (L2)}
+portfolios:
+  - name: Q5-Q1
+    construction: {sort: quantile, n: 5, breakpoints: nyse}
+    signals: [model]
+# Benchmarks of Table 3 (replication, headline seed only): reported next to the models, not tested.
+references:
+  - name: Q5-Q1 benchmark
+    label: benchmark
+    config: replication.yaml
+    seeds: [20230301]
+    models: [BL_m2b, BL_v2a, BL_v2s, IND_m2b, IND_v2a, IND_v2s, RRV]
