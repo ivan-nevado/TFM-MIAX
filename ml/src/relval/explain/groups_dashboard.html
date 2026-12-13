@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Explicabilidad por grupos · M6a</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-0: #f6f6f4; --surface-1: #ffffff; --border: #e2e2e0; --grid: #ececea;
+  --text-primary: #191919; --text-secondary: #666666; --neutral: #b9b9b6; --mid: #efefef;
+  --up: #257de0; --down: #ec4647; --accent: #257de0;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;
+}
+@media (prefers-color-scheme: dark) {
+  .viz-root {
+    color-scheme: dark;
+    --surface-0: #111111; --surface-1: #191919; --border: #333333; --grid: #2a2a2a;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --neutral: #5c5c5c; --mid: #383838;
+    --up: #338ced; --down: #eb6263; --accent: #338ced;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.viz-root { background: var(--surface-0); color: var(--text-primary); min-height: 100vh; padding: 20px 24px 48px; }
+h1 { font-size: 20px; margin: 0 0 4px; }
+h2 { font-size: 16px; margin: 0 0 4px; }
+.sub, .note { color: var(--text-secondary); font-size: 13px; }
+.note { margin: 6px 0 0; }
+.controls { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: end; margin: 16px 0; padding: 12px 14px;
+  background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; position: sticky; top: 0; z-index: 5; }
+.controls label { display: flex; flex-direction: column; font-size: 12px; color: var(--text-secondary); gap: 3px; }
+select { font: inherit; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); max-width: 320px; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin: 0 0 16px; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 1100px) { .row2 { grid-template-columns: 1fr; } }
+.table-wrap { overflow: auto; max-height: 520px; margin-top: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+th, td { padding: 5px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; text-align: right; }
+th { position: sticky; top: 0; background: var(--surface-1); color: var(--text-secondary); font-weight: 600; cursor: pointer; user-select: none; }
+th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: var(--surface-0); }
+tbody tr.sel { outline: 2px solid var(--accent); outline-offset: -2px; }
+tr.total td { font-weight: 600; }
+td.few { color: var(--text-secondary); font-style: italic; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+svg text { fill: var(--text-primary); font-size: 12px; }
+svg .muted { fill: var(--text-secondary); }
+.axis line, .axis path { stroke: var(--grid); }
+#tip { position: fixed; pointer-events: none; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border);
+  border-radius: 6px; padding: 6px 9px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.15); display: none; z-index: 20; max-width: 360px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--text-secondary); margin-top: 6px; }
+.pill { font-size: 11px; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 10px; padding: 1px 7px; margin-left: 6px; }
+details summary { cursor: pointer; color: var(--text-secondary); }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <h1>Explicabilidad por grupos de valoraciones · modelo M6a (GBM ajustado)</h1>
+  <div class="sub" id="subtitle"></div>
+
+  <div class="controls">
+    <label>Múltiplo <select id="target"></select></label>
+    <label>Agrupar por <select id="dim1"></select></label>
+    <label>Cruzar con <select id="dim2"></select></label>
+    <label id="filterWrap">Filtrar <select id="filter2"></select></label>
+    <label>Medida (mapa y evolución) <select id="measure"></select></label>
+  </div>
+
+  <div class="card">
+    <h2 id="tableTitle"></h2>
+    <div class="note">Pulsa en una fila para ver su explicación; marca la casilla para añadirla a la evolución y la comparación. Pulsa una cabecera para ordenar.
+      Las columnas de categorías muestran cuánto sube (+) o baja (−) cada categoría el múltiplo típico del grupo.</div>
+    <div class="table-wrap"><table id="table"></table></div>
+  </div>
+
+  <div class="row2">
+    <div class="card">
+      <h2 id="detailTitle"></h2>
+      <div class="note" id="detailNote"></div>
+      <svg id="detailChart" width="100%"></svg>
+    </div>
+    <div class="card">
+      <h2 id="featTitle">Variables que más pesan</h2>
+      <div class="note" id="featNote"></div>
+      <svg id="featChart" width="100%"></svg>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Comparar dos grupos</h2>
+    <div class="controls" style="position:static;margin:8px 0">
+      <label>Grupo A <select id="cmpA"></select></label>
+      <label>Grupo B <select id="cmpB"></select></label>
+    </div>
+    <div class="note" id="cmpNote"></div>
+    <svg id="cmpChart" width="100%"></svg>
+  </div>
+
+  <div class="card" id="heatCard">
+    <h2 id="heatTitle"></h2>
+    <div class="note" id="heatNote"></div>
+    <div style="overflow:auto"><svg id="heatChart"></svg></div>
+  </div>
+
+  <div class="card" id="lineCard">
+    <h2 id="lineTitle"></h2>
+    <div class="note" id="lineNote"></div>
+    <svg id="lineChart" width="100%"></svg>
+    <div class="legend" id="lineLegend"></div>
+  </div>
+
+  <div class="card">
+    <details><summary>Cómo se calcula</summary>
+      <ul class="note">
+        <li>Cada valoración empresa-mes tiene su explicación exacta (TreeSHAP del modelo de su mes, semilla principal): ln(múltiplo predicho) = base + Σ contribuciones.</li>
+        <li>Para un grupo se promedian en logaritmos: el <b>múltiplo típico</b> es la media geométrica, y se reparte exactamente entre la base (nivel general del mercado en esos meses) y las categorías. "+20 %" significa que esa categoría multiplica el múltiplo típico por 1,20; las contribuciones en <b>veces de múltiplo</b> (reparto de Shapley) suman exactamente predicho típico − base.</li>
+        <li><b>Múltiplo agregado</b>: Σ numerador / Σ escala del grupo (P/VC: Σ capitalización / Σ valor contable; EV: Σ (capitalización + deuda) / Σ activos o ventas). Es el nivel ponderado por tamaño, solo descriptivo.</li>
+        <li><b>Error</b> ε = valor predicho / valor de mercado − 1: positivo = el mercado valora la empresa por debajo de lo que dice el modelo.</li>
+        <li>Al comparar A y B, la diferencia de múltiplo típico predicho se reparte exactamente entre el cambio de la base y la diferencia de cada categoría.</li>
+        <li>Grupos con menos de <span id="minN"></span> valoraciones no se muestran. "Sin clasificar" en FF12/FF49: empresas sin código SIC en LSEG.</li>
+      </ul>
+    </details>
+  </div>
+  <div id="tip"></div>
+</div>
+
+<script id="data" type="application/json">/*__DATA__*/</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("data").textContent);
+const $ = (id) => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const CATS = D.categories;
+const nf = (x, d = 2) => x == null || !isFinite(x) ? "–" : x.toLocaleString("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d });
+const signed = (x, s) => (+s.replace(/\./g, "").replace(",", ".") === 0 ? "" : x > 0 ? "+" : "−") + s;
+const pct = (x, d = 0) => x == null || !isFinite(x) ? "–" : signed(x, Math.abs(100 * x).toLocaleString("es-ES", { maximumFractionDigits: d })) + " %";
+const turns = (x) => x == null || !isFinite(x) ? "–" : signed(x, nf(Math.abs(x))) + "x";
+const css = (v) => getComputedStyle(document.querySelector(".viz-root")).getPropertyValue(v).trim();
+const SERIES = ["--s1", "--s2", "--s3", "--s4", "--s5", "--s6", "--s7", "--s8"];
+
+// ---- exact Shapley split of exp(base + sum phi): Gauss-Legendre on the Beta integral ----
+function gaussLegendre(n) {
+  const x = [], w = [];
+  for (let i = 1; i <= n; i++) {
+    let z = Math.cos(Math.PI * (i - 0.25) / (n + 0.5)), pp = 0;
+    for (let it = 0; it < 100; it++) {
+      let p1 = 1, p2 = 0;
+      for (let j = 1; j <= n; j++) { const p3 = p2; p2 = p1; p1 = ((2 * j - 1) * z * p2 - (j - 1) * p3) / j; }
+      pp = n * (z * p1 - p2) / (z * z - 1);
+      const z1 = z; z = z1 - p1 / pp;
+      if (Math.abs(z - z1) < 1e-15) break;
+    }
+    x.push(z); w.push(2 / ((1 - z * z) * pp * pp));
+  }
+  return [x, w];
+}
+function expShapley(phi, base) {
+  const out = phi.map(() => 0), act = [];
+  phi.forEach((p, i) => { if (p) act.push(i); });
+  if (!act.length) return out;
+  const [x, w] = gaussLegendre(Math.ceil(act.length / 2) + 1);
+  const a = act.map((i) => Math.exp(phi[i]));
+  const integ = a.map(() => 0);
+  x.forEach((xi, q) => {
+    const t = 0.5 * (xi + 1), wq = 0.5 * w[q];
+    const lf = a.map((ak) => Math.log1p(t * (ak - 1)));
+    const tot = lf.reduce((s, v) => s + v, 0);
+    lf.forEach((l, j) => { integ[j] += wq * Math.exp(tot - l); });
+  });
+  act.forEach((i, j) => { out[i] = Math.exp(base) * (a[j] - 1) * integ[j]; });
+  return out;
+}
+
+// ---- data access ----
+const S = { target: D.targets[0].key, dim1: "sector_ff12", dim2: "", filter2: "", measure: "ragg", sel: null, checked: new Set(), sort: null };
+function groupTable(dims) {
+  const T = D.by_target[S.target].groups;
+  if (!dims.length) return { t: T["_all"], order: [] };
+  const name = dims.join("|"), rev = [...dims].reverse().join("|");
+  if (T[name]) return { t: T[name], order: dims.map((_, i) => i) };
+  return { t: T[rev], order: dims.map((_, i) => dims.length - 1 - i) };
+}
+function rowsFor(dims) {
+  const { t, order } = groupTable(dims);
+  const v = t.values, n = v.n.length, rows = [];
+  for (let i = 0; i < n; i++) {
+    const r = { keys: order.map((o) => t.keys[o][i]) };
+    for (const k in v) r[k] = v[k][i];
+    r.logc = CATS.map((_, j) => v["c" + j][i]);
+    rows.push(r);
+  }
+  return rows;
+}
+function decorate(r) {
+  if (r.units) return r;
+  r.units = expShapley(r.logc, r.mb);
+  r.base = Math.exp(r.mb); r.pgeo = Math.exp(r.myh); r.rgeo = Math.exp(r.my);
+  return r;
+}
+const dimInfo = (k) => D.dims.find((d) => d.key === k);
+const dimLabel = (k) => k ? dimInfo(k).label : "";
+const tLabel = () => D.targets.find((t) => t.key === S.target).label;
+function sortKeys(dim, vals) {
+  const v = [...vals];
+  const sin = (s) => /^(Sin |VC negativo)/.test(s) ? 1 : 0;
+  v.sort((a, b) => sin(a) - sin(b) || (dim === "año" ? (+a) - (+b) : a.localeCompare(b, "es", { numeric: true })));
+  return v;
+}
+const MEASURES = () => [
+  { key: "ragg", label: "Múltiplo real agregado", kind: "level" },
+  { key: "rmed", label: "Múltiplo real mediano", kind: "level" },
+  { key: "pgeo", label: "Múltiplo predicho típico", kind: "level" },
+  { key: "pagg", label: "Múltiplo predicho agregado", kind: "level" },
+  { key: "emed", label: "Error mediano del modelo (ε)", kind: "pct" },
+  ...CATS.map((c, j) => ({ key: "cat" + j, label: "Efecto de " + c + " (%)", kind: "pct" })),
+];
+function measureVal(r, key) {
+  decorate(r);
+  if (key.startsWith("cat")) return Math.expm1(r.logc[+key.slice(3)]);
+  return r[key];
+}
+
+// ---- tooltip ----
+const tip = $("tip");
+function showTip(e, html) { tip.innerHTML = html; tip.style.display = "block"; moveTip(e); }
+function moveTip(e) { const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8); tip.style.left = x + "px"; tip.style.top = (e.clientY + 14) + "px"; }
+function hideTip() { tip.style.display = "none"; }
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+function txt(parent, x, y, s, attrs = {}) { const t = el("text", { x, y, ...attrs }, parent); t.textContent = s; return t; }
+function hover(node, html) { node.addEventListener("mousemove", (e) => showTip(e, html)); node.addEventListener("mouseleave", hideTip); }
+
+// ---- controls ----
+function fillSelect(sel, opts, value) {
+  sel.innerHTML = ""; opts.forEach(([v, l]) => { const o = document.createElement("option"); o.value = v; o.textContent = l; sel.appendChild(o); });
+  if (value != null && opts.some(([v]) => v === value)) sel.value = value;
+}
+function setupControls() {
+  fillSelect($("target"), D.targets.map((t) => [t.key, t.label]), S.target);
+  fillSelect($("dim1"), D.dims.map((d) => [d.key, d.label]), S.dim1);
+  fillSelect($("dim2"), [["", "— nada —"], ...D.dims.filter((d) => d.key !== S.dim1).map((d) => [d.key, d.label])], S.dim2);
+  S.dim2 = $("dim2").value;
+  if (S.dim2) {
+    const vals = sortKeys(S.dim2, new Set(rowsFor([S.dim2]).map((r) => r.keys[0])));
+    fillSelect($("filter2"), [["", "Todos (sin filtrar)"], ...vals.map((v) => [v, v])], S.filter2);
+    S.filter2 = $("filter2").value;
+    $("filterWrap").style.display = "";
+  } else { S.filter2 = ""; $("filterWrap").style.display = "none"; }
+  fillSelect($("measure"), MEASURES().map((m) => [m.key, m.label]), S.measure);
+}
+["target", "dim1", "dim2", "filter2", "measure"].forEach((id) => $(id).addEventListener("change", (e) => {
+  S[id] = e.target.value;
+  if (id === "dim1" || id === "target") { S.sel = null; S.checked.clear(); if (id === "dim1" && S.dim2 === S.dim1) S.dim2 = ""; }
+  if (id === "dim1" || id === "dim2") { S.filter2 = ""; S.sel = null; S.checked.clear(); }
+  render();
+}));
+
+// ---- current table rows: groups of dim1 (optionally within one value of dim2) ----
+function currentRows() {
+  let rows;
+  if (S.dim2 && S.filter2) rows = rowsFor([S.dim1, S.dim2]).filter((r) => r.keys[1] === S.filter2).map((r) => ({ ...r, label: r.keys[0] }));
+  else rows = rowsFor([S.dim1]).map((r) => ({ ...r, label: r.keys[0] }));
+  const order = sortKeys(S.dim1, rows.map((r) => r.label));
+  rows.sort((a, b) => order.indexOf(a.label) - order.indexOf(b.label));
+  return rows.map(decorate);
+}
+function totalRow() {
+  const r = S.dim2 && S.filter2 ? rowsFor([S.dim2]).find((x) => x.keys[0] === S.filter2) : rowsFor([])[0];
+  return decorate({ ...r, label: S.dim2 && S.filter2 ? "Total (" + S.filter2 + ")" : "Total" });
+}
+const colorOf = (label, all) => css(SERIES[all.indexOf(label) % SERIES.length]);
+
+// ---- table ----
+function renderTable(rows) {
+  const total = totalRow();
+  const filt = S.dim2 && S.filter2 ? " · " + dimLabel(S.dim2) + ": " + S.filter2 : "";
+  $("tableTitle").textContent = tLabel() + " · " + dimLabel(S.dim1) + filt;
+  const cols = [
+    ["label", "Grupo"], ["chk", ""], ["n", "Valoraciones"], ["nf", "Empresas"], ["rmed", "Real mediano"], ["ragg", "Real agregado"],
+    ["pagg", "Predicho agregado"], ["pgeo", "Predicho típico"], ["base", "Base"], ["emed", "Error mediano"], ["aemed", "|Error| mediano"],
+    ...CATS.map((c, j) => ["cat" + j, c]),
+  ];
+  const list = [...rows];
+  if (S.sort) {
+    const [k, dir] = S.sort;
+    list.sort((a, b) => {
+      const va = k === "label" ? a.label : measureVal(a, k) ?? a[k], vb = k === "label" ? b.label : measureVal(b, k) ?? b[k];
+      return (typeof va === "string" ? va.localeCompare(vb, "es", { numeric: true }) : (va ?? -1e99) - (vb ?? -1e99)) * dir;
+    });
+  }
+  const maxAbs = Math.max(0.05, ...rows.flatMap((r) => r.logc.map((x) => Math.abs(Math.expm1(x)))));
+  const tb = $("table"); tb.innerHTML = "";
+  const thead = tb.createTHead().insertRow();
+  cols.forEach(([k, l]) => {
+    const th = document.createElement("th"); th.textContent = l + (S.sort && S.sort[0] === k ? (S.sort[1] > 0 ? " ▲" : " ▼") : "");
+    if (k !== "chk") th.onclick = () => { S.sort = S.sort && S.sort[0] === k ? [k, -S.sort[1]] : [k, k === "label" ? 1 : -1]; renderTable(rows); };
+    thead.appendChild(th);
+  });
+  const body = tb.createTBody();
+  const allLabels = rows.map((r) => r.label);
+  const add = (r, isTotal) => {
+    const tr = body.insertRow(); if (isTotal) tr.className = "total";
+    if (!isTotal && S.sel === r.label) tr.classList.add("sel");
+    cols.forEach(([k]) => {
+      const td = tr.insertCell();
+      if (k === "label") {
+        if (!isTotal && S.checked.has(r.label)) { const s = document.createElement("span"); s.className = "sw"; s.style.background = colorOf(r.label, allLabels); td.appendChild(s); }
+        td.appendChild(document.createTextNode(r.label));
+        if (r.n < 30) td.className = "few";
+      } else if (k === "chk") {
+        if (!isTotal) {
+          const c = document.createElement("input"); c.type = "checkbox"; c.checked = S.checked.has(r.label);
+          c.onclick = (e) => { e.stopPropagation(); if (c.checked) { if (S.checked.size >= 8) { c.checked = false; return; } S.checked.add(r.label); } else S.checked.delete(r.label); render(); };
+          c.setAttribute("aria-label", "Añadir " + r.label); td.appendChild(c);
+        }
+      } else if (k.startsWith("cat")) {
+        const j = +k.slice(3), p = Math.expm1(r.logc[j]);
+        td.textContent = pct(p);
+        const a = Math.min(1, Math.abs(p) / maxAbs) * 0.45;
+        td.style.background = p >= 0 ? `color-mix(in srgb, var(--up) ${a * 100}%, transparent)` : `color-mix(in srgb, var(--down) ${a * 100}%, transparent)`;
+        td.title = CATS[j] + ": " + pct(p) + " = " + turns(r.units[j]) + " de múltiplo";
+      } else if (k === "emed" || k === "aemed") td.textContent = pct(r[k], 1);
+      else if (k === "n" || k === "nf") td.textContent = nf(r[k], 0);
+      else td.textContent = nf(k === "base" ? r.base : k === "pgeo" ? r.pgeo : r[k]) + "x";
+    });
+    if (!isTotal) tr.onclick = () => { S.sel = r.label; render(); };
+  };
+  add(total, true);
+  list.forEach((r) => add(r, false));
+}
+
+// ---- horizontal diverging bars (turns of multiple) ----
+function hbars(svg, items, opts = {}) {
+  svg.innerHTML = "";
+  const W = svg.clientWidth || 600, rowH = 26, top = 8, labelW = Math.min(250, W * 0.42) + 62, right = 70;
+  const H = top + items.length * rowH + 26; svg.setAttribute("height", H);
+  const max = Math.max(1e-9, ...items.map((d) => Math.abs(d.v)));
+  const x0 = labelW + (W - labelW - right) / 2, half = (W - labelW - right) / 2 - 4;
+  const sx = (v) => x0 + (v / max) * half;
+  el("line", { x1: x0, x2: x0, y1: top - 4, y2: H - 22, stroke: css("--neutral"), "stroke-width": 1 }, svg);
+  items.forEach((d, i) => {
+    const y = top + i * rowH;
+    txt(svg, labelW - 70, y + rowH / 2 + 4, d.label.length > 34 ? d.label.slice(0, 33) + "…" : d.label, { "text-anchor": "end" });
+    const x1 = Math.min(sx(0), sx(d.v)), w = Math.max(1, Math.abs(sx(d.v) - sx(0)));
+    const b = el("rect", { x: x1, y: y + 5, width: w, height: rowH - 10, rx: 3, fill: d.v >= 0 ? css("--up") : css("--down") }, svg);
+    const t = txt(svg, d.v >= 0 ? x1 + w + 5 : x1 - 5, y + rowH / 2 + 4, d.text ?? turns(d.v), { "text-anchor": d.v >= 0 ? "start" : "end", class: "muted" });
+    const hit = el("rect", { x: 0, y, width: W, height: rowH, fill: "transparent" }, svg);
+    hover(hit, d.tip ?? `<b>${d.label}</b><br>${turns(d.v)}`);
+    void b; void t;
+  });
+  txt(svg, sx(-max) , H - 6, opts.left ?? "baja el múltiplo", { class: "muted" });
+  txt(svg, sx(max), H - 6, opts.right ?? "sube el múltiplo", { class: "muted", "text-anchor": "end" });
+}
+
+// ---- detail of one group ----
+function renderDetail(rows) {
+  const r = rows.find((x) => x.label === S.sel) || totalRow();
+  const name = r.label;
+  $("detailTitle").textContent = "Por qué el " + tLabel() + " típico de «" + name + "» es " + nf(r.pgeo) + "x";
+  const sum = r.base + r.units.reduce((s, v) => s + v, 0);
+  $("detailNote").innerHTML = `Base (nivel general del mercado en esos meses) ${nf(r.base)}x → predicho típico ${nf(r.pgeo)}x · real típico ${nf(r.rgeo)}x · real agregado ${nf(r.ragg)}x · ${nf(r.n, 0)} valoraciones de ${nf(r.nf, 0)} empresas.` +
+    ` Comprobación: base + contribuciones = ${nf(sum, 4)}x.` + (r.n < 30 ? " <b>Pocas observaciones: interpretar con cautela.</b>" : "");
+  const items = CATS.map((c, j) => ({ label: c, v: r.units[j], tip: `<b>${c}</b><br>${turns(r.units[j])} de múltiplo<br>${pct(Math.expm1(r.logc[j]), 1)} sobre el múltiplo típico` }))
+    .sort((a, b) => Math.abs(b.v) - Math.abs(a.v));
+  hbars($("detailChart"), items);
+
+  // main inputs: stored for groups of one grouping (and the total)
+  const feats = D.by_target[S.target].features;
+  let list = null, what = "";
+  if (!(S.dim2 && S.filter2)) {
+    list = r.label === "Total" ? feats._all.Total : (feats[S.dim1] || {})[r.label];
+    what = r.label;
+  }
+  $("featTitle").textContent = "Variables que más pesan · «" + (what || name) + "»";
+  if (!list) {
+    $("featNote").textContent = "El detalle por variable solo está precalculado para grupos de una sola agrupación (quita el filtro para verlo). Para cruces, usa el notebook.";
+    $("featChart").innerHTML = ""; $("featChart").setAttribute("height", 0); return;
+  }
+  $("featNote").textContent = "Las 12 variables con más peso (los pares de ratios idénticos se muestran juntos). Dentro de una categoría el reparto entre ratios parecidos es orientativo.";
+  hbars($("featChart"), list.map(([f, cat, desc, lg, u]) => ({
+    label: f, v: u, tip: `<b>${f}</b> · ${cat}<br>${desc ?? ""}<br>${turns(u)} de múltiplo · ${pct(Math.expm1(lg), 1)}`,
+  })));
+}
+
+// ---- comparison ----
+function renderCompare(rows) {
+  const opts = [["__total", totalRow().label], ...rows.map((r) => [r.label, r.label])];
+  const a0 = $("cmpA").value, b0 = $("cmpB").value;
+  fillSelect($("cmpA"), opts, a0 || "__total");
+  const has = (v) => v && opts.some(([o]) => o === v);
+  fillSelect($("cmpB"), opts, has(b0) ? b0 : has(S.sel) ? S.sel : (rows[0] && rows[0].label));
+  const get = (v) => v === "__total" ? totalRow() : rows.find((r) => r.label === v);
+  const A = get($("cmpA").value), B = get($("cmpB").value);
+  if (!A || !B) { $("cmpChart").innerHTML = ""; return; }
+  const delta = [B.mb - A.mb, ...CATS.map((_, j) => B.logc[j] - A.logc[j])];
+  const u = expShapley(delta, A.myh);
+  const labels = [D.base_label, ...CATS];
+  $("cmpNote").innerHTML = `Predicho típico: A «${A.label}» ${nf(A.pgeo)}x → B «${B.label}» ${nf(B.pgeo)}x (${turns(B.pgeo - A.pgeo)}). ` +
+    `Real típico: ${nf(A.rgeo)}x → ${nf(B.rgeo)}x. Real agregado: ${nf(A.ragg)}x → ${nf(B.ragg)}x. Las barras reparten exactamente la diferencia del predicho típico.`;
+  hbars($("cmpChart"), labels.map((l, i) => ({ label: l, v: u[i], tip: `<b>${l}</b><br>${turns(u[i])} de múltiplo (B − A)<br>${pct(Math.expm1(delta[i]), 1)}` }))
+    .sort((a, b) => Math.abs(b.v) - Math.abs(a.v)), { left: "B por debajo de A", right: "B por encima de A" });
+}
+["cmpA", "cmpB"].forEach((id) => $(id).addEventListener("change", () => renderCompare(currentRows())));
+
+// ---- heatmap: dim1 groups × dim2 values ----
+function seqColor(t) { // light -> dark blue ramp
+  const stops = ["#e8f1fc", "#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"];
+  const p = Math.max(0, Math.min(1, t)) * (stops.length - 1), i = Math.floor(p), f = p - i;
+  return `color-mix(in srgb, ${stops[Math.min(i + 1, stops.length - 1)]} ${f * 100}%, ${stops[i]})`;
+}
+function divColor(v, max) {
+  const a = Math.min(1, Math.abs(v) / max) * 100;
+  return `color-mix(in srgb, ${v >= 0 ? css("--up") : css("--down")} ${a}%, ${css("--mid")})`;
+}
+function renderHeat() {
+  const card = $("heatCard");
+  if (!S.dim2) { card.style.display = "none"; return; }
+  card.style.display = "";
+  const m = MEASURES().find((x) => x.key === S.measure);
+  $("heatTitle").textContent = m.label + " · " + tLabel() + " · " + dimLabel(S.dim1) + " × " + dimLabel(S.dim2);
+  $("heatNote").textContent = m.kind === "level" ? "Escala de color logarítmica: más oscuro = múltiplo más alto. Pasa el ratón para ver cifras." : "Azul = positivo, rojo = negativo, gris = cerca de cero.";
+  const cells = rowsFor([S.dim1, S.dim2]);
+  const rowsK = sortKeys(S.dim1, new Set(cells.map((c) => c.keys[0]))), colsK = sortKeys(S.dim2, new Set(cells.map((c) => c.keys[1])));
+  const map = new Map(cells.map((c) => [c.keys[0] + "\u0000" + c.keys[1], c]));
+  const vals = cells.map((c) => measureVal(c, S.measure)).filter((v) => v != null && isFinite(v));
+  const svg = $("heatChart"); svg.innerHTML = "";
+  const longest = Math.min(34, Math.max(...colsK.map((c) => c.length)));
+  const labelW = 230, cw = Math.max(26, Math.min(70, 900 / colsK.length)), ch = 22, headH = 20 + longest * 6.2;
+  const W = labelW + colsK.length * cw + 10 + longest * 3.6, H = headH + rowsK.length * ch + 10;
+  svg.setAttribute("width", W); svg.setAttribute("height", H);
+  let lo, hi, max;
+  if (m.kind === "level") { const lv = vals.filter((v) => v > 0).map(Math.log); lo = Math.min(...lv); hi = Math.max(...lv); }
+  else max = Math.max(0.01, ...vals.map(Math.abs));
+  colsK.forEach((c, j) => { txt(svg, 0, 0, c.length > 34 ? c.slice(0, 33) + "…" : c, { transform: `translate(${labelW + j * cw + cw / 2 + 4},${headH - 6}) rotate(-60)`, class: "muted" }); });
+  rowsK.forEach((rk, i) => {
+    txt(svg, labelW - 8, headH + i * ch + ch / 2 + 4, rk.length > 30 ? rk.slice(0, 29) + "…" : rk, { "text-anchor": "end" });
+    colsK.forEach((ck, j) => {
+      const c = map.get(rk + "\u0000" + ck); if (!c) return;
+      const v = measureVal(c, S.measure); if (v == null || !isFinite(v)) return;
+      const fill = m.kind === "level" ? seqColor(hi > lo ? (Math.log(Math.max(v, 1e-9)) - lo) / (hi - lo) : 0.5) : divColor(v, max);
+      const r = el("rect", { x: labelW + j * cw + 1, y: headH + i * ch + 1, width: cw - 2, height: ch - 2, rx: 2, fill }, svg);
+      hover(r, `<b>${rk}</b> · ${ck}<br>${m.label}: ${m.kind === "level" ? nf(v) + "x" : pct(v, 1)}<br>${nf(c.n, 0)} valoraciones, ${nf(c.nf, 0)} empresas`);
+    });
+  });
+}
+
+// ---- evolution: checked groups across the values of dim2 ----
+function renderLines(rows) {
+  const card = $("lineCard");
+  const d2 = S.dim2 && dimInfo(S.dim2).ordinal ? S.dim2 : null;
+  if (!d2) { card.style.display = "none"; return; }
+  card.style.display = "";
+  const m = MEASURES().find((x) => x.key === S.measure);
+  const allLabels = rowsFor([S.dim1]).map((r) => r.keys[0]);
+  let chosen = [...S.checked];
+  if (!chosen.length) chosen = [...rows].sort((a, b) => b.n - a.n).slice(0, 4).map((r) => r.label);
+  $("lineTitle").textContent = m.label + " · evolución por " + dimLabel(d2) + " · " + tLabel();
+  $("lineNote").textContent = S.checked.size ? "Grupos marcados en la tabla (máx. 8)." : "Mostrando los 4 grupos con más valoraciones: marca casillas en la tabla para elegir otros (máx. 8).";
+  const cells = rowsFor([S.dim1, S.dim2]);
+  const xs = sortKeys(d2, new Set(cells.map((c) => c.keys[1])));
+  const series = chosen.map((g) => ({ g, pts: xs.map((x) => { const c = cells.find((k) => k.keys[0] === g && k.keys[1] === x); return c ? measureVal(c, S.measure) : null; }) }));
+  const all = series.flatMap((s) => s.pts).filter((v) => v != null && isFinite(v));
+  const svg = $("lineChart"); svg.innerHTML = "";
+  const W = svg.clientWidth || 900, H = 340, L = 56, R = 16, T = 12, B = xs.length > 12 ? 70 : 44;
+  svg.setAttribute("height", H);
+  if (!all.length) return;
+  let lo = Math.min(...all), hi = Math.max(...all);
+  if (m.kind === "pct") { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+  else lo = Math.min(lo, 0);
+  const pad = (hi - lo) * 0.06 || 1; hi += pad; if (m.kind === "pct") lo -= pad;
+  const sx = (i) => L + (xs.length === 1 ? (W - L - R) / 2 : i * (W - L - R) / (xs.length - 1));
+  const sy = (v) => T + (hi - v) / (hi - lo) * (H - T - B);
+  const ticks = 5;
+  for (let k = 0; k <= ticks; k++) {
+    const v = lo + (hi - lo) * k / ticks, y = sy(v);
+    el("line", { x1: L, x2: W - R, y1: y, y2: y, stroke: css("--grid") }, svg);
+    txt(svg, L - 6, y + 4, m.kind === "pct" ? pct(v) : nf(v, 1) + "x", { "text-anchor": "end", class: "muted" });
+  }
+  if (m.kind === "pct" && lo < 0 && hi > 0) el("line", { x1: L, x2: W - R, y1: sy(0), y2: sy(0), stroke: css("--neutral") }, svg);
+  const every = Math.ceil(xs.length / 15);
+  xs.forEach((x, i) => { if (i % every === 0) txt(svg, 0, 0, x.length > 18 ? x.slice(0, 17) + "…" : x, { transform: `translate(${sx(i)},${H - B + 16})${xs.length > 12 || x.length > 8 ? " rotate(-35)" : ""}`, "text-anchor": xs.length > 12 || x.length > 8 ? "end" : "middle", class: "muted" }); });
+  series.forEach((s) => {
+    const col = colorOf(s.g, allLabels);
+    let d = "", pen = false;
+    s.pts.forEach((v, i) => { if (v == null || !isFinite(v)) { pen = false; return; } d += (pen ? "L" : "M") + sx(i) + "," + sy(v); pen = true; });
+    el("path", { d, fill: "none", stroke: col, "stroke-width": 2, "stroke-linejoin": "round" }, svg);
+    s.pts.forEach((v, i) => { if (v != null && isFinite(v)) el("circle", { cx: sx(i), cy: sy(v), r: 3, fill: col, stroke: css("--surface-1"), "stroke-width": 1.5 }, svg); });
+  });
+  // crosshair
+  const cross = el("line", { y1: T, y2: H - B, stroke: css("--neutral"), "stroke-dasharray": "3 3", visibility: "hidden" }, svg);
+  const hit = el("rect", { x: L, y: T, width: W - L - R, height: H - T - B, fill: "transparent" }, svg);
+  hit.addEventListener("mousemove", (e) => {
+    const bx = svg.getBoundingClientRect(), px = e.clientX - bx.left;
+    const i = Math.max(0, Math.min(xs.length - 1, Math.round((px - L) / ((W - L - R) / Math.max(1, xs.length - 1)))));
+    cross.setAttribute("x1", sx(i)); cross.setAttribute("x2", sx(i)); cross.setAttribute("visibility", "visible");
+    const lines = series.map((s) => ({ g: s.g, v: s.pts[i] })).sort((a, b) => (b.v ?? -1e9) - (a.v ?? -1e9))
+      .map((o) => `<span class="sw" style="background:${colorOf(o.g, allLabels)}"></span>${o.g}: <b>${o.v == null ? "–" : m.kind === "pct" ? pct(o.v, 1) : nf(o.v) + "x"}</b>`);
+    showTip(e, `<b>${xs[i]}</b><br>` + lines.join("<br>"));
+  });
+  hit.addEventListener("mouseleave", () => { cross.setAttribute("visibility", "hidden"); hideTip(); });
+  $("lineLegend").innerHTML = series.map((s) => `<span><span class="sw" style="background:${colorOf(s.g, allLabels)}"></span>${s.g}</span>`).join("");
+}
+
+// state in the URL (#target=lnm2b&dim1=...&dim2=...&filter2=...&measure=...&sel=...) so a view can be bookmarked
+new URLSearchParams(location.hash.slice(1)).forEach((v, k) => { if (k in S && k !== "checked" && k !== "sort") S[k] = v; });
+function render() {
+  setupControls();
+  history.replaceState(null, "", "#" + new URLSearchParams(Object.fromEntries(["target", "dim1", "dim2", "filter2", "measure", "sel"].filter((k) => S[k]).map((k) => [k, S[k]]))));
+  const rows = currentRows();
+  renderTable(rows);
+  renderDetail(rows);
+  renderCompare(rows);
+  renderHeat();
+  renderLines(rows);
+}
+$("subtitle").textContent = "Cada valoración empresa-mes (1990–2019) explicada con TreeSHAP y agregada por grupos. Datos agregados, generados en local; no sale nada de este equipo.";
+$("minN").textContent = D.min_n;
+addEventListener("resize", () => render());
+render();
+</script>
+</body>
+</html>
