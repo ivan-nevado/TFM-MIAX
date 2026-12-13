@@ -1,0 +1,45 @@
+target,variable,category,mean_abs_shap,rank_corr_value_vs_shap
+lnm2b,roe_wr,Profitability,0.108153984,0.8221016876350644
+lnm2b,profitability_an,Profitability,0.080220595,0.8043761876370327
+lnm2b,rd_sale_wr,Growth,0.04885039,0.7902400281418063
+lnm2b,aftret_eq_wr,Profitability,0.038632974,0.7164176693024371
+lnm2b,aftret_equity_wr,Profitability,0.035039846,0.7468575007052913
+lnm2b,pretret_noa_wr,Profitability,0.034302864,0.7274273051483313
+lnm2b,roce_wr,Profitability,0.030212441,0.7697800814448563
+lnm2b,salesgrowth_an,Growth,0.025321482,0.8027356274635742
+lnm2b,roic_an,Profitability,0.023933932,0.7039727819960064
+lnm2b,gprof_wr,Profitability,0.023920033,0.808500337784611
+lnm2b,cash2assets_an,Liquidity,0.023498181,0.7461586171975915
+lnm2b,gpm_wr,Profitability,0.020864397,0.837030326422504
+lnm2b,CAPMbeta,CAPMbeta,0.020305011,-0.3340319864561332
+lnm2b,chcl_an,Growth,0.018796688,0.8149716733164276
+lnv2a,debt_capital_wr,Solvency,0.107586175,-0.24157290277270663
+lnv2a,roic_an,Profitability,0.07715692,0.8264717331055712
+lnv2a,roa_wr,Profitability,0.048349682,0.8653244700743804
+lnv2a,de_ratio_wr,Solvency,0.04242223,-0.7332629148205759
+lnv2a,curr_debt_wr,Financial soundness,0.04066813,0.17475348004459068
+lnv2a,rd_sale_wr,Growth,0.039400104,0.7174689674771898
+lnv2a,debt_at_wr,Solvency,0.03383159,0.8740124829149025
+lnv2a,cash_debt_wr,Financial soundness,0.03362022,0.8005781583754329
+lnv2a,debt_assets_wr,Solvency,0.029045124,-0.6676365251248434
+lnv2a,gprof_wr,Profitability,0.024940895,0.8279044989310381
+lnv2a,salesgrowth_an,Growth,0.02411155,0.805707404830404
+lnv2a,cf2debt_an,Solvency,0.02358271,0.8031514918144376
+lnv2a,lt_debt_wr,Financial soundness,0.023561759,0.8302312429953129
+lnv2a,assetturnover_an,Efficiency,0.022487069,0.4573622831271591
+lnv2a,invt_act_wr,Financial soundness,0.022443255,-0.19385637796931252
+lnv2s,opleverage_an,Efficiency,0.16410215,-0.909272810256007
+lnv2s,assetturnover_an,Efficiency,0.12937105,-0.9149603944299
+lnv2s,sales2cash_an,Efficiency,0.09440839,-0.6419965906874265
+lnv2s,ebitda2revenue_an,Profitability,0.08180172,0.8814246166181642
+lnv2s,npm_wr,Profitability,0.067943804,0.8335314964707333
+lnv2s,at_turn_wr,Efficiency,0.06560154,-0.9037273146497339
+lnv2s,opmad_wr,Profitability,0.062757835,0.8490794829438437
+lnv2s,assetturnover2_an,Efficiency,0.042485077,-0.8351810688670948
+lnv2s,opmbd_wr,Profitability,0.04074707,0.8669308774165657
+lnv2s,cfm_wr,Profitability,0.03869869,0.8375862579967597
+lnv2s,gpm_wr,Profitability,0.038655262,0.8697237597847608
+lnv2s,rd_sale_wr,Growth,0.030247502,0.7183664689933413
+lnv2s,ptpm_wr,Profitability,0.023665851,0.6168660843431176
+lnv2s,salesgrowth_an,Growth,0.021121042,0.7538028985189286
+lnv2s,grossmargin_an,Profitability,0.019425265,0.854589270609285
