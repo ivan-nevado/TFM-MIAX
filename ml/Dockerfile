@@ -15,7 +15,9 @@ WORKDIR /workspace
 ENV RELVAL_ROOT=/workspace
 COPY ml/pyproject.toml ml/pyproject.toml
 COPY ml/src ml/src
-RUN pip install "./ml[extensions]"
+# PyTorch first, CPU build (the PyPI wheel for Linux pulls gigabytes of GPU libraries; Batch has no GPU)
+RUN pip install "torch==2.4.1+cpu" --extra-index-url https://download.pytorch.org/whl/cpu
+RUN pip install "./ml[extensions,nn]"
 # configs, paper targets (tracked transcriptions) and the Batch entry point
 COPY ml/configs ml/configs
 COPY docs/replication/paper_targets docs/replication/paper_targets

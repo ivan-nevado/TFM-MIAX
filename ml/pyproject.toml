@@ -25,8 +25,11 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6", "pymupdf>=1.24", "python-docx>=1.1"]
 s3 = ["s3fs>=2024.2"]
-# Experiment E6b (CatBoost). Kept out of the default install so the API image stays small.
-extensions = ["catboost>=1.2,<1.3"]
+# Experiments E6b (CatBoost) and E7 (XGBoost). Kept out of the default install so the API image stays small.
+extensions = ["catboost>=1.2,<1.3", "xgboost>=2.1,<2.2"]
+# Experiments E8 (dense network) and E9 (recurrent network). Install the CPU build first, as the
+# training image does: pip install torch==2.4.1 --index-url https://download.pytorch.org/whl/cpu
+nn = ["torch>=2.4,<2.5"]
 
 [project.scripts]
 relval = "relval.pipelines.cli:main"

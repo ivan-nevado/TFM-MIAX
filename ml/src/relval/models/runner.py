@@ -28,7 +28,10 @@ from relval.models.cart import fit_predict_cart
 from relval.models.cb import cb_cfg, fit_predict_catboost
 from relval.models.gbm import fit_gbm, gbm_cfg_for
 from relval.models.lasso import design_matrix, fit_predict_lasso
+from relval.models import rnn
+from relval.models.mlp import fit_predict_mlp, mlp_cfg
 from relval.models.rf import fit_predict_rf, rf_cfg
+from relval.models.xgb import fit_predict_xgboost, xgb_cfg
 from relval.models.specs import BASE_MODELS, SPECS, ModelSpec
 from relval.splits.blocks import add_blocks, firm_blocks, roles
 from relval.targets.multiples import target_values, to_equity_value, valuation_error
@@ -308,6 +311,34 @@ def _run_block(spec: ModelSpec, df: pd.DataFrame, y: pd.Series, k: int, cfg: dic
                                            block_seed(seed, date, k))  # fmt: skip
         return _frame(df.index[te], yhat, int(tr.sum()), yv[tr].mean(), m[tr].mean(), trees), None, None
 
+    if spec.kind == "xgboost":  # extension E7: XGBoost with LightGBM's settings, trees chosen on validation
+        tr, va, te = train & valid_y, val & valid_y, test & valid_y
+        if tr.sum() < min_train or va.sum() < 5 or te.sum() == 0:
+            return None, None, None
+        Xdf, cols, cat = gbm_inputs(spec, df, fit, cfg)
+        X = Xdf.to_numpy(dtype=float)
+        X[~np.isfinite(X)] = np.nan
+        yhat, trees = fit_predict_xgboost(X, yv, cols, cat[0] if cat else None, tr, va, te, xgb_cfg(cfg),
+                                          block_seed(seed, date, k))  # fmt: skip
+        return _frame(df.index[te], yhat, int(tr.sum()), yv[tr].mean(), m[tr].mean(), trees), None, None
+
+    if spec.kind in ("mlp", "lstm"):  # extensions E8 / E9: networks, epoch and architecture on validation
+        tr, va, te = train & valid_y, val & valid_y, test & valid_y
+        if tr.sum() < min_train or va.sum() < 5 or te.sum() == 0:
+            return None, None, None
+        winsor = blend_cfg(cfg)["winsor"]
+        bseed = block_seed(seed, date, k)
+        if spec.kind == "mlp":
+            Z = lasso_design_imputed(df[rnn.NUMERIC].to_numpy(dtype=float), df["industry"].to_numpy(dtype=float),
+                                     tr, winsor)  # fmt: skip
+            yhat, _, epoch = fit_predict_mlp(Z, yv, tr, va, te, mlp_cfg(cfg), bseed)
+        else:
+            rc = rnn.rnn_cfg(cfg)
+            Xs, present = rnn.build_sequences(df, ctx.get("seq_history"), rnn.lags(rc))
+            yhat, _, epoch = rnn.fit_predict_rnn(Xs, present, df["industry"].to_numpy(dtype=float), yv, tr, va,
+                                                 te, rc, winsor, bseed)  # fmt: skip
+        return _frame(df.index[te], yhat, int(tr.sum()), yv[tr].mean(), m[tr].mean(), epoch), None, None
+
     if spec.kind in OFFLINE_KINDS:
         raise ValueError(
             f"{spec.name} is an offline blend of stored predictions: run `relval blend`, not train"
@@ -467,16 +498,29 @@ def train_models(cfg, models: list[str], seeds: list[int] | None = None, years: 
                 window.check_spec(spec)
                 hist_cols = window.history_columns(sample.columns)
                 by_date = {d: g[hist_cols] for d, g in sample.groupby("date", sort=True)}
+            # ---- extension E9: past months of the INPUTS only, at the lags of the sequence ----
+            seq_by_date: dict = {}
+            seq_lags: list[int] = []
+            if spec.kind == "lstm":
+                seq_lags = [lag for lag in rnn.lags(rnn.rnn_cfg(cfg.data)) if lag > 0]
+                seq_by_date = {
+                    d: g[rnn.history_columns()].astype({c: "float32" for c in rnn.NUMERIC})
+                    for d, g in sample.groupby("date", sort=True)
+                }
             part = sample[sample["date"].dt.year.isin(pending)]
 
             def tasks(part=part, ctx_all=ctx_all, base_ctx=base_ctx, spec=spec, seed=seed, by_date=by_date,
-                      n_months=wcfg["months"]):  # fmt: skip
+                      n_months=wcfg["months"], seq_by_date=seq_by_date, seq_lags=seq_lags):  # fmt: skip
                 for date, month in part.groupby("date", sort=True):
                     ctx = dict(base_ctx)
                     if "tnic" in ctx_all:
                         ctx["tnic_pairs"] = ctx_all["tnic"].get(date.year - 1)
                     if by_date:
                         ctx["history"] = window.history_for(by_date, date, n_months)
+                    if seq_lags:
+                        ctx["seq_history"] = {
+                            lag: seq_by_date.get(date - pd.offsets.MonthEnd(lag)) for lag in seq_lags
+                        }
                     yield delayed(run_month)(spec, month, cfg.data, seed, ctx)
 
             results: list[MonthResult] = Parallel(n_jobs=cfg.n_jobs)(tasks())
