@@ -1,0 +1,42 @@
+# E9 recurrent network, step 1. Search of the network's settings on validation blocks (`relval tune`). No predictions.
+# The chosen values are frozen in e9_lstm_tuned.yaml. Written on 2026-12-21, before the search. One search
+# month (2005-06, lnm2b) had been run to time the code, on its validation blocks only.
+extends: _common.yaml
+run_name: experiments/e9_lstm_tune
+
+experiment:
+  id: e9_lstm_tune
+  family: E9 recurrent network
+  title: Search of the recurrent network's settings and training window on validation
+  hypothesis: >
+    As e8_mlp_tune. With enough sequences, the firm's own history may add information; a head that also
+    reads the current ratios (skip) should help, since E9 lost to the dense network without it.
+  reading_rule: >
+    Fixed before the search. Per target, the configuration with the lowest mean over the 36 months of
+    the monthly validation med(|eps|) is chosen and frozen. Same number of configurations (32), months
+    and score as the search of the GBM (e6_tune). The test block is never predicted.
+  baseline: replication
+  models: [LSTMT_lnm2b, LSTMT_lnv2a, LSTMT_lnv2s]
+
+tuning:
+  model: lstm
+  n_configs: 32          # configuration 0 = the one-month network of E8 / E9, plus 31 random draws
+  seed: 20261221
+  targets: [lnm2b, lnv2a, lnv2s]
+  months: ["1990-06", "1991-04", "1992-02", "1992-12", "1993-10", "1994-08", "1995-06", "1996-04", "1997-02", "1997-12", "1998-10", "1999-08", "2000-06", "2001-04", "2002-02", "2002-12", "2003-10", "2004-08", "2005-06", "2006-04", "2007-02", "2007-12", "2008-10", "2009-08", "2010-06", "2011-04", "2012-02", "2012-12", "2013-10", "2014-08", "2015-06", "2016-04", "2017-02", "2017-12", "2018-10", "2019-08"]
+  space:
+    window: [1, 12, 36, 60]        # training months; test and validation firms' past rows excluded
+    dropout: [0.0, 0.1, 0.3]
+    weight_decay: [0.0001, 0.001, 0.01, 0.1]
+    lr: [0.0003, 0.001, 0.003]
+    loss: [l2, l1]
+    scale: [winsor, rank]
+    layer_norm: [false, true]
+    align: [false, true]           # past months re-levelled to month t's training median
+    decay: [1.0, 0.95]             # weight of a row from `lag` months ago = decay ** lag
+    finetune: [false, true]        # then month t alone, kept only if validation improves
+    hidden: [16, 32, 64]
+    cell: [lstm, gru]
+    steps: [4, 8]                  # quarterly steps of history
+    skip: [false, true]
+    batch_size: [128, 256]

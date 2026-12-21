@@ -12,7 +12,7 @@ MULTS = ["m2b", "v2a", "v2s"]
 @dataclass
 class ModelSpec:
     name: str
-    kind: str  # gbm | ind | bl | ols_log | rrv | bg | hp | lasso | cart | rf | blend | lasso_all | blend_val | catboost | xgboost | mlp | lstm
+    kind: str  # gbm | ind | bl | ols_log | rrv | bg | hp | lasso | cart | rf | blend | lasso_all | blend_val | catboost | xgboost | mlp | lstm | mlp_pool | lstm_pool
     target: str  # lnm2b lnv2a lnv2s | m2b v2a v2s | lnM | M
     group: str  # base | benchmarks | recon | robust | sensitivity | extension (experiments only)
     features: str = "ml97"  # ml97 | bl10
@@ -97,6 +97,9 @@ def build_specs() -> dict[str, ModelSpec]:
         specs.append(ModelSpec(f"XGB_{t}", "xgboost", t, "extension", label=f"XGBoost : ML vars -> ln({m})"))
         specs.append(ModelSpec(f"MLP_{t}", "mlp", t, "extension", label=f"Dense network : ML vars -> ln({m})"))
         specs.append(ModelSpec(f"LSTM_{t}", "lstm", t, "extension", label=f"LSTM : ML vars history -> ln({m})"))
+        # E8b / E9b: the networks trained on many months, hyperparameters chosen on validation
+        specs.append(ModelSpec(f"MLPT_{t}", "mlp_pool", t, "extension", label=f"Tuned dense network -> ln({m})"))
+        specs.append(ModelSpec(f"LSTMT_{t}", "lstm_pool", t, "extension", label=f"Tuned recurrent network -> ln({m})"))
     specs.append(ModelSpec("RRV", "rrv", "lnM", "benchmarks", split="fit4"))
     specs.append(ModelSpec("BG", "bg", "M", "benchmarks", split="fit4"))
     specs.append(ModelSpec("GBMALT_lnM", "gbm", "lnM", "robust"))

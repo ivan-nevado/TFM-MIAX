@@ -231,10 +231,13 @@ def stage_blend(cfg, args=None) -> None:
 
 
 def stage_tune(cfg, args=None) -> None:
-    """E6a: random search of GBM hyperparameters, scored on validation blocks only."""
+    """E6a (GBM) or E8b / E9b (networks): random search scored on validation blocks only."""
     import os
 
-    from relval.experiments import tune
+    if cfg.get("tuning.model"):
+        from relval.experiments import tune_nn as tune
+    else:
+        from relval.experiments import tune
 
     # AWS Batch array: child i of n searches months i, i+n, ...; `--summarize` merges the parts
     n_parts = int(os.environ.get("RELVAL_TUNE_PARTS", "0"))

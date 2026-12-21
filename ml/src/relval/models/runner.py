@@ -28,7 +28,7 @@ from relval.models.cart import fit_predict_cart
 from relval.models.cb import cb_cfg, fit_predict_catboost
 from relval.models.gbm import fit_gbm, gbm_cfg_for
 from relval.models.lasso import design_matrix, fit_predict_lasso
-from relval.models import rnn
+from relval.models import nn_pool, rnn
 from relval.models.mlp import fit_predict_mlp, mlp_cfg
 from relval.models.rf import fit_predict_rf, rf_cfg
 from relval.models.xgb import fit_predict_xgboost, xgb_cfg
@@ -339,6 +339,17 @@ def _run_block(spec: ModelSpec, df: pd.DataFrame, y: pd.Series, k: int, cfg: dic
                                                  te, rc, winsor, bseed)  # fmt: skip
         return _frame(df.index[te], yhat, int(tr.sum()), yv[tr].mean(), m[tr].mean(), epoch), None, None
 
+    if spec.kind in ("mlp_pool", "lstm_pool"):  # extensions E8b / E9b: tuned networks, many months
+        c = cfg["nn_pool"]["params_by_target"][spec.target]
+        r = nn_pool.fit_predict_pool(ctx["panel"], date, df["block"].to_numpy(), k, spec.target,
+                                     spec.kind.split("_")[0], c, block_seed(seed, date, k),
+                                     n_ens=int(cfg["nn_pool"].get("n_ens", 1)), n_blocks=n_blocks)  # fmt: skip
+        if r is None:
+            return None, None, None
+        now = r["now"]  # the R2oos reference mean stays month t's training mean, as in E2
+        return _frame(df.index[r["rows"]], r["yhat"], r["n_train"], yv[now].mean(), m[now].mean(),
+                      r["steps"]), None, None  # fmt: skip
+
     if spec.kind in OFFLINE_KINDS:
         raise ValueError(
             f"{spec.name} is an offline blend of stored predictions: run `relval blend`, not train"
@@ -498,6 +509,8 @@ def train_models(cfg, models: list[str], seeds: list[int] | None = None, years: 
                 window.check_spec(spec)
                 hist_cols = window.history_columns(sample.columns)
                 by_date = {d: g[hist_cols] for d, g in sample.groupby("date", sort=True)}
+            if spec.kind in ("mlp_pool", "lstm_pool"):  # the whole sample as shared arrays
+                base_ctx["panel"] = nn_pool.build_panel(sample, [spec.target])
             # ---- extension E9: past months of the INPUTS only, at the lags of the sequence ----
             seq_by_date: dict = {}
             seq_lags: list[int] = []
