@@ -16,10 +16,12 @@ const WAIT = "Demasiados intentos. Espera unos minutos y vuelve a probar.";
 const ERRORS: Record<string, string> = {
   NotAuthorizedException: WRONG, UserNotFoundException: WRONG, LimitExceededException: WAIT, TooManyRequestsException: WAIT,
   CodeMismatchException: "El código no es correcto. Revisa el último correo.", ExpiredCodeException: "El código ha caducado. Pide uno nuevo.",
-  InvalidPasswordException: "La contraseña necesita al menos 12 caracteres, con mayúsculas, minúsculas y números.",
+  InvalidPasswordException: "La contraseña necesita al menos 8 caracteres, con mayúsculas, minúsculas y números.",
+  UsernameExistsException: "Ya hay una cuenta con ese correo. Entra o recupera la contraseña.", InvalidParameterException: "Revisa el correo: no parece válido.",
+  CodeDeliveryFailureException: "No hemos podido enviar el correo. Comprueba la dirección.", UserNotConfirmedException: "Falta confirmar tu correo.",
   PasswordResetRequiredException: "Tienes que crear una contraseña nueva: usa «He olvidado mi contraseña».",
 };
-export class AuthError extends Error {}
+export class AuthError extends Error { constructor(message: string, public code = "") { super(message); } }
 
 async function call(action: string, body: object) {
   let r: Response;
@@ -33,7 +35,10 @@ async function call(action: string, body: object) {
     throw new AuthError("No hay conexión con el servicio de acceso. Comprueba tu red.");
   }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new AuthError(ERRORS[String(j.__type ?? "").split("#").pop()!] ?? "No se ha podido completar. Inténtalo de nuevo.");
+  if (!r.ok) {
+    const code = String(j.__type ?? "").split("#").pop()!;
+    throw new AuthError(ERRORS[code] ?? "No se ha podido completar. Inténtalo de nuevo.", code);
+  }
   return j;
 }
 
@@ -65,6 +70,10 @@ export async function signIn(email: string, password: string): Promise<null | ((
   keep(j.AuthenticationResult);
   return null;
 }
+const clean = (email: string) => email.trim().toLowerCase();
+export const register = (email: string, password: string) => call("SignUp", { Username: clean(email), Password: password, UserAttributes: [{ Name: "email", Value: clean(email) }] });
+export const confirm = (email: string, code: string) => call("ConfirmSignUp", { Username: clean(email), ConfirmationCode: code.trim() });
+export const resend = (email: string) => call("ResendConfirmationCode", { Username: clean(email) });
 export const forgot = (email: string) => call("ForgotPassword", { Username: email.trim().toLowerCase() });
 export const reset = (email: string, code: string, password: string) =>
   call("ConfirmForgotPassword", { Username: email.trim().toLowerCase(), ConfirmationCode: code.trim(), Password: password });

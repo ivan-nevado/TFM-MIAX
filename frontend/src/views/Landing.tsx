@@ -30,7 +30,7 @@ export function Landing() {
           </div>
           <p>Desviación mediana frente al precio de mercado en el precio sobre valor contable, con empresas que el modelo no había visto. Las mismas 287.833 valoraciones en los dos casos, entre 1990 y 2019.</p>
         </section>
-        <section className="last"><h2>¿Tienes una empresa en mente?</h2><Link to={enter} className="primary large">{signedIn() ? "Abrir la herramienta" : "Entrar"}</Link><p>El acceso es por invitación. Si no tienes cuenta, pídela al equipo.</p></section>
+        <section className="last"><h2>¿Tienes una empresa en mente?</h2><Link to={signedIn() ? enter : "/registro"} className="primary large">{signedIn() ? "Abrir la herramienta" : "Crear cuenta"}</Link>{!signedIn() && <p>Solo necesitas un correo. ¿Ya tienes cuenta? <Link to={enter}>Entra</Link>.</p>}</section>
       </main>
       <footer><span className="brand"><Mark size={20} />Relval</span><p>Trabajo de fin de máster del MIAX. Basado en Geertsema y Lu (2023). No es una recomendación de inversión.</p></footer>
     </div>

@@ -1,6 +1,6 @@
 # The analyst tool (Relval)
 
-https://d13igx7xdgs5.cloudfront.net (by invitation). What it does, how it is built and how to run it.
+https://d13igx7xdgs5.cloudfront.net (anyone can register with an e-mail address). What it does, how it is built and how to run it.
 
 | Section | What the analyst does |
 |---|---|
@@ -21,7 +21,8 @@ https://d13igx7xdgs5.cloudfront.net (by invitation). What it does, how it is bui
 - **Infrastructure** (`infra/tool.yaml`, CloudFormation stack `relval-tool`): CloudFront, a private bucket, API Gateway with a
   Cognito JWT authorizer, Lambda, DynamoDB for what users save. It is separate from the Terraform environments, whose
   always-on design (load balancer, Fargate) would cost about 20 USD a month idle; this costs cents.
-- **Licensed data.** Nobody signs up alone; every API call needs a valid token; responses are aggregates, one page of 25 firms
+- **Licensed data.** Registration is open to any confirmed e-mail address (`AllowAdminCreateUserOnly` in `infra/tool.yaml`
+  closes it again); every API call needs a valid token; responses are aggregates, one page of 25 firms
   or one firm. The static files hold no data.
 
 ## Things to know

@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
-  Relval analyst tool. Static site and API behind one CloudFront domain, sign-in with Cognito (by
-  invitation), one Lambda that reads the private artifacts bucket. No servers: idle cost is close to
+  Relval analyst tool. Static site and API behind one CloudFront domain, sign-in with Cognito (open
+  registration), one Lambda that reads the private artifacts bucket. No servers: idle cost is close to
   zero. Separate from the Terraform environments; delete the stack to remove it all.
 
 Parameters:
@@ -27,9 +27,9 @@ Resources:
       AutoVerifiedAttributes: [email]
       AccountRecoverySetting: { RecoveryMechanisms: [{ Name: verified_email, Priority: 1 }] }
       Policies:
-        PasswordPolicy: { MinimumLength: 12, RequireLowercase: true, RequireUppercase: true, RequireNumbers: true, RequireSymbols: false, TemporaryPasswordValidityDays: 7 }
+        PasswordPolicy: { MinimumLength: 8, RequireLowercase: true, RequireUppercase: true, RequireNumbers: true, RequireSymbols: false, TemporaryPasswordValidityDays: 7 }
       AdminCreateUserConfig:
-        AllowAdminCreateUserOnly: true # the data are licensed: nobody signs up alone
+        AllowAdminCreateUserOnly: false # anyone may register; the e-mail address must be confirmed
         InviteMessageTemplate:
           EmailSubject: Tu acceso a Relval
           EmailMessage: !Sub
@@ -38,7 +38,7 @@ Resources:
       VerificationMessageTemplate:
         DefaultEmailOption: CONFIRM_WITH_CODE
         EmailSubject: Tu código de Relval
-        EmailMessage: "Tu código para crear una contraseña nueva es {####}. Si no lo has pedido tú, ignora este correo."
+        EmailMessage: "Tu código de Relval es {####}. Escríbelo en la página para continuar. Si no lo has pedido tú, ignora este correo."
 
   Client:
     Type: AWS::Cognito::UserPoolClient

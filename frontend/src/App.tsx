@@ -20,12 +20,12 @@ export function App() {
   const inside = path.startsWith("/app");
   useEffect(() => {
     if (inside && !signedIn()) go("/entrar");
-    if (path === "/entrar" && signedIn()) go("/app/valorar");
+    if ((path === "/entrar" || path === "/registro") && signedIn()) go("/app/valorar");
     if (path === "/app") go("/app/valorar");
     const tab = TABS.find(([k]) => path === `/app/${k}`);
-    document.title = tab ? `${tab[1]} · Relval` : path === "/entrar" ? "Entrar · Relval" : "Relval: cuánto debería cotizar una empresa";
+    document.title = tab ? `${tab[1]} · Relval` : path === "/entrar" ? "Entrar · Relval" : path === "/registro" ? "Crear cuenta · Relval" : "Relval: cuánto debería cotizar una empresa";
   }, [path, inside]);
-  if (path === "/entrar") return <Login />;
+  if (path === "/entrar" || path === "/registro") return <Login key={path} first={path === "/registro" ? "up" : "in"} />;
   if (!inside) return <Landing />;
   if (!signedIn()) return null;
   return <Inside tab={path.slice(5)} query={query} />;
