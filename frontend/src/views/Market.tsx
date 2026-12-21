@@ -8,7 +8,7 @@ import { Loading, Panel, Problem, Range2, Seg, Tip, download, go } from "../ui/p
 
 const BY = [["todo", "Todo"], ["sector", "Sector"], ["industria", "Industria"], ["tamaño", "Tamaño"], ["rentabilidad", "Rentabilidad"], ["crecimiento", "Crecimiento"], ["deuda", "Deuda"]] as const;
 type By = (typeof BY)[number][0];
-const COLORS = ["#5433ff", "#1cc6ff", "#d65cc6", "#12a871", "#e08a1e"];
+const COLORS = ["#5433ff", "#1cc6ff", "#e07fd3", "#12a871", "#e08a1e"];
 const WHOLE = "Todo el mercado";
 const months = (v: number | null) => (v == null ? "más de lo observado" : v === 1 ? "1 mes" : `${num(v)} meses`);
 const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
@@ -51,11 +51,11 @@ function Body({ meta, by, d, whole, gap, name }: { meta: Meta; by: By; d: Market
     for (const k of sel) next[k] ??= COLORS.find((x) => !Object.values(next).includes(x))!;
     return next;
   }), [sel]);
-  const color = (k: number) => colors[k] ?? "#c9c4e6";
+  const color = (k: number) => colors[k] ?? "#ccd6e8";
   const range = d.months.map((m, i) => ({ y: Math.floor(m / 100), i })).filter((q) => q.y >= span[0] && q.y <= span[1]).map((q) => q.i);
   const cut = <T,>(v: T[]) => v.slice(range[0], range[range.length - 1] + 1);
   const series = by === "todo"
-    ? [{ name: "Mercado", color: "var(--cyan)", values: cut(whole.market), width: 2 }, { name: "Modelo", color: "var(--violet)", values: cut(whole.model), width: 2.5 }, { name: "Cuarto más barato", color: "#b9b2dc", values: cut(whole.p25), width: 1.5 }, { name: "Cuarto más caro", color: "#b9b2dc", values: cut(whole.p75), width: 1.5 }]
+    ? [{ name: "Mercado", color: "var(--cyan)", values: cut(whole.market), width: 2 }, { name: "Modelo", color: "var(--violet)", values: cut(whole.model), width: 2.5 }, { name: "Cuarto más barato", color: "#bcc8dc", values: cut(whole.p25), width: 1.5 }, { name: "Cuarto más caro", color: "#bcc8dc", values: cut(whole.p75), width: 1.5 }]
     : [...shown.map((g) => ({ name: g.name, color: color(g.key), values: cut(g.market), width: 2.2 })), { name: WHOLE, color: "var(--ink)", values: cut(whole.market), width: 1.5, dash: "4 4" }];
   const horizon = (h: number) => whole.moves.h.indexOf(h);
   const yr = whole.moves.typical[horizon(12)];
@@ -135,7 +135,7 @@ function GapPanel({ gap, name }: { gap: Market["gap"]; name: string }) {
   const half = (v: (number | null)[]) => { const i = v.findIndex((x) => x != null && Math.abs(Math.log1p(x)) <= Math.abs(Math.log1p(v[0]!)) / 2); return i < 0 ? null : gap.h[i]; };
   const c = half(gap.cheap), e = half(gap.dear);
   const text = (h: number | null) => (h == null ? "más de tres años" : `unos ${h} meses`);
-  const series = [{ name: "Las más baratas", color: "var(--blue)", values: gap.cheap, width: 2.5 }, { name: "Las más caras", color: "#d65cc6", values: gap.dear, width: 2.5 }];
+  const series = [{ name: "Las más baratas", color: "var(--blue)", values: gap.cheap, width: 2.5 }, { name: "Las más caras", color: "#e07fd3", values: gap.dear, width: 2.5 }];
   return (
     <Panel title="Cuánto tarda en cerrarse la diferencia" note={<>Qué queda, meses después, de lo que separa al modelo del precio. En todo el mercado, para el 20 % que hoy ve más barato y el 20 % más caro. <Tip text="Todo el mercado, con las empresas que siguen en la muestra. Parte de la diferencia se cierra porque se mueve el precio y parte porque cambian las cuentas o el propio modelo: no es una rentabilidad." /></>} action={<Legend series={series} />}>
       <LineChart x={gap.h} steps={gap.h.map((h) => (h % 12 ? (h === 0 || h % 6 ? "" : `${h} m`) : h === 0 ? "Hoy" : `${h / 12} ${h === 12 ? "año" : "años"}`))} zero height={230} series={series} format={(v) => spct(v, 0)} label="Diferencia con el modelo según los meses que pasan" />

@@ -23,7 +23,7 @@ export function niceTicks(lo: number, hi: number, n = 5): number[] {
   return out;
 }
 
-export interface Series { name: string; color: string; values: (number | null)[]; width?: number; dash?: string; area?: boolean }
+export interface Series { name: string; color: string; values: (number | null)[]; width?: number; dash?: string; area?: boolean; fill?: boolean }
 interface LineProps {
   x: number[]; series: Series[]; format: (v: number) => string; height?: number; log?: boolean; zero?: boolean;
   label: string; mark?: number; onPick?: (i: number) => void; extra?: (i: number) => ReactNode;
@@ -83,7 +83,11 @@ export function LineChart({ x, series, format, height = 260, log, zero, label, m
             {series.filter((s) => s.area).map((s) => (
               <path key={`a${s.name}`} d={`${path(s.values)}L${X(x.length - 1)},${Y(zero ? 0 : lo)}L${X(0)},${Y(zero ? 0 : lo)}Z`} fill={s.color} opacity={0.18} />
             ))}
-            {series.map((s) => <path key={s.name} d={path(s.values)} fill="none" stroke={s.color} strokeWidth={s.width ?? 2} strokeDasharray={s.dash} strokeLinejoin="round" />)}
+            {series.filter((s) => s.fill).map((s) => (
+              <g key={`f${s.name}`}><defs><linearGradient id={`${clip}g`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={s.color} stopOpacity={0.2} /><stop offset="1" stopColor={s.color} stopOpacity={0} /></linearGradient></defs>
+                {runs(s.values).map(([a, b]) => <path key={a} d={`${path(s.values.map((v, i) => (i >= a && i <= b ? v : null)))}L${X(b)},${height - bottom}L${X(a)},${height - bottom}Z`} fill={`url(#${clip}g)`} />)}</g>
+            ))}
+            {series.map((s) => <path key={s.name} d={path(s.values)} fill="none" stroke={s.color} strokeWidth={(s.width ?? 2) * 0.75} strokeDasharray={s.dash} strokeLinejoin="round" />)}
           </g>
           {mark != null && at == null && <line x1={X(mark)} x2={X(mark)} y1={top} y2={height - bottom} className="mark" />}
           {at != null && (
@@ -107,6 +111,13 @@ export function LineChart({ x, series, format, height = 260, log, zero, label, m
   );
 }
 
+/** Stretches without gaps, as [first, last]. */
+function runs(v: (number | null)[]): [number, number][] {
+  const out: [number, number][] = [];
+  v.forEach((x, i) => { if (x == null) return; if (i && v[i - 1] != null) out[out.length - 1][1] = i; else out.push([i, i]); });
+  return out;
+}
+
 function logTicks(lo: number, hi: number): number[] {
   const all: number[] = [];
   for (let p = Math.floor(Math.log10(lo)); p <= Math.ceil(Math.log10(hi)); p++) for (const k of [1, 2, 5]) all.push(k * 10 ** p);
@@ -126,7 +137,7 @@ export function Columns({ bars, format, height = 200, label, color = "var(--viol
   const hi = Math.max(0, ...v), lo = Math.min(0, ...v), span = hi - lo || 1;
   const top = 20, bottom = 24 + (lo < 0 ? 14 : 0), H = height - top - bottom;
   const Y = (x: number) => top + ((hi - x) / span) * H;
-  const step = w / bars.length, bw = Math.min(56, step * 0.7);
+  const step = w / bars.length, bw = Math.min(30, step * 0.6);
   const roomy = step > 46, every = Math.max(1, Math.ceil(34 / step));
   return (
     <div ref={ref} className="chart" style={{ height }}>
@@ -138,7 +149,7 @@ export function Columns({ bars, format, height = 200, label, color = "var(--viol
               <g key={b.label}>
                 <title>{`${b.label}: ${b.value == null ? "sin dato" : format(b.value)}${b.note ? ` · ${b.note}` : ""}`}</title>
                 <rect x={i * step} y={0} width={step} height={height} fill="transparent" />
-                <rect x={x - bw / 2} y={y} width={bw} height={h} rx={Math.min(4, bw / 4)} fill={b.color ?? color} />
+                <rect x={x - bw / 2} y={y} width={bw} height={h} rx={2} fill={b.color ?? color} />
                 {roomy && b.value != null && <text x={x} y={v[i] >= 0 ? y - 6 : y + h + 14} textAnchor="middle" className="value">{format(b.value)}</text>}
                 {i % every === 0 && <text x={x} y={height - 6} textAnchor="middle" className="tick">{b.label}</text>}
               </g>
@@ -184,7 +195,7 @@ export function Heat({ rows, cols, format, top, onPick, label, ticks }: { rows: 
           onPointerMove={(e) => setAt(find(e))} onPointerDown={(e) => setAt(find(e))} onPointerLeave={() => setAt(null)} onClick={() => at && onPick?.(at[0], at[1])}>
           {rows.map((r, j) => (
             <g key={r.name} transform={`translate(0,${j * H})`}>
-              <text x={L - 10} y={H / 2 + 4} textAnchor="end" className="tick">{r.name.length > (L < 150 ? 16 : 26) ? `${r.name.slice(0, L < 150 ? 15 : 25)}…` : r.name}</text>
+              <text x={L - 10} y={H / 2 + 4} textAnchor="end" className="tick">{r.name.length > (L < 150 ? 15 : 26) ? `${r.name.slice(0, L < 150 ? 13 : 25)}…` : r.name}</text>
               {r.values.map((c, i) => c != null && <rect key={i} x={L + i * step} y={1} width={Math.max(0.5, step - gap + (gap ? 0 : 0.4))} height={H - 2} fill={c >= 0 ? "#4379ff" : "#e889da"} opacity={0.07 + 0.93 * Math.min(1, Math.abs(c) / top)} />)}
             </g>
           ))}

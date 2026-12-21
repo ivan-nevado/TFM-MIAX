@@ -18,20 +18,20 @@ const RIVALS: { name: string; v: [number, number, number]; ours?: boolean }[] = 
 export function ModelView({ meta }: { meta: Meta }) {
   const [t, setT] = useState(0);
   const a = meta.accuracy, M = MULTIPLES[t];
-  const lines = MULTIPLES.map((m, j) => ({ name: m.name, color: ["var(--violet)", "var(--cyan)", "#c04fb2"][j], values: a.byYear.map((y) => y.med[j]) }));
+  const lines = MULTIPLES.map((m, j) => ({ name: m.name, color: ["var(--violet)", "var(--cyan)", "#e07fd3"][j], values: a.byYear.map((y) => y.med[j]) }));
   const imp = [...a.importance].sort((x, y) => y.v[t] - x.v[t]);
   return (
     <div className="main-col">
       <header className="page-head"><div><h1>El modelo</h1><p>Cuánto se equivoca, dónde acierta más y qué no puede hacer.</p></div><Seg label="Múltiplo" value={t} onChange={setT} options={MULTIPLES.map((m, i) => ({ v: i, t: m.name }))} /></header>
       <section className="bt-verdict"><div><h2>En la mitad de los casos se desvía menos de un {pct(a.all[t], 0)} del precio de mercado</h2><p>Con el {M.long.toLowerCase()}, sobre {num(a.n)} valoraciones de {month(meta.months[0], true)} a {month(meta.months[meta.months.length - 1], true)}. Ninguna empresa entrenó el modelo que la valoró.</p></div></section>
       <div className="cards-2">
-        <Panel title="Frente a otras formas de valorar" note="Desviación mediana frente al mercado. Menos es mejor. La media del sector solo cubre las empresas con sector conocido; en esas mismas, este modelo falla todavía menos."><Rows bars={[...RIVALS].sort((x, y) => x.v[t] - y.v[t]).map((r) => ({ label: r.name, value: r.v[t], color: r.ours ? "var(--violet)" : "#c9c4e6" }))} format={(v) => pct(v)} /></Panel>
+        <Panel title="Frente a otras formas de valorar" note="Desviación mediana frente al mercado. Menos es mejor. La media del sector solo cubre las empresas con sector conocido; en esas mismas, este modelo falla todavía menos."><Rows bars={[...RIVALS].sort((x, y) => x.v[t] - y.v[t]).map((r) => ({ label: r.name, value: r.v[t], color: r.ours ? "var(--violet)" : "#ccd6e8" }))} format={(v) => pct(v)} /></Panel>
         <Panel title="En qué se fija" note="Cuánto mueve de media el múltiplo cada grupo de variables."><Rows bars={imp.map((x) => ({ label: CATEGORY[x.category].label, value: Math.exp(x.v[t]) - 1, note: CATEGORY[x.category].help }))} format={(v) => pct(v)} color="var(--blue)" /></Panel>
       </div>
       <Panel title="Su error a lo largo del tiempo" note="Desviación mediana de cada año." action={<Legend series={lines} />}><LineChart x={a.byYear.map((y) => y.year * 100 + 1)} series={lines} format={(v) => pct(v, 0)} height={240} label="Error por año" /></Panel>
       <div className="cards-2">
         <Panel title="Por tamaño de empresa" note="Las más pequeñas son las más difíciles de valorar."><Columns bars={a.bySize.map((s, i) => ({ label: ["Muy pequeñas", "Pequeñas", "Medianas", "Grandes", "Muy grandes"][i], value: s.med[t] }))} format={(v) => pct(v, 0)} label="Error por tamaño" height={220} /></Panel>
-        <Panel title="Por sector"><Rows bars={[...a.bySector].sort((x, y) => x.med[t] - y.med[t]).map((s) => ({ label: SECTOR_ES[meta.sectors[s.sector]], value: s.med[t], note: `${num(s.n)} valoraciones` }))} format={(v) => pct(v)} color="var(--cyan)" /></Panel>
+        <Panel title="Por sector"><Rows bars={[...a.bySector].filter((s) => meta.sectors[s.sector] !== "Sin clasificar").sort((x, y) => x.med[t] - y.med[t]).map((s) => ({ label: SECTOR_ES[meta.sectors[s.sector]], value: s.med[t], note: `${num(s.n)} valoraciones` }))} format={(v) => pct(v)} color="var(--blue)" /></Panel>
       </div>
       <Panel title="Qué hace y qué no">
         <div className="prose">

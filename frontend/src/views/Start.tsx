@@ -79,6 +79,8 @@ function useDebounced(v: string, ms: number) {
   return d;
 }
 
+const EXAMPLES = [["KO.N", "Coca-Cola"], ["AAPL.OQ", "Apple"], ["NVDA.OQ", "NVIDIA"], ["DIS.N", "Disney"], ["NKE.N", "Nike"]] as const;
+
 function SearchBase({ meta }: { meta: Meta }) {
   const [q, setQ] = useState("");
   const [at, setAt] = useState(0);
@@ -98,6 +100,7 @@ function SearchBase({ meta }: { meta: Meta }) {
           if (e.key === "ArrowUp") { e.preventDefault(); setAt((i) => Math.max(0, i - 1)); }
           if (e.key === "Enter" && hits[at]) open(hits[at]);
         }} />
+      {!q && <div className="chips examples"><span>Prueba con</span>{EXAMPLES.map(([id, n]) => <button key={id} type="button" className="chip" onClick={() => go(`/app/valorar?empresa=${encodeURIComponent(id)}`)}>{n}</button>)}</div>}
       {r.error && <Problem text={r.error} retry={r.retry} />}
       {hits.length > 0 && (
         <ul id="hits" className="hits" role="listbox">

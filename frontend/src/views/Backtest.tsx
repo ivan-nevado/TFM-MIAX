@@ -127,7 +127,7 @@ function Results({ meta, d, s, onSave }: { meta: Meta; d: Backtest; s: Strategy;
   const [log, setLog] = useState(true);
   const [side, setSide] = useState<"long" | "short">("long");
   const v = verdict(d, s.side);
-  const series: Series[] = [{ name: "Tu estrategia", color: "var(--violet)", values: grow(d.net), width: 2.8 }, { name: "Bolsa de EE. UU.", color: "var(--cyan)", values: grow(d.market) }, ...(s.side !== "ls" || countFilters(s.universe) ? [{ name: "Todas las filtradas", color: "#a9a3cc", values: grow(d.universe) }] : [])];
+  const series: Series[] = [{ name: "Tu estrategia", color: "var(--violet)", values: grow(d.net), width: 2.6, fill: true }, { name: "Bolsa de EE. UU.", color: "var(--cyan)", values: grow(d.market) }, ...(s.side !== "ls" || countFilters(s.universe) ? [{ name: "Todas las filtradas", color: "#9fb0c8", values: grow(d.universe) }] : [])];
   const Q = d.quantiles.length, show = s.side === "short" ? "short" : s.side === "long" ? "long" : side;
   const csv = () => download("backtest.csv", [["Mes", "Estrategia", "Antes de costes", "Baratas", "Caras", "Mercado", "Empresas"], ...d.months.map((m, i) => [String(m), d.net[i], d.gross[i], d.long[i], d.short[i], d.market[i], d.n[i]])]);
   return (
@@ -142,7 +142,7 @@ function Results({ meta, d, s, onSave }: { meta: Meta; d: Backtest; s: Strategy;
       </Panel>
       <div className="cards-2">
         <Panel title="¿Ordena bien el modelo?" note="Rentabilidad anual de cada grupo, de las más caras a las más baratas. Si acierta, sube de izquierda a derecha.">
-          <Columns bars={d.quantiles.map((q, i) => ({ label: i === 0 ? "Más caras" : i === Q - 1 ? "Más baratas" : String(i + 1), value: q.mean, color: i === Q - 1 ? "var(--violet)" : i === 0 ? "var(--pink)" : "#c9c4e6" }))} format={(x) => pct(x, Q > 10 ? 0 : 1)} label="Rentabilidad por grupo" height={230} />
+          <Columns bars={d.quantiles.map((q, i) => ({ label: i === 0 ? "Más caras" : i === Q - 1 ? "Más baratas" : String(i + 1), value: q.mean, color: i === Q - 1 ? "var(--violet)" : i === 0 ? "var(--pink)" : "#ccd6e8" }))} format={(x) => pct(x, Q > 10 ? 0 : 1)} label="Rentabilidad por grupo" height={230} />
         </Panel>
         <Panel title="Por qué las ve baratas o caras" note="Qué grupos de variables empujan el valor del modelo en cada lado, frente a la empresa media.">
           <Why meta={meta} d={d} />
@@ -197,7 +197,7 @@ function Book({ meta, rows, m }: { meta: Meta; rows: Holding[]; m: number }) {
 }
 
 // ---- combining strategies ---------------------------------------------------------------------
-const COLORS = ["var(--blue)", "var(--cyan)", "#2bb58a", "#c04fb2", "#8c86b3", "#1b7f9e"];
+const COLORS = ["var(--blue)", "var(--cyan)", "#2bb58a", "#e07fd3", "#8c86b3", "#1b7f9e"];
 const corr = (a: number[], b: number[]) => {
   const n = a.length, ma = a.reduce((s, v) => s + v, 0) / n, mb = b.reduce((s, v) => s + v, 0) / n;
   let x = 0, y = 0, z = 0;

@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { AuthError, confirm, forgot, register, resend, reset, signIn } from "../lib/auth.ts";
 import { Link, Mark, go } from "../ui/parts.tsx";
+import { Ribbon, type Band } from "../ui/Ribbon.tsx";
 
+const ART: Band[] = [{ points: [[-0.3, -0.1], [0.3, 0.15], [0.35, 0.65], [1.3, 1.1]], phase: -0.2, wide: 0.34 }, { points: [[-0.2, 0.1], [0.5, 0.2], [0.4, 0.8], [1.2, 1.2]], phase: 0.6, wide: 0.26, alpha: 0.5 }];
 type Step = "in" | "up" | "confirm" | "new" | "forgot" | "code";
 const RULE = "Al menos 8 caracteres, con mayúsculas, minúsculas y números.";
 const strong = (p: string) => p.length >= 8 && /[a-z]/.test(p) && /[A-Z]/.test(p) && /\d/.test(p);
@@ -45,7 +47,7 @@ export function Login({ first = "in" }: { first?: "in" | "up" }) {
   const action = { in: "Entrar", up: "Crear cuenta", confirm: "Confirmar y entrar", new: "Guardar y entrar", forgot: "Enviar el código", code: "Cambiar la contraseña" }[step];
   return (
     <div className="login">
-      <div className="login-art" aria-hidden="true"><i /><i /><i /><i /><i /></div>
+      <div className="login-art" aria-hidden="true"><Ribbon bands={ART} /></div>
       <main>
         <Link to="/" className="brand"><Mark />Relval</Link>
         <form onSubmit={submit}>

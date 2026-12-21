@@ -490,7 +490,7 @@ function Changes({ edits, company, F, setEdits, v, v0, name, onPick }: { edits: 
 
 // ---- context --------------------------------------------------------------------------------
 function History({ firm, t, month: m, onMonth }: { firm: Firm; t: number; month: number; onMonth?: (m: number) => void }) {
-  const series = [{ name: "Mercado", color: "var(--cyan)", values: firm.actual[t], width: 2 }, { name: "Modelo", color: "var(--violet)", values: firm.model[t], width: 2.5 }];
+  const series = [{ name: "Mercado", color: "var(--cyan)", values: firm.actual[t], width: 2 }, { name: "Modelo", color: "var(--violet)", values: firm.model[t], width: 2.5, fill: true }];
   return (
     <Panel title="Su historia" note={`${MULTIPLES[t].name} que pagó el mercado y el que daba el modelo cada mes, siempre sin haber visto a la empresa.`} action={<Legend series={series} />}>
       <LineChart x={firm.months} series={series} format={mult} label={`${MULTIPLES[t].name} de mercado y del modelo`} mark={firm.months.indexOf(m)} onPick={onMonth && ((i) => onMonth(firm.months[i]))} extra={(i) => <em>{firm.eps[t][i] > 0 ? "Barata" : "Cara"}: {spct(firm.eps[t][i], 0)}</em>} />
