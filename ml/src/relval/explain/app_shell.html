@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Explicabilidad M6a</title>
+<style>
+:root { color-scheme: light dark; --bg: #f6f6f4; --bar: #ffffff; --border: #e2e2e0; --text: #191919; --muted: #666; --accent: #257de0; }
+@media (prefers-color-scheme: dark) { :root { --bg: #111; --bar: #191919; --border: #333; --text: #efefef; --muted: #9c9c9c; --accent: #338ced; } }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: var(--bg); color: var(--text); font: 14px system-ui, -apple-system, "Segoe UI", sans-serif; }
+nav { display: flex; align-items: center; gap: 6px; padding: 8px 16px; background: var(--bar); border-bottom: 1px solid var(--border); }
+nav b { margin-right: 14px; }
+nav button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--text); cursor: pointer; }
+nav button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+nav span { margin-left: auto; color: var(--muted); font-size: 12px; }
+iframe { flex: 1; border: 0; width: 100%; }
+</style>
+</head>
+<body>
+<nav role="tablist">
+  <b>Explicabilidad · M6a</b>
+  <button role="tab" id="t-empresa" aria-selected="true">Empresa y mes</button>
+  <button role="tab" id="t-grupos" aria-selected="false">Grupos (agregado)</button>
+  <span>Solo en este equipo (127.0.0.1) · datos con licencia</span>
+</nav>
+<iframe id="frame" title="Contenido"></iframe>
+<script>
+const frame = document.getElementById("frame");
+const tabs = { empresa: document.getElementById("t-empresa"), grupos: document.getElementById("t-grupos") };
+function show(name) {
+  for (const k in tabs) tabs[k].setAttribute("aria-selected", k === name);
+  if (!frame.src.endsWith("/" + name)) frame.src = "/" + name;
+  history.replaceState(null, "", "#" + name);
+}
+for (const k in tabs) tabs[k].onclick = () => show(k);
+show(location.hash === "#grupos" ? "grupos" : "empresa");
+</script>
+</body>
+</html>

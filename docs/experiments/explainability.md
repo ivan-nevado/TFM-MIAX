@@ -12,6 +12,10 @@ Scripts:
 - `scripts/explain_validate.py` runs the validation below;
 - `scripts/explain_groups.py` builds the explanations by group (section 5) and the local page `reports/explain/grupos.html`.
 
+`python scripts/explain_app.py` serves both views at http://127.0.0.1:8765 (local only, licensed data): one firm-month
+(company and month drop-downs, the three multiples, history and "what would have to change") and the groups page.
+Code: `ml/src/relval/explain/app.py`, `app_shell.html`, `firm_app.html`; tests: `ml/tests/test_explain_app.py`.
+
 Example notebooks: `notebooks/explicabilidad_m6a.ipynb` (one firm), `notebooks/explicabilidad_grupos.ipynb` (groups).
 
 ## 1. Contributions of each input
