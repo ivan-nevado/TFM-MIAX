@@ -68,6 +68,21 @@ def build_panel(sample: pd.DataFrame, targets) -> Panel:
     return Panel(X, np.where(np.isfinite(ind), ind, 0).astype(np.int64), firm.astype(np.int32), month, y, hist, ids)
 
 
+def resolve_params(cfg) -> None:
+    """Fill ``nn_pool.params_by_target`` from the search named in ``nn_pool.params_from`` (its
+    ``chosen.yaml``), so that search and training can be chained without editing a config. The values
+    used end up in the run's manifest, which stores the config."""
+    import yaml
+
+    block = cfg.data.get("nn_pool") or {}
+    if "params_by_target" in block or "params_from" not in block:
+        return
+    f = cfg.path("reports") / block["params_from"] / "chosen.yaml"
+    if not f.exists():
+        raise SystemExit(f"{f} not found: run the search {block['params_from']} first")
+    block["params_by_target"] = yaml.safe_load(f.read_text(encoding="utf-8"))["nn_pool"]["params_by_target"]
+
+
 # ---- inputs -----------------------------------------------------------------------------------
 def scale_inputs(X: np.ndarray, fit: np.ndarray, how: str) -> np.ndarray:
     """Gap-free inputs plus one missing indicator per input with gaps. ``winsor``: clip at the 1st/99th

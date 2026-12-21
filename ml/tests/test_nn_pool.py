@@ -115,3 +115,28 @@ def test_search_configs_have_the_gbm_budget_and_months():
         configs = tune_nn.sample_configs(kind, tc["n_configs"], tc["seed"], tc["space"])
         assert len(configs) == 32 == gbm["n_configs"] + 2 and tc["months"] == gbm["months"]
         assert configs == tune_nn.sample_configs(kind, 32, tc["seed"], tc["space"])
+
+
+def test_training_takes_the_settings_of_the_search_and_predicts_every_firm_once(tmp_path):
+    pytest.importorskip("torch")
+    import yaml
+
+    from relval.models.runner import run_month
+    from relval.models.specs import SPECS
+
+    cfg = load_config("experiments/e8_mlp_tuned.yaml", root=ROOT)
+    cfg.data["paths"] = {**(cfg.data.get("paths") or {}), "reports": str(tmp_path)}
+    with pytest.raises(SystemExit):
+        nnp.resolve_params(cfg)  # the search has not run
+    f = tmp_path / "experiments" / "e8_mlp_tune" / "chosen.yaml"
+    f.parent.mkdir(parents=True)
+    f.write_text(yaml.safe_dump({"nn_pool": {"params_by_target": {"lnm2b": _c("mlp", window=2)}}}))
+    nnp.resolve_params(cfg)
+    s = _sample(months=2)
+    month = s[s["date"] == DATE]
+    ctx = {"panel": nnp.build_panel(s, ["lnm2b"])}
+    pred = run_month(SPECS["MLPT_lnm2b"], month, cfg.data, 3, ctx).pred
+    assert len(pred) == len(month) and pred["id"].is_unique
+    truth = pred.merge(month[["id", "lnm2b"]], on="id")
+    assert np.allclose(truth["y"], truth["lnm2b"])  # predictions sit on the right firm
+    assert np.corrcoef(pred["yhat"], pred["y"])[0, 1] > 0.6

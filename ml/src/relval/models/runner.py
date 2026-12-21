@@ -475,6 +475,7 @@ def train_models(cfg, models: list[str], seeds: list[int] | None = None, years: 
                  force: bool = False, log=print) -> dict[str, int]:  # fmt: skip
     """Train the given models. Resumable: a (model, seed, year) with a predictions file is skipped."""
     years = years or cfg.years()
+    nn_pool.resolve_params(cfg)  # extensions E8b / E9b: settings chosen by the search
     sample = None
     written: dict[str, int] = {}
     for name in models:

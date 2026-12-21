@@ -21,5 +21,8 @@ CMD="set -e; aws s3 cp s3://$BUCKET/code/$SHA.tgz /tmp/code.tgz --only-show-erro
 set -- --job-name "$NAME" --job-queue relval-dev-training --job-definition "${JOB_DEF:-relval-dev-pipeline:11}" \
   --container-overrides "{\"command\":[\"sh\",\"-c\",\"$CMD\"],\"environment\":[$ENVS]}"
 [ "$N" -ge 2 ] && set -- "$@" --array-properties "size=$N"
-[ -n "$DEP" ] && set -- "$@" --depends-on "jobId=$DEP"
+if [ -n "$DEP" ]; then  # one job id, or several separated by commas
+  set -- "$@" --depends-on
+  for d in $(echo "$DEP" | tr "," " "); do set -- "$@" "jobId=$d"; done
+fi
 aws batch submit-job "$@" --query jobId --output text

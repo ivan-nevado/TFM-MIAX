@@ -1,0 +1,32 @@
+# E9 recurrent network, step 2. The network with the settings chosen by e9_lstm_tune, on the 360 months, headline seed.
+# Written on 2026-12-21, before the search had finished: nothing here depends on its result.
+extends: _common.yaml
+run_name: experiments/e9_lstm_tuned
+
+experiment:
+  id: e9_lstm_tuned
+  family: E9 recurrent network
+  title: Recurrent network with the settings and training window chosen on validation
+  hypothesis: >
+    It should beat the one-month LSTM of e9_lstm. If the firm's history matters, it should also beat
+    the tuned dense network (e8_mlp_tuned).
+  reading_rule: >
+    Fixed before the search finished. Per target and reference, the team's rule on the headline seed
+    (CI below zero, pooled difference negative and larger than the reference's five-seed spread), on
+    all months and without the 36 search months. A target where it beats a GBM is repeated on the
+    five seeds before being called an improvement.
+  baseline: replication
+  extra_baselines: [experiments/e1_l1_5s, experiments/e6_gbm_tuned_5s, experiments/e9_lstm, experiments/e8_mlp_tuned]
+  search_months: ["1990-06", "1991-04", "1992-02", "1992-12", "1993-10", "1994-08", "1995-06", "1996-04", "1997-02", "1997-12", "1998-10", "1999-08", "2000-06", "2001-04", "2002-02", "2002-12", "2003-10", "2004-08", "2005-06", "2006-04", "2007-02", "2007-12", "2008-10", "2009-08", "2010-06", "2011-04", "2012-02", "2012-12", "2013-10", "2014-08", "2015-06", "2016-04", "2017-02", "2017-12", "2018-10", "2019-08"]
+  models: [LSTMT_lnm2b, LSTMT_lnv2a, LSTMT_lnv2s]
+  compare_to:
+    LSTMT_lnm2b: [ML_lnm2b, LSTM_lnm2b, MLPT_lnm2b]
+    LSTMT_lnv2a: [ML_lnv2a, LSTM_lnv2a, MLPT_lnv2a]
+    LSTMT_lnv2s: [ML_lnv2s, LSTM_lnv2s, MLPT_lnv2s]
+
+nn_pool:
+  params_from: experiments/e9_lstm_tune   # chosen.yaml of the search; the values used are in the manifest
+  n_ens: 1                              # one network per model, as one GBM per model
+
+gbm:
+  save_shap: false
