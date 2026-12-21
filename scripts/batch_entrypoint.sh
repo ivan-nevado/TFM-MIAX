@@ -57,7 +57,8 @@ case "$STAGE" in
     sync_down "${ART}/predictions/${RUN}" "data/predictions/${RUN}"
     # E8b / E9b train with the settings their search chose
     aws s3 sync "${ART}/reports/experiments" reports/experiments --only-show-errors --exclude "*" --include "*_tune/chosen.yaml"
-    relval train --config "$CONFIG" --group "$GROUP" --years "${START}-${END}"
+    # RELVAL_SEEDS (comma-separated) splits a run of several seeds into jobs that fit the time limit
+    relval train --config "$CONFIG" --group "$GROUP" --years "${START}-${END}" ${RELVAL_SEEDS:+--seeds "$RELVAL_SEEDS"}
     sync_up "data/predictions/${RUN}" "${ART}/predictions/${RUN}"
     sync_up "data/artifacts/${RUN}" "${ART}/artifacts/${RUN}"
     ;;
