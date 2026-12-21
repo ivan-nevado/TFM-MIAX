@@ -1,0 +1,200 @@
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { month as monthName, num } from "../lib/format.ts";
+
+export function useWidth<T extends HTMLElement>(): [React.RefObject<T>, number] {
+  const ref = useRef<T>(null);
+  const [w, set] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const o = new ResizeObserver(([e]) => set(Math.round(e.contentRect.width)));
+    o.observe(el);
+    return () => o.disconnect();
+  }, []);
+  return [ref, w];
+}
+
+export function niceTicks(lo: number, hi: number, n = 5): number[] {
+  if (!(hi > lo)) return [lo];
+  const raw = (hi - lo) / n, p = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((k) => k * p).find((s) => s >= raw)!;
+  const out: number[] = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-6; v += step) out.push(Math.abs(v) < step * 1e-6 ? 0 : v);
+  return out;
+}
+
+export interface Series { name: string; color: string; values: (number | null)[]; width?: number; dash?: string; area?: boolean }
+interface LineProps {
+  x: number[]; series: Series[]; format: (v: number) => string; height?: number; log?: boolean; zero?: boolean;
+  label: string; mark?: number; onPick?: (i: number) => void; extra?: (i: number) => ReactNode;
+}
+
+/** Lines over months (yyyymm) with a shared crosshair and tooltip. */
+export function LineChart({ x, series, format, height = 260, log, zero, label, mark, onPick, extra }: LineProps) {
+  const [ref, w] = useWidth<HTMLDivElement>();
+  const [at, setAt] = useState<number | null>(null);
+  const clip = useId();
+  const vals = series.flatMap((s) => s.values.filter((v): v is number => v != null && (!log || v > 0)));
+  const T = (v: number) => (log ? Math.log(v) : v);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+  const pad = (T(hi) - T(lo)) * 0.06 || Math.abs(T(hi)) * 0.1 || 1;
+  const y0 = T(lo) - (zero && lo === 0 ? 0 : pad), y1 = T(hi) + (zero && hi === 0 ? 0 : pad);
+  const ticks = log ? logTicks(lo, hi) : niceTicks(y0, y1, 4).filter((t) => t >= y0 && t <= y1);
+  const short = (v: number) => format(v).replace(/,(\d*?)0+(?=\D|$)/, (_m, d: string) => (d ? `,${d}` : ""));
+  const left = 12 + Math.max(...ticks.map((t) => short(t).length)) * 6.6, right = 10, top = 10, bottom = 24;
+  const X = (i: number) => left + (x.length < 2 ? 0.5 : i / (x.length - 1)) * (w - left - right);
+  const Y = (v: number) => top + (1 - (T(v) - y0) / (y1 - y0)) * (height - top - bottom);
+  const path = (v: (number | null)[]) => {
+    let d = "", pen = false;
+    v.forEach((p, i) => {
+      if (p == null || (log && p <= 0)) { pen = false; return; }
+      d += `${pen ? "L" : "M"}${X(i).toFixed(1)},${Y(p).toFixed(1)}`;
+      pen = true;
+    });
+    return d;
+  };
+  const years = x.map((m, i) => ({ y: Math.floor(m / 100), i })).filter((d, i, a) => i === 0 || d.y !== a[i - 1].y)
+    .filter((_, k, a) => k > 0 || a.length < 2 || X(a[1].i) - X(a[0].i) > 44);
+  const shown = years.filter((d) => X(d.i) <= w - right + 1);
+  const every = Math.max(1, Math.ceil(shown.length / Math.max(2, Math.floor((w - left) / 52))));
+  const move = (e: React.PointerEvent) => {
+    const b = e.currentTarget.getBoundingClientRect();
+    const i = Math.round(((e.clientX - b.left - left) / (w - left - right)) * (x.length - 1));
+    setAt(Math.max(0, Math.min(x.length - 1, i)));
+  };
+  if (!vals.length) return <p className="quiet">No hay datos para dibujar.</p>;
+  return (
+    <div ref={ref} className="chart" style={{ height }}>
+      {w > 0 && (
+        <svg width={w} height={height} role="img" aria-label={label} onPointerMove={move} onPointerDown={move} onPointerLeave={() => setAt(null)}
+          onClick={() => at != null && onPick?.(at)} style={{ cursor: onPick ? "pointer" : "crosshair", touchAction: "pan-y" }}>
+          <defs><clipPath id={clip}><rect x={left} y={0} width={Math.max(0, w - left - right + 4)} height={height - bottom + 1} /></clipPath></defs>
+          {ticks.map((t) => (
+            <g key={t}>
+              <line x1={left} x2={w - right} y1={Y(t)} y2={Y(t)} className={t === 0 && !log ? "axis" : "grid"} />
+              <text x={left - 8} y={Y(t) + 4} textAnchor="end" className="tick">{short(t)}</text>
+            </g>
+          ))}
+          {shown.filter((_, k) => k % every === 0).map((d) => <text key={d.y} x={X(d.i)} y={height - 6} className="tick" textAnchor={d.i === 0 ? "start" : X(d.i) > w - 26 ? "end" : "middle"}>{d.y}</text>)}
+          <g clipPath={`url(#${clip})`}>
+            {series.filter((s) => s.area).map((s) => (
+              <path key={`a${s.name}`} d={`${path(s.values)}L${X(x.length - 1)},${Y(zero ? 0 : lo)}L${X(0)},${Y(zero ? 0 : lo)}Z`} fill={s.color} opacity={0.18} />
+            ))}
+            {series.map((s) => <path key={s.name} d={path(s.values)} fill="none" stroke={s.color} strokeWidth={s.width ?? 2} strokeDasharray={s.dash} strokeLinejoin="round" />)}
+          </g>
+          {mark != null && at == null && <line x1={X(mark)} x2={X(mark)} y1={top} y2={height - bottom} className="mark" />}
+          {at != null && (
+            <g>
+              <line x1={X(at)} x2={X(at)} y1={top} y2={height - bottom} className="mark" />
+              {series.map((s) => s.values[at] != null && <circle key={s.name} cx={X(at)} cy={Y(s.values[at]!)} r={4} fill={s.color} stroke="#fff" strokeWidth={2} />)}
+            </g>
+          )}
+        </svg>
+      )}
+      {at != null && (
+        <div className="tip" style={X(at) > w / 2 ? { right: w - X(at) + 12 } : { left: X(at) + 12 }}>
+          <strong>{monthName(x[at])}</strong>
+          {series.map((s) => (
+            <span key={s.name}><i style={{ background: s.color }} />{s.name}<b>{s.values[at] == null ? "–" : format(s.values[at]!)}</b></span>
+          ))}
+          {extra?.(at)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function logTicks(lo: number, hi: number): number[] {
+  const all: number[] = [];
+  for (let p = Math.floor(Math.log10(lo)); p <= Math.ceil(Math.log10(hi)); p++) for (const k of [1, 2, 5]) all.push(k * 10 ** p);
+  const inside = all.filter((v) => v >= lo * 0.98 && v <= hi * 1.02);
+  return inside.length >= 2 ? inside : niceTicks(lo, hi, 3).filter((v) => v > 0);
+}
+
+export function Legend({ series }: { series: { name: string; color: string }[] }) {
+  return <div className="legend">{series.map((s) => <span key={s.name}><i style={{ background: s.color }} />{s.name}</span>)}</div>;
+}
+
+export interface Bar { label: string; value: number | null; color?: string; note?: string }
+/** Vertical bars around zero, with the value written on each when there is room. */
+export function Columns({ bars, format, height = 200, label, color = "var(--violet)" }: { bars: Bar[]; format: (v: number) => string; height?: number; label: string; color?: string }) {
+  const [ref, w] = useWidth<HTMLDivElement>();
+  const v = bars.map((b) => b.value ?? 0);
+  const hi = Math.max(0, ...v), lo = Math.min(0, ...v), span = hi - lo || 1;
+  const top = 20, bottom = 24 + (lo < 0 ? 14 : 0), H = height - top - bottom;
+  const Y = (x: number) => top + ((hi - x) / span) * H;
+  const step = w / bars.length, bw = Math.min(56, step * 0.7);
+  const roomy = step > 46, every = Math.max(1, Math.ceil(34 / step));
+  return (
+    <div ref={ref} className="chart" style={{ height }}>
+      {w > 0 && (
+        <svg width={w} height={height} role="img" aria-label={label}>
+          {bars.map((b, i) => {
+            const x = i * step + step / 2, y = Y(Math.max(0, v[i])), h = Math.max(1, Math.abs(Y(0) - Y(v[i])));
+            return (
+              <g key={b.label}>
+                <title>{`${b.label}: ${b.value == null ? "sin dato" : format(b.value)}${b.note ? ` · ${b.note}` : ""}`}</title>
+                <rect x={i * step} y={0} width={step} height={height} fill="transparent" />
+                <rect x={x - bw / 2} y={y} width={bw} height={h} rx={Math.min(4, bw / 4)} fill={b.color ?? color} />
+                {roomy && b.value != null && <text x={x} y={v[i] >= 0 ? y - 6 : y + h + 14} textAnchor="middle" className="value">{format(b.value)}</text>}
+                {i % every === 0 && <text x={x} y={height - 6} textAnchor="middle" className="tick">{b.label}</text>}
+              </g>
+            );
+          })}
+          <line x1={0} x2={w} y1={Y(0)} y2={Y(0)} className="axis" />
+        </svg>
+      )}
+    </div>
+  );
+}
+
+/** Horizontal bars for long names. */
+export function Rows({ bars, format, max, color = "var(--violet)" }: { bars: Bar[]; format: (v: number) => string; max?: number; color?: string }) {
+  const m = max ?? Math.max(...bars.map((b) => Math.abs(b.value ?? 0)), 1e-9);
+  return (
+    <div className="rows">
+      {bars.map((b) => (
+        <div key={b.label} title={b.note}>
+          <span>{b.label}</span>
+          <div className="track"><i style={{ width: `${(Math.abs(b.value ?? 0) / m) * 100}%`, background: b.color ?? color }} /></div>
+          <b>{b.value == null ? "–" : format(b.value)}</b>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Year by month returns; blue for gains, pink for losses, stronger the larger. */
+export function MonthGrid({ months, values }: { months: number[]; values: (number | null)[] }) {
+  const by = new Map<number, (number | null)[]>();
+  months.forEach((m, i) => {
+    const y = Math.floor(m / 100);
+    if (!by.has(y)) by.set(y, Array(12).fill(null));
+    by.get(y)![(m % 100) - 1] = values[i];
+  });
+  const top = Math.max(0.01, [...values].filter((v): v is number => v != null).map(Math.abs).sort((a, b) => a - b)[Math.floor(values.length * 0.95)] ?? 0.05);
+  const shade = (v: number) => {
+    const k = Math.min(1, Math.abs(v) / top);
+    return v >= 0 ? `rgba(67,121,255,${0.08 + k * 0.72})` : `rgba(246,164,236,${0.18 + k * 0.82})`;
+  };
+  return (
+    <div className="scroll">
+      <table className="month-grid">
+        <thead><tr><th scope="col">Año</th>{["E", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"].map((m, i) => <th key={i} scope="col">{m}</th>)}<th scope="col">Total</th></tr></thead>
+        <tbody>
+          {[...by.entries()].reverse().map(([y, r]) => {
+            const t = r.reduce<number>((a, v) => a * (1 + (v ?? 0)), 1) - 1;
+            return (
+              <tr key={y}>
+                <th scope="row">{y}</th>
+                {r.map((v, i) => <td key={i} style={v == null ? undefined : { background: shade(v) }}>{v == null ? "" : num(v * 100, 1)}</td>)}
+                <td className="total">{num(t * 100, 1)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}

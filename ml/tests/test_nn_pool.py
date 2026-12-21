@@ -43,7 +43,15 @@ def _setup():
 
 
 def _c(kind: str, **kw) -> dict:
-    return {**tune_nn.BASE[kind], "window": 8, "hidden": 16, "align": True, "finetune": True, "decay": 0.95, **kw}
+    return {
+        **tune_nn.BASE[kind],
+        "window": 8,
+        "hidden": 16,
+        "align": True,
+        "finetune": True,
+        "decay": 0.95,
+        **kw,
+    }
 
 
 def test_no_row_of_a_test_or_validation_firm_trains_in_any_month():

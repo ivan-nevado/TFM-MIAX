@@ -19,7 +19,7 @@ from joblib import Parallel, delayed
 from relval.features import clusters
 from relval.features.registry import FEATURES
 from relval.io import read_parquet, read_partitioned, write_parquet
-from relval.models import window
+from relval.models import nn_pool, rnn, window
 from relval.models.benchmarks import bg, hp, rrv
 from relval.models.benchmarks.bl import BL_FEATURES, bl_features, ols_fit_predict
 from relval.models.benchmarks.ind import predict_ind
@@ -28,11 +28,10 @@ from relval.models.cart import fit_predict_cart
 from relval.models.cb import cb_cfg, fit_predict_catboost
 from relval.models.gbm import fit_gbm, gbm_cfg_for
 from relval.models.lasso import design_matrix, fit_predict_lasso
-from relval.models import nn_pool, rnn
 from relval.models.mlp import fit_predict_mlp, mlp_cfg
 from relval.models.rf import fit_predict_rf, rf_cfg
-from relval.models.xgb import fit_predict_xgboost, xgb_cfg
 from relval.models.specs import BASE_MODELS, SPECS, ModelSpec
+from relval.models.xgb import fit_predict_xgboost, xgb_cfg
 from relval.splits.blocks import add_blocks, firm_blocks, roles
 from relval.targets.multiples import target_values, to_equity_value, valuation_error
 

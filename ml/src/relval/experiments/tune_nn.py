@@ -107,7 +107,9 @@ def summarize(res: pd.DataFrame, configs: list[dict], out, log=print) -> dict:
     base = s[s["config"] == 0].set_index("target")["val_med_abs_eps"]
     s["delta_vs_config0"] = s["val_med_abs_eps"] - s["target"].map(base)
     s["rank"] = s.groupby("target")["val_med_abs_eps"].rank(method="first").astype(int)
-    s = s.merge(pd.DataFrame(configs).reset_index(names="config"), on="config").sort_values(["target", "rank"])
+    s = s.merge(pd.DataFrame(configs).reset_index(names="config"), on="config").sort_values(
+        ["target", "rank"]
+    )
     write_table(s, out, "tuning_summary", ".4f")
     best = s[s["rank"] == 1].set_index("target")["config"]
     chosen = {t: {"config": int(i), **configs[int(i)]} for t, i in best.items()}

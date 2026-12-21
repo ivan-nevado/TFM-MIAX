@@ -43,7 +43,9 @@ class Panel:
     ids: np.ndarray  # firm code -> id
 
     def bounds(self, first: int, last: int) -> tuple[int, int]:
-        return int(np.searchsorted(self.month, first, "left")), int(np.searchsorted(self.month, last, "right"))
+        return int(np.searchsorted(self.month, first, "left")), int(
+            np.searchsorted(self.month, last, "right")
+        )
 
 
 def month_code(date) -> int:
@@ -65,7 +67,9 @@ def build_panel(sample: pd.DataFrame, targets) -> Panel:
         for k in range(MAX_STEPS)
     ], axis=1).astype(np.int32)  # fmt: skip
     y = {t: target_values(s, t).to_numpy(dtype=np.float32) for t in targets}
-    return Panel(X, np.where(np.isfinite(ind), ind, 0).astype(np.int64), firm.astype(np.int32), month, y, hist, ids)
+    return Panel(
+        X, np.where(np.isfinite(ind), ind, 0).astype(np.int64), firm.astype(np.int32), month, y, hist, ids
+    )
 
 
 def resolve_params(cfg) -> None:
@@ -100,7 +104,11 @@ def scale_inputs(X: np.ndarray, fit: np.ndarray, how: str) -> np.ndarray:
             pos = np.searchsorted(ref, X[ok, j], "left") + np.searchsorted(ref, X[ok, j], "right")
             out[ok, j] = pos / len(ref) - 1.0
         else:
-            lo, hi, med = ref[int(0.01 * (len(ref) - 1))], ref[int(np.ceil(0.99 * (len(ref) - 1)))], ref[len(ref) // 2]
+            lo, hi, med = (
+                ref[int(0.01 * (len(ref) - 1))],
+                ref[int(np.ceil(0.99 * (len(ref) - 1)))],
+                ref[len(ref) // 2],
+            )
             v = np.where(ok, np.clip(X[:, j], lo, hi), med)
             sd = v[fit].std()
             if sd > 0:
@@ -251,7 +259,7 @@ def fit_predict_pool(
     Z = scale_inputs(p.X[used], fit, c["scale"])
     Zt = torch.from_numpy(np.concatenate([Z, np.zeros((1, Z.shape[1]), np.float32)]))  # last row: no record
     pos = np.full(H.shape, len(used), dtype=np.int64)
-    pos[H >= 0] = inv[len(model_rows):]
+    pos[H >= 0] = inv[len(model_rows) :]
     pos_t = torch.from_numpy(pos)
     ind_t = torch.nn.functional.one_hot(torch.from_numpy(p.ind[model_rows]), N_IND).float()
 
@@ -278,7 +286,9 @@ def fit_predict_pool(
         best, s = _train(net, batch, yt, wt, i_tr, i_va, c, seed + 7919 * e, lr, budget)
         if c["finetune"] and int(c["window"]) > 1:  # then month t alone, kept only if validation improves
             ft = {"max_steps": 300, "eval_every": 10, "patience": 10}
-            _train(net, batch, yt, torch.ones_like(wt), i_now, i_va, c, seed + 7919 * e + 1, lr / 10, ft, best)
+            _train(
+                net, batch, yt, torch.ones_like(wt), i_now, i_va, c, seed + 7919 * e + 1, lr / 10, ft, best
+            )
         with torch.no_grad():
             preds.append(net(*batch(i_out)).numpy().astype(float))
         n_steps.append(s)

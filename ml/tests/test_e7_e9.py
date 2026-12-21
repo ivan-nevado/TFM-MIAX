@@ -103,8 +103,8 @@ def test_models_predict_every_firm_once_learn_and_repeat(model):
 
 
 def test_models_are_extension_models_the_replication_never_trains():
-    from relval.pipelines.cli import GROUP_ORDER
     from relval.models.specs import models_in_groups
+    from relval.pipelines.cli import GROUP_ORDER
 
     for t in ("lnm2b", "lnv2a", "lnv2s"):
         for prefix in ("XGB", "MLP", "LSTM"):
@@ -151,7 +151,18 @@ def test_sequence_inputs_are_aligned_by_firm_and_month_and_hold_inputs_only():
     assert np.allclose(X[:, 2], month[rnn.NUMERIC].to_numpy(), equal_nan=True)
     cols = set(rnn.history_columns())
     assert cols == {"id", *rnn.NUMERIC}
-    assert not cols & {"M", "B", "A", "S", "D", "lnm2b", "lnv2a", "lnv2s", "date", "origen"}  # no target, price or value
+    assert not cols & {
+        "M",
+        "B",
+        "A",
+        "S",
+        "D",
+        "lnm2b",
+        "lnv2a",
+        "lnv2s",
+        "date",
+        "origen",
+    }  # no target, price or value
 
 
 def test_sequence_statistics_come_from_the_training_firms_only():
@@ -194,6 +205,8 @@ def test_e7_e9_configs_are_valid_and_compare_with_the_right_references():
     # (the pair LSTM vs replication/MLP_* is also listed; the replication has no MLP_* predictions, so
     # `relval compare` logs "predictions missing" and skips it)
     # MLP is compared with the three GBMs only, never with itself
-    mlp_pairs = {(c.run_name, b) for c, m, b, _ in compare.comparison_pairs(exps["e8_mlp"], base) if m == "MLP_lnm2b"}
+    mlp_pairs = {
+        (c.run_name, b) for c, m, b, _ in compare.comparison_pairs(exps["e8_mlp"], base) if m == "MLP_lnm2b"
+    }
     assert mlp_pairs == {("replication", "ML_lnm2b"), ("experiments/e1_l1_5s", "ML_lnm2b"),
                          ("experiments/e6_gbm_tuned_5s", "ML_lnm2b")}  # fmt: skip

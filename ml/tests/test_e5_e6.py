@@ -262,7 +262,8 @@ def test_e1_to_e4_comparisons_are_unchanged_and_new_ones_add_the_l1_reference():
             # (E9 against E8, the one pair whose baseline model is not a GBM)
             gbm_refs = ("experiments/e1_l1_5s", "experiments/e6_gbm_tuned_5s")
             assert extra and all(
-                (r in gbm_refs and b.startswith("ML_")) or (r == "experiments/e8_mlp" and b.startswith("MLP_"))
+                (r in gbm_refs and b.startswith("ML_"))
+                or (r == "experiments/e8_mlp" and b.startswith("MLP_"))
                 or (r == "experiments/e9_lstm" and b.startswith("LSTM_"))
                 or (r == "experiments/e8_mlp_tuned" and b.startswith("MLPT_"))
                 for r, _, b, _ in extra
