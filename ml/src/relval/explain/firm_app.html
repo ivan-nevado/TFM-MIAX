@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Explicabilidad por empresa y mes · M6a</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-0: #f6f6f4; --surface-1: #ffffff; --border: #e2e2e0; --grid: #ececea;
+  --text-primary: #191919; --text-secondary: #666666; --neutral: #b9b9b6; --mid: #efefef;
+  --up: #257de0; --down: #ec4647; --accent: #257de0; --s2: #f47230; --s3: #00b894;
+}
+@media (prefers-color-scheme: dark) {
+  .viz-root {
+    color-scheme: dark;
+    --surface-0: #111111; --surface-1: #191919; --border: #333333; --grid: #2a2a2a;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --neutral: #5c5c5c; --mid: #383838;
+    --up: #338ced; --down: #eb6263; --accent: #338ced; --s2: #e76624; --s3: #00a888;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.viz-root { background: var(--surface-0); color: var(--text-primary); min-height: 100vh; padding: 16px 24px 48px; }
+h1 { font-size: 20px; margin: 0 0 2px; }
+h2 { font-size: 16px; margin: 0 0 4px; }
+.sub, .note { color: var(--text-secondary); font-size: 13px; }
+.note { margin: 4px 0 0; }
+.controls { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: end; margin: 12px 0; padding: 12px 14px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; }
+.controls label { display: flex; flex-direction: column; font-size: 12px; color: var(--text-secondary); gap: 3px; position: relative; }
+select, input[type=search], button.btn { font: inherit; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); }
+input[type=search] { width: 320px; }
+button.btn { cursor: pointer; }
+button.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.btn:disabled { opacity: .5; cursor: default; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.seg button { font: inherit; padding: 5px 12px; border: 0; border-right: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); cursor: pointer; }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed=true] { background: var(--accent); color: #fff; }
+.cards3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 0 0 16px; }
+@media (max-width: 900px) { .cards3 { grid-template-columns: 1fr; } }
+.vcard { text-align: left; font: inherit; color: inherit; background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; cursor: pointer; }
+.vcard[aria-pressed=true] { border: 2px solid var(--accent); padding: 9px 13px; }
+.vcard .v { font-size: 24px; font-weight: 600; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin: 0 0 16px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 0 0 16px; }
+.kpi { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; }
+.kpi .v { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kpi .l { font-size: 12px; color: var(--text-secondary); }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 1100px) { .row2 { grid-template-columns: 1fr; } }
+.table-wrap { overflow: auto; margin-top: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+th, td { padding: 5px 8px; border-bottom: 1px solid var(--grid); text-align: right; white-space: nowrap; }
+th { color: var(--text-secondary); font-weight: 600; }
+th:first-child, td:first-child, td.l, th.l { text-align: left; white-space: normal; }
+.pos { color: var(--up); } .neg { color: var(--down); }
+svg text { fill: var(--text-primary); font-size: 12px; }
+svg .muted { fill: var(--text-secondary); }
+#tip { position: fixed; pointer-events: none; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.15); display: none; z-index: 20; max-width: 380px; }
+.md h4 { margin: 4px 0 6px; font-size: 14px; } .md p { margin: 6px 0; } .md ul { margin: 6px 0; padding-left: 20px; }
+.legend { display: flex; gap: 16px; font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+.sw { display: inline-block; width: 18px; height: 3px; margin-right: 6px; vertical-align: 3px; }
+.empty { padding: 60px 0; text-align: center; color: var(--text-secondary); }
+.err { color: var(--down); }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <h1>Explicabilidad por empresa y mes · M6a (GBM ajustado)</h1>
+  <div class="sub">Para cada valoración empresa-mes: qué variables suben o bajan el múltiplo y cuánto (TreeSHAP del modelo de ese mes). Elige la empresa y el mes en los desplegables (o pulsa un punto de su historia) y cambia de múltiplo con los botones o las tarjetas.</div>
+
+  <div class="controls">
+    <label><span>Empresa <span id="count"></span></span>
+      <div style="display:flex;gap:6px">
+        <input type="search" id="q" placeholder="Filtrar la lista (nombre, ticker…)" autocomplete="off" style="width:200px">
+        <select id="firm" style="width:340px"></select>
+      </div>
+    </label>
+    <label>Mes de la valoración
+      <div style="display:flex;gap:4px">
+        <button class="btn" id="prev" title="Mes anterior">◀</button>
+        <select id="month" style="min-width:110px"></select>
+        <button class="btn" id="next" title="Mes siguiente">▶</button>
+      </div>
+    </label>
+    <label>Múltiplo
+      <div class="seg" id="seg">
+        <button data-t="lnm2b">P/VC</button><button data-t="lnv2a">EV/Activos</button><button data-t="lnv2s">EV/Ventas</button>
+      </div>
+    </label>
+  </div>
+
+  <div id="msg" class="note"></div>
+  <div id="main"><div class="empty">Elige una empresa para ver su explicación.</div></div>
+  <div id="tip"></div>
+</div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const nf = (x, d = 2) => x == null || !isFinite(x) ? "–" : x.toLocaleString("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: "always" });
+const signed = (x, s) => (+s.replace(/\./g, "").replace(",", ".") === 0 ? "" : x > 0 ? "+" : "−") + s;
+const pct = (x, d = 0) => x == null || !isFinite(x) ? "–" : signed(x, Math.abs(100 * x).toLocaleString("es-ES", { maximumFractionDigits: d, useGrouping: "always" })) + " %";
+const turns = (x) => x == null || !isFinite(x) ? "–" : signed(x, nf(Math.abs(x))) + "x";
+const usd = (x) => x == null || !isFinite(x) ? "–" : signed(x, Math.abs(x).toLocaleString("es-ES", { maximumFractionDigits: 0, useGrouping: "always" }));
+const css = (v) => getComputedStyle(document.querySelector(".viz-root")).getPropertyValue(v).trim();
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const S = { id: null, name: "", target: "lnm2b", date: null, hist: null, data: null };
+
+function el(tag, attrs, parent) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+function txt(parent, x, y, s, attrs = {}) { const t = el("text", { x, y, ...attrs }, parent); t.textContent = s; return t; }
+const tip = $("tip");
+function showTip(e, html) { tip.innerHTML = html; tip.style.display = "block"; tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px"; tip.style.top = (e.clientY + 14) + "px"; }
+function hideTip() { tip.style.display = "none"; }
+function hover(node, html) { node.addEventListener("mousemove", (e) => showTip(e, html)); node.addEventListener("mouseleave", hideTip); }
+async function api(path, params) {
+  const r = await fetch(path + "?" + new URLSearchParams(params));
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  return r.json();
+}
+
+// ---- company drop-down (all firms, filterable) ----
+let FIRMS = [];
+function fillFirms(keep) {
+  const q = $("q").value.trim().toLowerCase(), sel = $("firm");
+  const list = FIRMS.filter((f) => !q || f.hay.includes(q) || f.id === keep);
+  sel.innerHTML = (keep ? "" : '<option value="">— elige una empresa —</option>') +
+    list.map((f) => `<option value="${esc(f.id)}">${esc(f.name ?? f.id)} · ${esc(f.ticker ?? f.id)}${f.industria ? " · " + esc(f.industria) : ""}</option>`).join("");
+  if (keep) sel.value = keep;
+  $("count").textContent = `(${list.length} de ${FIRMS.length})`;
+}
+$("q").addEventListener("input", () => fillFirms(S.id));
+$("q").addEventListener("keydown", (e) => { if (e.key === "Enter") { const o = [...$("firm").options].find((x) => x.value && x.value !== S.id); if (o) { $("firm").value = o.value; $("firm").onchange(); } } });
+$("firm").onchange = () => {
+  const f = FIRMS.find((x) => x.id === $("firm").value); if (!f) return;
+  S.id = f.id; S.name = f.name ?? f.id; load(true);
+};
+
+// ---- state in the URL ----
+function saveHash() { history.replaceState(null, "", "#" + new URLSearchParams({ id: S.id ?? "", date: S.date ?? "", target: S.target })); }
+document.querySelectorAll("#seg button").forEach((b) => (b.onclick = () => { if (S.id && b.dataset.t !== S.target) { S.target = b.dataset.t; load(true); } else S.target = b.dataset.t; paintSeg(); }));
+function paintSeg() { document.querySelectorAll("#seg button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.t === S.target)); }
+$("month").onchange = () => { S.date = $("month").value; refresh(); };
+function step(d) { const i = S.hist.months.indexOf(S.date) + d; if (i >= 0 && i < S.hist.months.length) { S.date = S.hist.months[i]; $("month").value = S.date; refresh(); } }
+$("prev").onclick = () => step(-1); $("next").onclick = () => step(1);
+
+async function load(keepDate = false) {
+  if (!S.id) return;
+  $("msg").textContent = "Cargando…"; $("msg").className = "note";
+  try {
+    S.hist = await api("/api/history", { id: S.id, target: S.target });
+    const months = S.hist.months;
+    if (!keepDate || !months.includes(S.date)) S.date = S.date && months.includes(S.date) ? S.date : months[months.length - 1];
+    $("month").innerHTML = [...months].reverse().map((m) => `<option>${m}</option>`).join(""); $("month").value = S.date;
+    paintSeg(); fillFirms(S.id); $("firm").value = S.id;
+    await refresh();
+    $("msg").textContent = "";
+  } catch (e) { $("msg").textContent = "Error: " + e.message; $("msg").className = "note err"; }
+}
+
+async function refresh() {
+  saveHash();
+  try { [S.data, S.vals] = await Promise.all([api("/api/explain", { id: S.id, date: S.date, target: S.target }), api("/api/valuations", { id: S.id, date: S.date })]); } catch (e) { $("msg").textContent = "Error: " + e.message; $("msg").className = "note err"; return; }
+  render();
+}
+
+// ---- waterfall (base → categories → prediction → real) ----
+function waterfall(svg, d) {
+  svg.innerHTML = "";
+  const cats = d.categories.slice(0, 7), rest = d.categories.slice(7).reduce((s, c) => s + c.multiple, 0);
+  const steps = [{ label: "Base", kind: "total", v: d.summary.base }, ...cats.map((c) => ({ label: c.name, kind: "c", v: c.multiple, tip: `<b>${esc(c.name)}</b><br>${turns(c.multiple)} · ${pct(c.pct, 1)}<br>${usd(c.usd)} M USD` })),
+    ...(d.categories.length > 7 ? [{ label: "Resto", kind: "c", v: rest }] : []),
+    { label: "Predicho", kind: "total", v: d.summary.pred }, { label: "Real", kind: "actual", v: d.summary.real }];
+  const W = svg.clientWidth || 600, H = 300, L = 44, B = 72, T = 14, R = 8;
+  svg.setAttribute("height", H);
+  let acc = 0, lo = 0, hi = 0; const rects = [];
+  steps.forEach((s) => {
+    if (s.kind === "total") { rects.push([0, s.v]); acc = s.v; }
+    else if (s.kind === "c") { rects.push([acc, acc + s.v]); acc += s.v; }
+    else rects.push([0, s.v]);
+    lo = Math.min(lo, ...rects.at(-1)); hi = Math.max(hi, ...rects.at(-1));
+  });
+  hi *= 1.08; const sy = (v) => T + (hi - v) / (hi - lo) * (H - T - B), bw = (W - L - R) / steps.length;
+  for (let k = 0; k <= 4; k++) { const v = lo + (hi - lo) * k / 4, y = sy(v); el("line", { x1: L, x2: W - R, y1: y, y2: y, stroke: css("--grid") }, svg); txt(svg, L - 6, y + 4, nf(v, 1) + "x", { "text-anchor": "end", class: "muted" }); }
+  steps.forEach((s, i) => {
+    const [a, b] = rects[i], x = L + i * bw + 4, y1 = sy(Math.max(a, b)), y2 = sy(Math.min(a, b));
+    const fill = s.kind === "total" ? css("--neutral") : s.kind === "actual" ? css("--s2") : s.v >= 0 ? css("--up") : css("--down");
+    const r = el("rect", { x, y: y1, width: bw - 8, height: Math.max(1.5, y2 - y1), rx: 3, fill }, svg);
+    hover(r, s.tip ?? `<b>${esc(s.label)}</b><br>${nf(s.v)}x`);
+    txt(svg, x + (bw - 8) / 2, y1 - 4, s.kind === "c" ? turns(s.v) : nf(s.v) + "x", { "text-anchor": "middle", class: "muted" });
+    txt(svg, 0, 0, s.label.length > 18 ? s.label.slice(0, 17) + "…" : s.label, { transform: `translate(${x + (bw - 8) / 2},${H - B + 14}) rotate(-35)`, "text-anchor": "end", class: "muted" });
+  });
+}
+
+// ---- history: real vs predicted multiple, and category effects over the months ----
+function historyChart(svg) {
+  svg.innerHTML = "";
+  const h = S.hist, W = svg.clientWidth || 900, H = 280, L = 56, R = 16, T = 10, B = 28;
+  svg.setAttribute("height", H);
+  const log = $("logscale").checked, tr = (v) => log ? Math.log(Math.max(v, 1e-3)) : v;
+  const series = [["real", css("--s2"), "Real"], ["pred", css("--accent"), "Predicho"], ["base", css("--neutral"), "Base del mes"]];
+  const all = series.flatMap(([k]) => h[k]).filter((v) => v != null).map(tr);
+  let lo = Math.min(...all), hi = Math.max(...all); const pad = (hi - lo) * 0.06 || 1; lo -= pad; hi += pad;
+  if (!log) lo = Math.max(0, lo);
+  const n = h.months.length, sx = (i) => L + (n === 1 ? (W - L - R) / 2 : i * (W - L - R) / (n - 1)), sy = (v) => T + (hi - tr(v)) / (hi - lo) * (H - T - B);
+  const inv = (t) => log ? Math.exp(t) : t;
+  for (let k = 0; k <= 4; k++) { const t = lo + (hi - lo) * k / 4, y = T + (hi - t) / (hi - lo) * (H - T - B); el("line", { x1: L, x2: W - R, y1: y, y2: y, stroke: css("--grid") }, svg); txt(svg, L - 6, y + 4, nf(inv(t), 1) + "x", { "text-anchor": "end", class: "muted" }); }
+  const years = Math.max(1, Math.ceil(n / 12 / 10));
+  h.months.forEach((m, i) => { if ((m.endsWith("-01") || i === 0) && (+m.slice(0, 4)) % years === 0) txt(svg, sx(i), H - 8, m.slice(0, 4), { "text-anchor": "middle", class: "muted" }); });
+  series.forEach(([k, col]) => {
+    let d = "", pen = false;
+    h[k].forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? "L" : "M") + sx(i) + "," + sy(v); pen = true; });
+    el("path", { d, fill: "none", stroke: col, "stroke-width": k === "base" ? 1.5 : 2, "stroke-dasharray": k === "base" ? "4 3" : "", "stroke-linejoin": "round" }, svg);
+  });
+  const sel = h.months.indexOf(S.date);
+  if (sel >= 0) { el("line", { x1: sx(sel), x2: sx(sel), y1: T, y2: H - B, stroke: css("--text-primary"), "stroke-dasharray": "3 3" }, svg); el("circle", { cx: sx(sel), cy: sy(h.real[sel]), r: 4.5, fill: css("--s2"), stroke: css("--surface-1"), "stroke-width": 2 }, svg); el("circle", { cx: sx(sel), cy: sy(h.pred[sel]), r: 4.5, fill: css("--accent"), stroke: css("--surface-1"), "stroke-width": 2 }, svg); }
+  const hit = el("rect", { x: L, y: T, width: W - L - R, height: H - T - B, fill: "transparent", style: "cursor:pointer" }, svg);
+  const idx = (e) => Math.max(0, Math.min(n - 1, Math.round((e.clientX - svg.getBoundingClientRect().left - L) / ((W - L - R) / Math.max(1, n - 1)))));
+  hit.addEventListener("mousemove", (e) => { const i = idx(e); showTip(e, `<b>${h.months[i]}</b><br>Real: <b>${nf(h.real[i])}x</b><br>Predicho: <b>${nf(h.pred[i])}x</b><br>Base: ${nf(h.base[i])}x<br>Error ε: ${pct(h.eps[i], 1)}<br><i>Pulsa para explicar este mes</i>`); });
+  hit.addEventListener("mouseleave", hideTip);
+  hit.addEventListener("click", (e) => { S.date = h.months[idx(e)]; $("month").value = S.date; refresh(); });
+}
+function heatChart(svg) {
+  svg.innerHTML = "";
+  const h = S.hist; if (!h.cat_pct) { svg.setAttribute("height", 0); return; }
+  const W = svg.clientWidth || 900, L = 150, R = 16, rowH = 20, T = 6, H = T + h.categories.length * rowH + 6, n = h.months.length, cw = (W - L - R) / n;
+  svg.setAttribute("height", H);
+  const max = Math.max(0.05, ...h.cat_pct.flat().filter((v) => v != null).map((v) => Math.min(Math.abs(v), 0.8)));
+  h.categories.forEach((c, r) => {
+    txt(svg, L - 8, T + r * rowH + rowH / 2 + 4, c, { "text-anchor": "end" });
+    h.cat_pct[r].forEach((v, i) => {
+      const a = Math.min(1, Math.abs(v) / max) * 100;
+      el("rect", { x: L + i * cw, y: T + r * rowH + 1, width: Math.max(cw, 0.8), height: rowH - 2, fill: `color-mix(in srgb, ${v >= 0 ? css("--up") : css("--down")} ${a}%, ${css("--mid")})` }, svg);
+    });
+  });
+  const sel = h.months.indexOf(S.date);
+  if (sel >= 0) el("rect", { x: L + sel * cw - 1, y: T, width: Math.max(cw, 0.8) + 2, height: h.categories.length * rowH, fill: "none", stroke: css("--text-primary"), "stroke-width": 1.5 }, svg);
+  const hit = el("rect", { x: L, y: T, width: W - L - R, height: h.categories.length * rowH, fill: "transparent", style: "cursor:pointer" }, svg);
+  const at = (e) => { const bx = svg.getBoundingClientRect(); return [Math.max(0, Math.min(n - 1, Math.floor((e.clientX - bx.left - L) / cw))), Math.max(0, Math.min(h.categories.length - 1, Math.floor((e.clientY - bx.top - T) / rowH)))]; };
+  hit.addEventListener("mousemove", (e) => { const [i, r] = at(e); showTip(e, `<b>${h.months[i]}</b> · ${esc(h.categories[r])}<br>Efecto: <b>${pct(h.cat_pct[r][i], 1)}</b> sobre el múltiplo`); });
+  hit.addEventListener("mouseleave", hideTip);
+  hit.addEventListener("click", (e) => { S.date = h.months[at(e)[0]]; $("month").value = S.date; refresh(); });
+}
+
+// ---- tiny markdown renderer (headings, tables, lists, bold) for the counterfactual ----
+function md(src) {
+  const inl = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+  const out = []; let table = null, list = null;
+  const flush = () => { if (table) { const [head, , ...body] = table; const cells = (r) => r.replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+      out.push("<div class='table-wrap'><table><thead><tr>" + cells(head).map((c, i) => `<th class="${i ? "" : "l"}">${inl(c)}</th>`).join("") + "</tr></thead><tbody>" + body.map((r) => "<tr>" + cells(r).map((c, i) => `<td class="${i ? "" : "l"}">${inl(c)}</td>`).join("") + "</tr>").join("") + "</tbody></table></div>"); table = null; }
+    if (list) { out.push("<ul>" + list.map((l) => `<li>${inl(l)}</li>`).join("") + "</ul>"); list = null; } };
+  for (const line of src.split("\n")) {
+    if (line.startsWith("|")) { (table ??= []).push(line); continue; }
+    if (line.startsWith("- ")) { (list ??= []).push(line.slice(2)); continue; }
+    flush();
+    if (line.startsWith("#")) out.push(`<h4>${inl(line.replace(/^#+\s*/, ""))}</h4>`); else if (line.trim()) out.push(`<p>${inl(line)}</p>`);
+  }
+  flush(); return out.join("");
+}
+
+// ---- page ----
+function render() {
+  const d = S.data, s = d.summary;
+  const eps = s.eps, epsTxt = eps < 0 ? "el modelo la valora por debajo del mercado" : "el modelo la valora por encima del mercado";
+  const valueRow = d.target === "lnm2b" ? "Valor del capital" : "Valor del capital (EV − deuda)";
+  $("main").innerHTML = `
+    <div class="card" style="margin-bottom:12px"><h2>${esc(d.name ?? d.id)} <span class="sub">· ${esc(d.id)} · ${d.date} · ${esc(d.label)}</span></h2></div>
+    <div class="cards3">${S.vals.map((v) => `<button class="vcard" data-t="${v.target}" aria-pressed="${v.target === S.target}">
+      <div class="l">${esc(v.label)}</div><div class="v">${pct(v.eps, 1)}</div>
+      <div class="l">error de valoración · modelo ${nf(v.value_pred, 0)} vs mercado ${nf(v.value_market, 0)} M USD</div>
+      <div class="l">predicho ${nf(v.pred)}x · real ${nf(v.real)}x</div></button>`).join("")}</div>
+    <div class="kpis">
+      <div class="kpi"><div class="l">Múltiplo base del mes (empresa media)</div><div class="v">${nf(s.base)}x</div></div>
+      <div class="kpi"><div class="l">Múltiplo predicho por el modelo</div><div class="v" style="color:var(--accent)">${nf(s.pred)}x</div></div>
+      <div class="kpi"><div class="l">Múltiplo real</div><div class="v" style="color:var(--s2)">${nf(s.real)}x</div></div>
+      <div class="kpi"><div class="l">Error ε = predicho / mercado − 1</div><div class="v">${pct(eps, 1)}</div><div class="l">${epsTxt}</div></div>
+      <div class="kpi"><div class="l">${valueRow}: predicho vs mercado (M USD)</div><div class="v" style="font-size:18px">${nf(s.value_pred, 0)} vs ${nf(s.value_market, 0)}</div></div>
+    </div>
+    <div class="card"><h2>Historia de la empresa · ${esc(d.label)}</h2>
+      <div class="note">Pulsa en cualquier punto para explicar ese mes. <label style="margin-left:8px"><input type="checkbox" id="logscale"> escala logarítmica</label></div>
+      <svg id="hist" width="100%"></svg>
+      <div class="legend"><span><i class="sw" style="background:var(--s2)"></i>Real</span><span><i class="sw" style="background:var(--accent)"></i>Predicho</span><span><i class="sw" style="background:var(--neutral)"></i>Base del mes</span></div>
+      <div class="note" style="margin-top:10px">Efecto de cada categoría sobre el múltiplo en cada mes (azul sube, rojo baja):</div>
+      <svg id="heat" width="100%"></svg></div>
+    <div class="row2">
+      <div class="card"><h2>De la base al múltiplo predicho, por categoría</h2><div class="note">Veces de múltiplo; suman exactamente predicho − base (${turns(s.pred - s.base)}). Pasa el ratón para ver % y M USD.</div><svg id="wf" width="100%"></svg></div>
+      <div class="card"><h2>Efecto por categoría</h2><div class="table-wrap"><table><thead><tr><th class="l">Categoría</th><th>Efecto (%)</th><th>Veces de múltiplo</th><th>M USD de valor</th></tr></thead><tbody>
+        ${d.categories.map((c) => `<tr><td class="l">${esc(c.name)} <span class="sub">(${c.n})</span></td><td class="${c.pct >= 0 ? "pos" : "neg"}">${pct(c.pct, 1)}</td><td class="${c.multiple >= 0 ? "pos" : "neg"}">${turns(c.multiple)}</td><td>${usd(c.usd)}</td></tr>`).join("")}
+        </tbody></table></div><div class="note">El efecto en veces de múltiplo es un reparto de Shapley exacto: suma el total y conserva el signo.</div></div>
+    </div>
+    <div class="card"><h2>Variables que más pesan</h2>
+      <div class="note">El orden dentro de una categoría es orientativo: los ratios muy parecidos (ROE, rentabilidad sobre fondos propios…) se reparten el efecto de forma algo arbitraria.</div>
+      <div class="table-wrap"><table><thead><tr><th class="l">Variable</th><th class="l">Categoría</th><th>Valor</th><th>Percentil del mes</th><th>Efecto (%)</th><th>Veces de múltiplo</th><th>M USD de valor</th></tr></thead><tbody>
+      ${d.inputs.map((r) => `<tr><td class="l"><b>${esc(r.variable)}</b> <span class="sub">${esc(r.description ?? "")}</span></td><td class="l">${esc(r.category)}</td><td>${r.value == null ? "falta" : r.variable === "industry" ? nf(r.value, 0) : r.value.toLocaleString("es-ES", { maximumSignificantDigits: 3 })}</td><td>${r.percentile == null ? "" : "P" + Math.round(100 * r.percentile)}</td><td class="${r.pct >= 0 ? "pos" : "neg"}">${pct(r.pct, 1)}</td><td class="${r.multiple >= 0 ? "pos" : "neg"}">${turns(r.multiple)}</td><td>${usd(r.usd)}</td></tr>`).join("")}
+      <tr><td class="l sub">resto (${d.n_inputs - d.inputs.length} variables)</td><td></td><td></td><td></td><td></td><td>${turns(d.rest_multiple)}</td><td></td></tr></tbody></table></div></div>
+    <div class="card"><h2>Qué debería cambiar para llegar al múltiplo real</h2>
+      <div class="note">Se mueven cuatro palancas con sentido económico (margen, ventas, deuda amortizada con la caja sobrante y circulante) dentro de rangos plausibles de la industria del mes, y se vuelve a valorar con el mismo modelo. Reentrena el modelo del mes en local (≈5–10 s).</div>
+      <p><button class="btn primary" id="cfbtn">Calcular</button></p><div id="cf" class="md"></div></div>`;
+  waterfall($("wf"), d);
+  document.querySelectorAll(".vcard").forEach((b) => (b.onclick = () => { S.target = b.dataset.t; paintSeg(); load(true); }));
+  $("logscale").onchange = () => historyChart($("hist"));
+  historyChart($("hist")); heatChart($("heat"));
+  $("cfbtn").onclick = async () => {
+    const b = $("cfbtn"); b.disabled = true; b.textContent = "Calculando…"; $("cf").innerHTML = "";
+    const want = { id: S.id, date: S.date, target: S.target };
+    try { const r = await api("/api/counterfactual", want); if (S.id === want.id && S.date === want.date && S.target === want.target) $("cf").innerHTML = md(r.markdown); }
+    catch (e) { $("cf").innerHTML = `<p class="err">Error: ${esc(e.message)}</p>`; }
+    b.disabled = false; b.textContent = "Volver a calcular";
+  };
+}
+addEventListener("resize", () => { if (S.data) { waterfall($("wf"), S.data); historyChart($("hist")); heatChart($("heat")); } });
+(async () => {
+  FIRMS = (await api("/api/firms", {})).map((f) => ({ ...f, hay: `${f.id} ${f.name ?? ""} ${f.ticker ?? ""}`.toLowerCase() }));
+  const p = new URLSearchParams(location.hash.slice(1));
+  if (p.get("target")) S.target = p.get("target");
+  paintSeg();
+  const start = p.get("id") || (FIRMS.some((f) => f.id === "AAPL.OQ") ? "AAPL.OQ" : FIRMS[0].id);
+  S.id = start; S.date = p.get("date") || null;
+  fillFirms(S.id); load(true);
+})();
+</script>
+</body>
+</html>
