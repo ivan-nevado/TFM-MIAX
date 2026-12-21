@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { PeerStats } from "../engine/levers.ts";
 import type { Target, Trees } from "../engine/model.ts";
 import { signOut, token } from "./auth.ts";
 
@@ -68,7 +69,7 @@ export interface Firm {
   actual: number[][]; model: number[][]; eps: number[][]; cap: number[];
 }
 export interface FirmMonth { block: number; x: N[]; acc: N[]; lag: N[]; y: number[]; yhat: number[]; datadate: string; M: number; B: number; A: number; S: number; D: number }
-export interface Reference { grid: number[]; all: N[][]; sector: N[][]; n: number; nSector: number; multiples: number[][] }
+export interface Reference { grid: number[]; all: N[][]; sector: N[][]; n: number; nSector: number; multiples: number[][]; peers: PeerStats }
 export interface Peer { id: string; name: string; sector: number; similarity: number; actual: number; model: number; cap: number }
 export type Models = Record<Target, Trees>;
 export interface SecHit { ticker: string | null; name: string; cik: number }
@@ -89,6 +90,12 @@ export interface Backtest {
 }
 export interface ScreenRow { id: string; name: string; ticker: string; sector: number; score: N; cap: number; eps: number[]; actual: number[]; model: number[]; [k: string]: unknown }
 export interface Screen { month: number; total: number; page: number; rows: ScreenRow[]; hist: number[][]; bySector: { sector: number; n: number; eps: N[] }[] }
+export interface MarketGroup {
+  key: number; name: string; n: number; market: N[]; model: N[]; p25: N[]; p75: N[];
+  yearly: (number[] | null)[]; // firms-month, sum of ln model, sum of ln market, sum of every category
+  moves: { h: number[]; typical: N[]; over10: N[]; over25: N[] }; wait10: N; wait25: N; monthly: N; yearlyVol: N;
+}
+export interface Market { months: number[]; years: number[]; groups: MarketGroup[]; gap: { h: number[]; cheap: N[]; dear: N[] } }
 export interface Saved<T = unknown> { key: string; kind: string; name: string; data: T; saved: number }
 export const save = (key: string, kind: string, name: string, data: unknown) => api<Saved>(`/items/${key}`, { method: "PUT", body: { kind, name, data } });
 export const remove = (key: string) => api(`/items/${key}`, { method: "DELETE" });

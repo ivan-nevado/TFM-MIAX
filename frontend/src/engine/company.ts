@@ -3,6 +3,7 @@
 import { TARGETS, baseValue, inMultiples, predict, shap, type Trees } from "./model.ts";
 import { ITEMS, fillBlanks, ratios, scales, type Accounts, type Item } from "./ratios.ts";
 import { TWIN, twinsOf } from "./catalog.ts";
+import { LEVERS, applyLever, type Lever } from "./levers.ts";
 
 export interface Company {
   source: "base" | "sec" | "propia";
@@ -15,9 +16,17 @@ export interface Company {
   market: number; // market capitalisation, NaN if unknown
   models: Trees[][]; // per multiple: the model that never saw the firm, or the five of the month
 }
-export interface Edits { vars: Record<string, number>; items: Partial<Record<Item, number>> }
+/** `levers` holds the value each decision takes (a margin, a growth, millions, a share), not its
+ * position, so that a saved valuation does not depend on the peers of the day. */
+export interface Edits { vars: Record<string, number>; items: Partial<Record<Item, number>>; levers?: Partial<Record<Lever, number>> }
 export const NO_EDITS: Edits = { vars: {}, items: {} };
-export const countEdits = (e: Edits) => Object.keys(e.vars).length + Object.keys(e.items).length;
+export const countEdits = (e: Edits) => Object.keys(e.vars).length + Object.keys(e.items).length + Object.keys(e.levers ?? {}).length;
+
+/** The accounts of now and of a year before, with the blanks that can be derived filled in. */
+export function accountsOf(c: Company, items: Edits["items"] = {}): [Accounts, Accounts | null] {
+  const fill = c.source === "base" ? (a: Accounts) => a : fillBlanks;
+  return [fill({ ...c.now, ...items }), Object.keys(c.before).length ? fill(c.before) : null];
+}
 
 export const toAccounts = (row: (number | null)[]): Accounts => {
   const a: Accounts = {};
@@ -38,17 +47,17 @@ export function editedInputs(c: Company, features: string[], e: Edits): { x: num
   const x = c.x.slice();
   let scale = c.scale;
   const moved: string[] = [];
-  if (Object.keys(e.items).length) {
-    const fill = c.source === "base" ? (a: Accounts) => a : fillBlanks;
-    const prev = Object.keys(c.before).length ? fill(c.before) : null;
-    const after = fill({ ...c.now, ...e.items });
-    const r0 = ratios(fill(c.now), prev, c.financial), r1 = ratios(after, prev, c.financial);
+  if (Object.keys(e.items).length || Object.keys(e.levers ?? {}).length) {
+    const [now, prev] = accountsOf(c), [typed] = accountsOf(c, e.items);
+    let after = typed;
+    for (const l of LEVERS) if (e.levers?.[l] !== undefined) after = applyLever(after, l, e.levers[l]!, typed, prev ?? {});
+    const r0 = ratios(now, prev, c.financial), r1 = ratios(after, prev, c.financial);
     features.forEach((f, i) => {
       if (!(f in r1) || Object.is(r0[f], r1[f]) || Math.abs(r0[f] - r1[f]) < 1e-12) return;
       x[i] = r1[f];
       if (!TWIN[f]) moved.push(f);
     });
-    const s0 = scales(fill(c.now)), s1 = scales(after);
+    const s0 = scales(now), s1 = scales(after);
     scale = { ...c.scale };
     for (const k of ["B", "A", "S", "D"] as const) if (s0[k] !== s1[k] && Number.isFinite(s1[k])) scale[k] = s1[k];
   }
@@ -85,6 +94,11 @@ export function curve(models: Trees[], x: number[], features: string[], id: stri
     for (const i of idx) y[i] = v;
     return Math.exp(mean(models.map((m) => predict(m, y))));
   });
+}
+/** Only the value of the shares, without the explanation: for searches that try thousands of cases. */
+export function quickEquity(c: Company, features: string[], e: Edits, target: number): number {
+  const { x, scale } = editedInputs(c, features, e);
+  return equityOf(Math.exp(mean(c.models[target].map((m) => predict(m, x)))), target, scale);
 }
 /** What the market pays, as a multiple. */
 export function marketMultiple(c: Company, target: number, s = c.scale): number {

@@ -9,6 +9,7 @@ import pandas as pd
 from relval.config import load_config
 from relval.data.schemas import ALL_ITEMS
 from relval.explain.firm import exp_shapley
+from relval.explain.levers import LEVERS, apply_lever, lever_ranges, peer_group
 from relval.features.accounting import compute_accounting_features
 from relval.features.registry import FEATURES
 from relval.models.runner import fit_gbm_block, load_sample
@@ -57,4 +58,30 @@ out = {
     "before": [num(r) for r in rec[[f"l_{c}" for c in ALL_ITEMS]].to_numpy()],
     "ratios": [num(r) for r in R.to_numpy()],
 }
+# decisions: ranges and edited accounts of 60 firms of one month
+month = s[s["date"] == "2019-12-31"].sample(60, random_state=2).reset_index(drop=True)
+whole, levers = s[s["date"] == "2019-12-31"], []
+q = lambda x, *p: [float(v) for v in x.replace([np.inf, -np.inf], np.nan).dropna().quantile(list(p))]  # noqa: E731
+for i, row in month.iterrows():
+    r = rec.iloc[i].copy()  # another firm's accounts: the rules do not care, and gaps are covered
+    g, _ = peer_group(whole, row["industry"])
+    ranges = lever_ranges(r, g)
+    stats = {"margin": q(g["opmad_wr"], 0.1, 0.9), "growth": q(g["salesgrowth_an"], 0.1, 0.9), "cash": q(g["acc_che"] / g["acc_at"], 0.25)[0],
+             "debt": q(g["debt_at_wr"], 0.9)[0], "receivables": q(g["acc_rect"] / g["acc_sale"], 0.25, 0.75),
+             "inventory": q(g["acc_invt"] / g["acc_sale"], 0.25, 0.75), "n": len(g), "industry": True}  # fmt: skip
+    after = {}
+    for lv in LEVERS:
+        for pos in (-0.7, 0.4):
+            v = ranges[lv].value(pos)
+            e = apply_lever(pd.DataFrame([r]), lv, np.array([v]), r).iloc[0]
+            after[f"{lv}|{pos}"] = num(e[ALL_ITEMS].to_numpy(dtype=float))
+    levers.append(
+        {
+            "row": int(i),
+            "stats": stats,
+            "after": after,
+            "ranges": {k: num([x.current, x.low, x.high]) for k, x in ranges.items()},
+        }
+    )
+out["levers"] = levers
 (cfg.root / "data" / "interim" / "engine_fixture.json").write_text(json.dumps(out))

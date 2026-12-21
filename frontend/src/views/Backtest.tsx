@@ -9,14 +9,14 @@ import { SaveDialog } from "./Workbench.tsx";
 
 export interface Strategy {
   signal: { m2b: number; v2a: number; v2s: number }; side: "ls" | "long" | "short"; pick: "group" | "top"; quantiles: number; top: number; weighting: "equal" | "value" | "signal";
-  hold: number; neutral: boolean; cost: number; from: number; to: number; universe: Universe;
+  hold: number; neutral: boolean; breakpoints: "all" | "nyse"; cost: number; from: number; to: number; universe: Universe;
 }
-const base = (meta: Meta): Strategy => ({ signal: { m2b: 1, v2a: 1, v2s: 1 }, side: "ls", pick: "group", quantiles: 5, top: 50, weighting: "equal", hold: 1, neutral: false, cost: 0, from: meta.months[0], to: meta.months[meta.months.length - 1], universe: EVERYTHING });
+const base = (meta: Meta): Strategy => ({ signal: { m2b: 1, v2a: 1, v2s: 1 }, side: "ls", pick: "group", quantiles: 5, top: 50, weighting: "equal", hold: 1, neutral: false, breakpoints: "all", cost: 0, from: meta.months[0], to: meta.months[meta.months.length - 1], universe: EVERYTHING });
 const query = (s: Strategy) => { const { universe, pick, top, ...r } = s; return { ...r, ...(pick === "top" ? { top } : {}), ...toQuery(universe) }; };
 const SIDE = { ls: "Comprar baratas y vender caras", long: "Solo comprar baratas", short: "Solo vender caras" };
 
 const PRESETS: { name: string; what: string; set: (s: Strategy) => Strategy }[] = [
-  { name: "La del paper", what: "Compra el 20 % más barato y vende el 20 % más caro", set: (s) => s },
+  { name: "La del artículo", what: "Compra el 20 % más barato y vende el 20 % más caro, según capitalización", set: (s) => ({ ...s, signal: { m2b: 1, v2a: 0, v2s: 0 }, weighting: "value", breakpoints: "nyse" }) },
   { name: "Solo compras, grandes", what: "Las 50 más baratas de más de 5 mil M$, un año en cartera", set: (s) => ({ ...s, side: "long", pick: "top", hold: 12, universe: { ...EVERYTHING, minCap: 5000 } }) },
   { name: "Baratas y rentables", what: "Entre el 30 % con mayor ROE, las más baratas", set: (s) => ({ ...s, side: "long", hold: 3, universe: { ...EVERYTHING, filters: [{ var: "roe_wr", mode: "pct", min: 70, max: null }] } }) },
   { name: "Sin apuestas de sector", what: "Barato y caro dentro de cada sector", set: (s) => ({ ...s, neutral: true, hold: 3 }) },
@@ -85,6 +85,7 @@ function Config({ meta, s, set }: { meta: Meta; s: Strategy; set: (p: Partial<St
         {s.pick === "group"
           ? <select aria-label="Tamaño del grupo" value={s.quantiles} onChange={(e) => set({ quantiles: +e.target.value })}>{[3, 4, 5, 10, 20].map((q) => <option key={q} value={q}>{q === 3 ? "El tercio extremo" : `El ${num(100 / q)} % extremo`}</option>)}</select>
           : <div className="weight"><label htmlFor="top">Por lado</label><input id="top" type="range" min={10} max={200} step={10} value={s.top} onChange={(e) => set({ top: +e.target.value })} /><b>{s.top}</b></div>}
+        {s.pick === "group" && <label className="check"><input type="checkbox" checked={s.breakpoints === "nyse"} onChange={(e) => set({ breakpoints: e.target.checked ? "nyse" : "all" })} /><span>Cortar los grupos con las empresas de la NYSE <Tip text="Como en los trabajos académicos: así las muchas empresas pequeñas del NASDAQ no deciden dónde empieza cada grupo." /></span></label>}
         <label htmlFor="wt">Cómo se reparte el dinero</label>
         <select id="wt" value={s.weighting} onChange={(e) => set({ weighting: e.target.value as Strategy["weighting"] })}><option value="equal">Lo mismo en cada empresa</option><option value="value">Según su capitalización</option><option value="signal">Más cuanto más clara la señal</option></select>
       </div>

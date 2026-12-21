@@ -27,10 +27,11 @@ export interface Series { name: string; color: string; values: (number | null)[]
 interface LineProps {
   x: number[]; series: Series[]; format: (v: number) => string; height?: number; log?: boolean; zero?: boolean;
   label: string; mark?: number; onPick?: (i: number) => void; extra?: (i: number) => ReactNode;
+  steps?: string[]; // names of the points when x is not a month
 }
 
 /** Lines over months (yyyymm) with a shared crosshair and tooltip. */
-export function LineChart({ x, series, format, height = 260, log, zero, label, mark, onPick, extra }: LineProps) {
+export function LineChart({ x, series, format, height = 260, log, zero, label, mark, onPick, extra, steps }: LineProps) {
   const [ref, w] = useWidth<HTMLDivElement>();
   const [at, setAt] = useState<number | null>(null);
   const clip = useId();
@@ -76,7 +77,8 @@ export function LineChart({ x, series, format, height = 260, log, zero, label, m
               <text x={left - 8} y={Y(t) + 4} textAnchor="end" className="tick">{short(t)}</text>
             </g>
           ))}
-          {shown.filter((_, k) => k % every === 0).map((d) => <text key={d.y} x={X(d.i)} y={height - 6} className="tick" textAnchor={d.i === 0 ? "start" : X(d.i) > w - 26 ? "end" : "middle"}>{d.y}</text>)}
+          {steps?.map((s, i) => (i % Math.ceil(steps.length / Math.max(2, Math.floor((w - left) / (steps.length > 8 ? 26 : 50)))) === 0 || !s) && <text key={i} x={X(i)} y={height - 6} className="tick" textAnchor={i === 0 ? "start" : i === steps.length - 1 ? "end" : "middle"}>{s}</text>)}
+          {!steps && shown.filter((_, k) => k % every === 0).map((d) => <text key={d.y} x={X(d.i)} y={height - 6} className="tick" textAnchor={d.i === 0 ? "start" : X(d.i) > w - 26 ? "end" : "middle"}>{d.y}</text>)}
           <g clipPath={`url(#${clip})`}>
             {series.filter((s) => s.area).map((s) => (
               <path key={`a${s.name}`} d={`${path(s.values)}L${X(x.length - 1)},${Y(zero ? 0 : lo)}L${X(0)},${Y(zero ? 0 : lo)}Z`} fill={s.color} opacity={0.18} />
@@ -94,7 +96,7 @@ export function LineChart({ x, series, format, height = 260, log, zero, label, m
       )}
       {at != null && (
         <div className="tip" style={X(at) > w / 2 ? { right: w - X(at) + 12 } : { left: X(at) + 12 }}>
-          <strong>{monthName(x[at])}</strong>
+          <strong>{steps ? steps[at] : monthName(x[at])}</strong>
           {series.map((s) => (
             <span key={s.name}><i style={{ background: s.color }} />{s.name}<b>{s.values[at] == null ? "–" : format(s.values[at]!)}</b></span>
           ))}
@@ -161,6 +163,36 @@ export function Rows({ bars, format, max, color = "var(--violet)" }: { bars: Bar
           <b>{b.value == null ? "–" : format(b.value)}</b>
         </div>
       ))}
+    </div>
+  );
+}
+
+/** Rows of coloured cells around zero: blue above, pink below, stronger the larger. */
+export function Heat({ rows, cols, format, top, onPick, label, ticks }: { rows: { name: string; values: (number | null)[] }[]; cols: string[]; format: (v: number) => string; top: number; onPick?: (col: number, row: number) => void; label: string; ticks: { i: number; t: string }[] }) {
+  const [ref, w] = useWidth<HTMLDivElement>();
+  const [at, setAt] = useState<[number, number] | null>(null);
+  const L = w < 560 ? 112 : 172, H = 26, step = (w - L) / cols.length, gap = step > 9 ? 1.5 : 0;
+  const find = (e: React.PointerEvent): [number, number] | null => {
+    const b = e.currentTarget.getBoundingClientRect(), c = Math.floor((e.clientX - b.left - L) / step), r = Math.floor((e.clientY - b.top) / H);
+    return c >= 0 && c < cols.length && r >= 0 && r < rows.length ? [c, r] : null;
+  };
+  const v = at && rows[at[1]].values[at[0]];
+  return (
+    <div ref={ref} className="chart">
+      {w > 0 && (
+        <svg width={w} height={rows.length * H + 22} role="img" aria-label={label} style={{ cursor: onPick ? "pointer" : "default", touchAction: "pan-y" }}
+          onPointerMove={(e) => setAt(find(e))} onPointerDown={(e) => setAt(find(e))} onPointerLeave={() => setAt(null)} onClick={() => at && onPick?.(at[0], at[1])}>
+          {rows.map((r, j) => (
+            <g key={r.name} transform={`translate(0,${j * H})`}>
+              <text x={L - 10} y={H / 2 + 4} textAnchor="end" className="tick">{r.name.length > (L < 150 ? 16 : 26) ? `${r.name.slice(0, L < 150 ? 15 : 25)}…` : r.name}</text>
+              {r.values.map((c, i) => c != null && <rect key={i} x={L + i * step} y={1} width={Math.max(0.5, step - gap + (gap ? 0 : 0.4))} height={H - 2} fill={c >= 0 ? "#4379ff" : "#e889da"} opacity={0.07 + 0.93 * Math.min(1, Math.abs(c) / top)} />)}
+            </g>
+          ))}
+          {at && <rect x={L + at[0] * step} y={at[1] * H + 1} width={Math.max(2, step - gap)} height={H - 2} fill="none" stroke="var(--ink)" strokeWidth={1.5} />}
+          {ticks.filter((_, k) => k % Math.max(1, Math.ceil((ticks.length * 40) / (w - L))) === 0).map((t) => <text key={t.i} x={L + (t.i + 0.5) * step} y={rows.length * H + 16} className="tick" textAnchor={t.i === 0 ? "start" : t.i > cols.length * 0.96 ? "end" : "middle"}>{t.t}</text>)}
+        </svg>
+      )}
+      {at && <div className="tip" style={{ top: Math.max(0, at[1] * H - 58), ...(L + at[0] * step > w / 2 ? { right: w - (L + at[0] * step) + 8 } : { left: L + at[0] * step + step + 8 }) }}><strong>{rows[at[1]].name}</strong><span>{cols[at[0]]}<b>{v == null ? "sin datos" : format(v)}</b></span></div>}
     </div>
   );
 }

@@ -8,11 +8,12 @@ import { BacktestView } from "./views/Backtest.tsx";
 import { Explore } from "./views/Explore.tsx";
 import { Landing } from "./views/Landing.tsx";
 import { Login } from "./views/Login.tsx";
+import { MarketView } from "./views/Market.tsx";
 import { ModelView } from "./views/Model.tsx";
 import { Start, latestModels } from "./views/Start.tsx";
 import { Workbench } from "./views/Workbench.tsx";
 
-const TABS = [["valorar", "Valorar"], ["explorar", "Explorar"], ["backtesting", "Backtesting"], ["modelo", "El modelo"]] as const;
+const TABS = [["valorar", "Valorar"], ["explorar", "Explorar"], ["mercado", "Mercado"], ["backtesting", "Backtesting"], ["modelo", "El modelo"]] as const;
 
 export function App() {
   const { path, query } = useRoute();
@@ -46,7 +47,7 @@ function Inside({ tab, query }: { tab: string; query: URLSearchParams }) {
         {meta.error && <Problem text={meta.error} retry={meta.retry} />}
         {!meta.data && meta.loading && <Loading text="Preparando los datos" />}
         {meta.data && (
-          tab === "explorar" ? <Explore meta={meta.data} /> : tab === "backtesting" ? <BacktestView meta={meta.data} /> : tab === "modelo" ? <ModelView meta={meta.data} />
+          tab === "explorar" ? <Explore meta={meta.data} /> : tab === "mercado" ? <MarketView meta={meta.data} /> : tab === "backtesting" ? <BacktestView meta={meta.data} /> : tab === "modelo" ? <ModelView meta={meta.data} />
             : query.has("guardada") ? <FromSaved meta={meta.data} id={query.get("guardada")!} />
               : query.has("empresa") ? <FromBase meta={meta.data} id={query.get("empresa")!} m={query.get("mes")} />
                 : own ? <Workbench key={own.name} meta={meta.data} company={own} />

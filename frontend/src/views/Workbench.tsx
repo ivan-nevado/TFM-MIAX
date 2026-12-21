@@ -1,10 +1,11 @@
-import { useDeferredValue, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { CATEGORY, FF49_ES, FORM, ITEM_LABEL, MULTIPLES, SECTOR_ES, TWIN, VARIABLES, twinsOf } from "../engine/catalog.ts";
-import { NO_EDITS, countEdits, curve, editedInputs, equityOf, marketMultiple, percentile, rangeOf, valueAll, type Company, type Edits, type Valuation } from "../engine/company.ts";
+import { NO_EDITS, accountsOf, countEdits, curve, editedInputs, equityOf, marketMultiple, percentile, quickEquity, rangeOf, valueAll, type Company, type Edits, type Valuation } from "../engine/company.ts";
+import { LEVERS, leverRanges, positionOf, search, usable, valueAt, type Answer, type Lever, type LeverRange, type Positions } from "../engine/levers.ts";
 import type { Item } from "../engine/ratios.ts";
 import { api, cached, newKey, save, useLoad, type Firm, type Meta, type Peer, type Reference } from "../lib/api.ts";
 import { mult, month, num, parse, pct, smult, spct, unit, usd } from "../lib/format.ts";
-import { Legend, LineChart, useWidth } from "../ui/charts.tsx";
+import { Heat, Legend, LineChart, useWidth } from "../ui/charts.tsx";
 import { Dialog, Panel, Problem, Seg, Tip, download, go, toast } from "../ui/parts.tsx";
 
 const UP = "var(--blue)", DOWN = "var(--pink)";
@@ -14,7 +15,7 @@ const lower = (s: string) => (/^[A-Z]{2,}|^I\+D|^P\//.test(s) ? s : s[0].toLower
 export function Workbench({ meta, company, firm, start, onMonth }: { meta: Meta; company: Company; firm?: Firm; start?: Edits; onMonth?: (m: number) => void }) {
   const [t, setT] = useState(0);
   const [edits, setEdits] = useState<Edits>(start ?? NO_EDITS);
-  const [mode, setMode] = useState<"vars" | "items">("vars");
+  const [mode, setMode] = useState<"vars" | "items" | "levers">("vars");
   const [saving, setSaving] = useState(false);
   const F = meta.features;
   const M = MULTIPLES[t];
@@ -22,7 +23,7 @@ export function Workbench({ meta, company, firm, start, onMonth }: { meta: Meta;
   const original = useMemo(() => valueAll(company, company.x, company.scale), [company]);
   const now = useMemo(() => editedInputs(company, F, edits), [company, F, edits]);
   const current = useMemo(() => valueAll(company, now.x, now.scale), [company, now]);
-  const ref = useLoad(`${company.month}-${company.sector}`, () => cached<Reference>(`/reference/${company.month}?sector=${company.sector}`));
+  const ref = useLoad(`${company.month}-${company.sector}-${company.industry}`, () => cached<Reference>(`/reference/${company.month}?sector=${company.sector}&industry=${company.industry || 0}`));
   const n = countEdits(edits);
   const v = current[t], v0 = original[t];
   const market = marketMultiple(company, t, now.scale), market0 = marketMultiple(company, t);
@@ -80,10 +81,11 @@ export function Workbench({ meta, company, firm, start, onMonth }: { meta: Meta;
       <div className="bench-cols">
         <Why {...{ meta, v, v0, t, n, x: now.x, x0: company.x, picked: mode === "vars" ? id : null, onPick: pick, edits, moved: now.moved }} />
         <aside id="probar" className="try">
-          <Panel title="Prueba cambios" action={<Seg label="Qué quieres cambiar" value={mode} onChange={setMode} options={[{ v: "vars", t: "Variables" }, { v: "items", t: "Cuentas" }]} />}>
+          <Panel title="Prueba cambios" action={<Seg label="Qué quieres cambiar" value={mode} onChange={setMode} options={[{ v: "vars", t: "Variables" }, { v: "items", t: "Cuentas" }, { v: "levers", t: "Decisiones" }]} />}>
             {ref.error && <Problem text={ref.error} retry={ref.retry} />}
             {mode === "vars"
               ? <Adjust {...{ meta, company, id, x: now.x, v, v0, t, refData: ref.data, setVar, onPick: pick }} />
+              : mode === "levers" ? <Decisions {...{ company, F, edits, setEdits, t, v, v0, refData: ref.data }} />
               : <EditAccounts {...{ company, edits, setEdits, moved: now.moved.length, v, v0, name: M.name }} />}
             <Changes {...{ edits, company, F, setEdits, v, v0, name: M.name, onPick: pick }} />
           </Panel>
@@ -91,7 +93,7 @@ export function Workbench({ meta, company, firm, start, onMonth }: { meta: Meta;
       </div>
 
       <div className="bench-more">
-        {firm && firm.months.length > 1 && <History {...{ firm, t, month: company.month, onMonth }} />}
+        {firm && firm.months.length > 1 && <div><History {...{ firm, t, month: company.month, onMonth }} />{firm.months.length > 11 && <Weights {...{ meta, firm, t, month: company.month, onMonth }} />}</div>}
         <Peers {...{ meta, company, t, v }} />
       </div>
       {saving && <SaveDialog onClose={() => setSaving(false)} name={company.name} onSave={async (name) => {
@@ -353,7 +355,7 @@ function EditAccounts({ company, edits, setEdits, moved, v, v0, name }: { compan
   return (
     <div className="accounts">
       <div className="live"><span>{name} según el modelo</span><strong>{mult(v.multiple)}<small className={v.multiple >= v0.multiple ? "up" : "down"}>{Math.abs(v.multiple - v0.multiple) < 0.005 ? "sin cambios" : smult(v.multiple - v0.multiple)}</small></strong></div>
-      <p className="var-help">Cambia una partida y se recalculan todos los ratios que dependen de ella. {moved > 0 && <b>{moved} variables movidas.</b>} Las demás partidas no se ajustan solas: si subes la deuda, decide tú qué pasa con la caja o los intereses.</p>
+      <p className="var-help">Cambia una partida y se recalculan todos los ratios que dependen de ella. {moved > 0 && <b>{moved} variables movidas.</b>} Las demás partidas no se ajustan solas: para que se muevan juntas, usa «Decisiones».</p>
       {groups.filter((g) => g.fields.length).map((g, gi) => (
         <details key={g.title} open={gi === 0}>
           <summary>{g.title}</summary>
@@ -373,6 +375,101 @@ function EditAccounts({ company, edits, setEdits, moved, v, v0, name }: { compan
   );
 }
 
+const LEVER: Record<Lever, { label: string; help: string; show: (v: number) => string }> = {
+  sales: { label: "Crecimiento de las ventas", help: "Los costes crecen a la par: el margen no cambia, el beneficio sí.", show: (v) => pct(v) },
+  margin: { label: "Margen EBIT", help: "Cambian los costes, el beneficio, los impuestos y la caja que genera.", show: (v) => pct(v) },
+  deleverage: { label: "Deuda", help: "Se paga con caja o la aumenta, y los intereses se ajustan.", show: (v) => (Math.abs(v) < 0.5 ? "sin cambios" : v > 0 ? `devuelve ${usd(v)}` : `pide ${usd(-v)}`) },
+  working_capital: { label: "Cobros y existencias", help: "Cobrar antes y tener menos almacén libera caja.", show: (v) => (Math.abs(v) < 0.0005 ? "sin cambios" : `${v > 0 ? "baja" : "sube"} un ${pct(Math.abs(v), 0)}`) },
+};
+
+/** Decisions that move several accounts together, and the search for the ones that reach a value. */
+function Decisions({ company, F, edits, setEdits, t, v, v0, refData }: { company: Company; F: string[]; edits: Edits; setEdits: (f: (e: Edits) => Edits) => void; t: number; v: Valuation; v0: Valuation; refData?: Reference }) {
+  const ranges = useMemo(() => {
+    if (!refData) return null;
+    const [now, before] = accountsOf(company, edits.items);
+    return leverRanges(now, before ?? {}, refData.peers);
+  }, [company, edits.items, refData]);
+  if (!ranges || !refData) return <p className="quiet">Buscando qué es normal en su sector.</p>;
+  const able = LEVERS.filter((l) => usable(ranges[l]));
+  if (!able.length) return <p className="quiet">Faltan cuentas para calcular estas decisiones: hacen falta ventas, EBIT, activos, deuda y caja.</p>;
+  const set = (l: Lever, value: number | null) => setEdits((e) => { const levers = { ...e.levers }; if (value === null) delete levers[l]; else levers[l] = value; return { ...e, levers }; });
+  return (
+    <div className="accounts">
+      <div className="live"><span>{MULTIPLES[t].name} según el modelo</span><strong>{mult(v.multiple)}<small className={v.multiple >= v0.multiple ? "up" : "down"}>{Math.abs(v.multiple - v0.multiple) < 0.005 ? "sin cambios" : smult(v.multiple - v0.multiple)}</small></strong></div>
+      <p className="var-help">Cada decisión mueve a la vez todas las cuentas que arrastra. El recorrido es lo que se ve en {refData.peers.industry ? `las ${refData.peers.n} empresas de su sector` : "las empresas del mes"}.</p>
+      {able.map((l) => {
+        const r = ranges[l], cur = edits.levers?.[l], s = cur === undefined ? 0 : positionOf(r, cur);
+        return (
+          <div key={l} className="lever">
+            <div><label htmlFor={`lv-${l}`}>{LEVER[l].label}</label><b>{cur !== undefined && (l === "sales" || l === "margin") && <em>{LEVER[l].show(r.current)} → </em>}{LEVER[l].show(cur ?? r.current)}</b></div>
+            <input id={`lv-${l}`} type="range" min={r.low < r.current ? -100 : 0} max={r.high > r.current ? 100 : 0} value={Math.round(s * 100)} aria-valuetext={LEVER[l].show(cur ?? r.current)} onChange={(e) => set(l, +e.target.value === 0 ? null : valueAt(r, +e.target.value / 100))} />
+            <small>{LEVER[l].help}</small>
+          </div>
+        );
+      })}
+      <Needed {...{ company, F, edits, setEdits, t, v0, ranges }} />
+    </div>
+  );
+}
+
+function Needed({ company, F, edits, setEdits, t, v0, ranges }: { company: Company; F: string[]; edits: Edits; setEdits: (f: (e: Edits) => Edits) => void; t: number; v0: Valuation; ranges: Record<Lever, LeverRange> }) {
+  const known = Number.isFinite(company.market);
+  const [goal, setGoal] = useState<"market" | "own">(known ? "market" : "own");
+  const [text, setText] = useState(() => num(Math.round(Math.max(1, v0.equity) * 1.2)));
+  const [busy, setBusy] = useState(false);
+  const [found, setFound] = useState<{ a: Answer | null; target: number; from: number; key: string } | null>(null);
+  const target = goal === "market" ? company.market : parse(text);
+  const key = `${goal}|${target}|${t}|${JSON.stringify(edits.items)}|${JSON.stringify(edits.vars)}`;
+  const toLevers = (s: Positions) => Object.fromEntries(Object.entries(s).map(([l, p]) => [l, valueAt(ranges[l as Lever], p!)])) as Edits["levers"];
+  const run = () => {
+    setBusy(true);
+    setTimeout(() => { // let the button repaint before several thousand valuations
+      const at = (s: Positions) => quickEquity(company, F, { ...edits, levers: toLevers(s) }, t);
+      setFound({ a: search(ranges, at, target), target, from: at({}), key });
+      setBusy(false);
+    }, 30);
+  };
+  const r = found?.key === key ? found : null;
+  const out = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (found) out.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [found]);
+  return (
+    <div className="needed" ref={out}>
+      <h3>¿Qué tendría que cambiar?</h3>
+      <p className="var-help">Busca el menor cambio de esas cuatro decisiones con el que el modelo llegaría a un valor.</p>
+      <div className="inline">
+        {known && <Seg label="Valor al que llegar" value={goal} onChange={setGoal} options={[{ v: "market", t: "Lo que cotiza" }, { v: "own", t: "Otro valor" }]} />}
+        {goal === "market" ? <b>{usd(company.market)}</b> : <span className="with-unit"><input aria-label="Valor del capital en millones de dólares" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} />M$</span>}
+      </div>
+      <button type="button" className="primary" disabled={busy || !(target > 0)} onClick={run}>{busy ? "Buscando" : "Buscar"}</button>
+      {r && (r.a === null ? <p className="answer">Con sus cuentas, ninguna de estas decisiones mueve el valor en esa dirección.</p> : (
+        <div className="answer" role="status">
+          <p>{r.a.closes ? <>Para pasar de {usd(r.from)} a <b>{usd(r.target)}</b> bastaría con:</> : r.a.closed < 0.02 ? <>Ninguna combinación dentro de lo normal en su sector acerca el modelo a {usd(r.target)}. La diferencia está en algo que las cuentas no recogen.</> : <>Ni llevándolas al extremo de lo normal en su sector llega a {usd(r.target)}. Lo más cerca, <b>{usd(r.a.equity)}</b>, cubre el {pct(r.a.closed, 0)} de la distancia:</>}</p>
+          {(r.a.closes || r.a.closed >= 0.02) && <>
+            <ul>{LEVERS.filter((l) => r.a!.positions[l]).map((l) => <li key={l}><span>{LEVER[l].label}</span><b>{(l === "sales" || l === "margin") && `${LEVER[l].show(ranges[l].current)} → `}{LEVER[l].show(valueAt(ranges[l], r.a!.positions[l]!))}</b></li>)}</ul>
+            {r.a.closes && Math.abs(r.a.equity / r.target - 1) > 0.01 && <p className="quiet">El modelo se mueve a saltos: con esto daría {usd(r.a.equity)}, el primer valor que pasa del objetivo.</p>}
+            <button type="button" className="ghost" onClick={() => { setEdits((e) => ({ ...e, levers: toLevers(r.a!.positions) })); }}>Aplicar estos cambios</button>
+          </>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** How much each group of variables has weighed on the firm's multiple, month by month. */
+function Weights({ meta, firm, t, month: m, onMonth }: { meta: Meta; firm: Firm; t: number; month: number; onMonth?: (m: number) => void }) {
+  const r = useLoad(`effects|${firm.id}`, () => cached<number[][][]>(`/firms/${encodeURIComponent(firm.id)}/effects`));
+  const rows = useMemo(() => r.data && meta.categories.map((c, k) => ({ name: CATEGORY[c].label, values: r.data![t].map((x) => Math.expm1(x[k])), s: r.data![t].reduce((a, x) => a + Math.abs(x[k]), 0) })).sort((a, b) => b.s - a.s), [r.data, t, meta]);
+  const top = rows ? Math.max(0.1, rows.flatMap((x) => x.values.map(Math.abs)).sort((a, b) => a - b)[Math.floor(rows.length * firm.months.length * 0.97)]) : 1;
+  const n = firm.months.length, years = firm.months.flatMap((x, i) => (i === 0 || Math.floor(x / 100) !== Math.floor(firm.months[i - 1] / 100) ? [{ i, t: String(Math.floor(x / 100)) }] : [])), every = Math.ceil(years.length / 8);
+  return (
+    <Panel title="Qué ha pesado en su valoración" note={`Cuánto subía o bajaba el ${MULTIPLES[t].name} cada grupo de variables, mes a mes. Más intenso, más peso.`} action={<Legend series={[{ name: "Sube", color: "#4379ff" }, { name: "Baja", color: "#e889da" }]} />}>
+      {r.error && <Problem text={r.error} retry={r.retry} />}
+      {rows && <Heat rows={rows} cols={firm.months.map((x) => month(x))} top={top} format={(x) => spct(x, 0)} label="Efecto de cada grupo de variables por mes" ticks={years.filter((y, k) => k % every === 0 && y.i < n * 0.97)} onPick={onMonth && ((i) => onMonth(firm.months[i]))} />}
+      {onMonth && firm.months.includes(m) && <p className="quiet">Pulsa en un mes para abrir la valoración de ese momento.</p>}
+    </Panel>
+  );
+}
+
 function Changes({ edits, company, F, setEdits, v, v0, name, onPick }: { edits: Edits; company: Company; F: string[]; setEdits: (e: Edits) => void; v: Valuation; v0: Valuation; name: string; onPick: (f: string) => void }) {
   if (!countEdits(edits)) return null;
   const show = (f: string, a: number) => (f === "industry" ? FF49_ES[a] || "sin dato" : unit(a, VARIABLES[f].unit).toLowerCase());
@@ -381,11 +478,12 @@ function Changes({ edits, company, F, setEdits, v, v0, name, onPick }: { edits: 
       <header><h3>Tus cambios</h3><button type="button" className="text" onClick={() => setEdits(NO_EDITS)}>Deshacer todos</button></header>
       <ul>
         {Object.entries(edits.items).map(([k, a]) => <li key={k}><span>{ITEM_LABEL[k]}</span><b>{usd(company.now[k as Item])} → {usd(a)}</b><button type="button" className="icon" aria-label={`Deshacer ${ITEM_LABEL[k]}`} onClick={() => { const items = { ...edits.items }; delete items[k as Item]; setEdits({ ...edits, items }); }}>×</button></li>)}
+        {LEVERS.filter((l) => edits.levers?.[l] !== undefined).map((l) => <li key={l}><span>{LEVER[l].label}</span><b>{LEVER[l].show(edits.levers![l]!)}</b><button type="button" className="icon" aria-label={`Deshacer ${LEVER[l].label}`} onClick={() => { const levers = { ...edits.levers }; delete levers[l]; setEdits({ ...edits, levers }); }}>×</button></li>)}
         {Object.entries(edits.vars).map(([f, a]) => <li key={f}><button type="button" className="text" onClick={() => onPick(f)}>{nameOf(f)}</button><b>{show(f, company.x[F.indexOf(f)])} → {show(f, a)}</b><button type="button" className="icon" aria-label={`Deshacer ${nameOf(f)}`} onClick={() => { const vars = { ...edits.vars }; delete vars[f]; setEdits({ ...edits, vars }); }}>×</button></li>)}
       </ul>
       <p className="result"><span>{name}</span><b>{mult(v0.multiple)} → {mult(v.multiple)}</b><em className={v.multiple >= v0.multiple ? "up" : "down"}>{spct(v.multiple / v0.multiple - 1)}</em></p>
       <p className="result"><span>Valor del capital</span><b>{usd(v0.equity)} → {usd(v.equity)}</b><em className={v.equity >= v0.equity ? "up" : "down"}>{spct(v.equity / v0.equity - 1)}</em></p>
-      {Object.keys(edits.vars).length > 0 && <p className="quiet">En «Variables» cada una se mueve sola. En la práctica unas arrastran a otras; para eso, usa «Cuentas».</p>}
+      {Object.keys(edits.vars).length > 0 && <p className="quiet">En «Variables» cada una se mueve sola. En la práctica unas arrastran a otras; para eso, usa «Decisiones».</p>}
     </div>
   );
 }

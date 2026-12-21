@@ -7,7 +7,7 @@ import json
 
 import numpy as np
 import pytest
-from tool import app, backtest, edgar
+from tool import app, backtest, edgar, market
 
 T, N = 40, 60
 
@@ -44,6 +44,41 @@ def test_monthly_long_short_equals_a_plain_loop():
         group = {i: min(int(p / (k - 1) * 5), 4) for p, i in enumerate(ranked)}
         side = lambda g: [d["ret"][t, i] for i in ok if group[i] == g and not np.isnan(d["ret"][t, i])]  # noqa: E731, B023
         assert out["net"][t] == pytest.approx(np.mean(side(4)) - np.mean(side(0)), abs=1e-5)
+
+
+def test_nyse_breakpoints_and_value_weights_equal_a_plain_loop():
+    d = {**_data(), "exchange": (np.arange(N) % 2).astype(np.int16), "nyse": 1}
+    out = backtest.run(d, {**Q, "breakpoints": "nyse", "weighting": "value"})
+    for t in range(T):
+        e, M, r = (x[t].astype(float) for x in (d["eps"][0], d["M"], d["ret"]))
+        rank = backtest.ranks(d["eps"][0][t][None])[0].astype(float)
+        lo, hi = np.quantile(rank[(d["exchange"] == 1) & ~np.isnan(e)], [0.2, 0.8])
+        w = lambda s: np.average(r[s & ~np.isnan(r)], weights=M[s & ~np.isnan(r)])  # noqa: E731, B023
+        assert out["net"][t] == pytest.approx(w(rank > hi) - w(rank <= lo), abs=1e-5)
+
+
+def test_market_groups_changes_and_yearly_sums():
+    d = _data()
+    d["y"], d["industry"] = np.log(2 + d["eps"]).astype(np.float32), np.ones(N, np.int16)
+    r = market.run(d, {"by": "sector", "target": 1})
+    assert [g["name"] for g in r["groups"]] == ["a", "b", "c"] and r["years"] == [2000, 2001, 2002, 2003]
+    on = (np.arange(N) % 3 == 1)[None, :] & ~np.isnan(d["yhat"][1])
+    assert r["groups"][1]["market"][5] == pytest.approx(np.exp(np.median(d["y"][1][5][on[5]])), abs=2e-3)
+    year = r["groups"][1]["yearly"][1]  # firm-months, sum of the model, of the market and of each category
+    assert year[0] == on[12:24].sum() and year[1] == pytest.approx(
+        d["yhat"][1][12:24][on[12:24]].sum(), abs=1e-2
+    )
+    assert year[3:] == pytest.approx(d["cat"][1][12:24][on[12:24]].astype(float).sum(axis=0), abs=1e-2)
+    change = np.abs(d["y"][1][3:] - d["y"][1][:-3])[on[:-3]]
+    assert r["groups"][1]["moves"]["typical"][1] == pytest.approx(np.expm1(np.nanmedian(change)), abs=1e-4)
+    with pytest.raises(backtest.BadRequest):
+        market.run(d, {"by": "nada"})
+
+
+def test_wait_counts_months_until_the_level_has_moved():
+    level = 1.02 ** np.arange(30)  # 2% a month: 10% takes five months, 25% twelve
+    assert market.wait(level, 0.10) == 5 and market.wait(level, 0.25) == 12
+    assert market.wait(np.ones(30), 0.10) is None
 
 
 def test_portfolios_never_use_later_information():

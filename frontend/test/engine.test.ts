@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { baseValue, inMultiples, predict, shap } from "../src/engine/model.ts";
+import { LEVERS, applyLever, leverRanges, search, valueAt } from "../src/engine/levers.ts";
 import { ratios } from "../src/engine/ratios.ts";
 
 const file = new URL("../../data/interim/engine_fixture.json", import.meta.url);
@@ -31,4 +32,31 @@ test("the 95 ratios match Python on 300 records, gaps included", { skip }, () =>
     const r = ratios(rec(fx.now[i]), rec(fx.before[i]), fx.fin[i]);
     fx.names.forEach((n: string, j: number) => close(r[n], fx.ratios[i][j] ?? NaN, 1e-7, `row ${i} ${n}`));
   });
+});
+
+test("decisions move the accounts exactly as in Python", { skip }, () => {
+  const rec = (a: (number | null)[]) => Object.fromEntries(fx.items.map((k: string, j: number) => [k, a[j] ?? NaN]));
+  for (const c of fx.levers) {
+    const now = rec(fx.now[c.row]), before = rec(fx.before[c.row]), r = leverRanges(now, before, c.stats);
+    for (const l of LEVERS) {
+      [r[l].current, r[l].low, r[l].high].forEach((v, i) => close(v, c.ranges[l][i] ?? NaN, 1e-9, `row ${c.row} ${l} range ${i}`));
+      for (const s of [-0.7, 0.4]) {
+        const after = applyLever(now, l, valueAt(r[l], s), now, before) as Record<string, number>;
+        fx.items.forEach((k: string, j: number) => close(after[k], c.after[`${l}|${s}`][j] ?? NaN, 1e-9, `row ${c.row} ${l} ${s} ${k}`));
+      }
+    }
+  }
+});
+
+test("the search finds the smallest change that reaches the target, or the closest", () => {
+  const range = { current: 0, low: -1, high: 1 }, none = { current: 0, low: 0, high: 0 };
+  const ranges = { sales: range, margin: range, deleverage: none, working_capital: none };
+  const value = (s: { sales?: number; margin?: number }) => 100 + 10 * (s.sales ?? 0) + 40 * (s.margin ?? 0);
+  const a = search(ranges, value, 120)!;
+  assert.ok(a.closes && value(a.positions) >= 120 - 1e-6);
+  const effort = Math.hypot(...Object.values(a.positions) as number[]); // the least possible is 20 / |(10, 40)|
+  assert.ok(effort <= 0.5 && effort >= 20 / Math.hypot(10, 40) - 1e-9);
+  const b = search(ranges, value, 200)!;
+  assert.ok(!b.closes && b.positions.margin === 1 && b.positions.sales === 1 && Math.abs(b.closed - 0.5) < 1e-9);
+  assert.ok(Object.values(search(ranges, value, 70)!.positions).every((s) => s! < 0));
 });

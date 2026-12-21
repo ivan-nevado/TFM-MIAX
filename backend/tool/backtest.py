@@ -89,6 +89,20 @@ def signal(d: dict, q: dict, ok: np.ndarray, t0: int, t1: int) -> np.ndarray:
     return score / sum(w.values())
 
 
+def _nyse_buckets(score: np.ndarray, nyse: np.ndarray, n_q: int) -> np.ndarray:
+    out = np.full(score.shape, -1)
+    for i, row in enumerate(score):
+        ref = row[nyse & ~np.isnan(row)]
+        if len(ref) >= n_q:
+            ok = ~np.isnan(row)
+            out[i, ok] = np.searchsorted(
+                np.quantile(ref.astype(float), np.arange(1, n_q) / n_q), row[ok].astype(float), side="left"
+            )
+    if (out < 0).all():
+        raise BadRequest("Con esos filtros no queda ninguna empresa de la NYSE para fijar los cortes")
+    return out
+
+
 def _weights(sel: np.ndarray, cap: np.ndarray, score: np.ndarray, how: str) -> np.ndarray:
     raw = sel.astype(np.float64)
     if how == "value":
@@ -204,6 +218,9 @@ def run(d: dict, q: dict) -> dict:
     pos = ranks(score)  # position in the month's ranking, from dear (0) to cheap (1)
     with np.errstate(invalid="ignore"):
         bucket = np.where(np.isnan(pos), -1, np.minimum(np.nan_to_num(pos) * n_q, n_q - 1)).astype(int)
+    if q.get("breakpoints") == "nyse":  # as in the paper: groups cut at the quantiles of the NYSE firms
+        bucket = _nyse_buckets(score, d["exchange"] == d["nyse"], n_q)
+        enough = enough & (bucket >= 0).any(axis=1)
     if not q.get("top"):
         cheap, dear = bucket == n_q - 1, bucket == 0
     cheap, dear = cheap & enough[:, None], dear & enough[:, None]

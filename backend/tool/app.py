@@ -21,7 +21,7 @@ from functools import lru_cache
 
 import numpy as np
 
-from tool import backtest, edgar
+from tool import backtest, edgar, market
 from tool.backtest import BadRequest, lst
 
 DATA = os.environ.get("TOOL_DATA", "")  # s3://bucket/prefix or a local folder
@@ -66,6 +66,7 @@ def data() -> dict:
     d = {k: z[k] for k in z.files}
     d["filters"] = {k[2:]: d.pop(k) for k in list(d) if k.startswith("f_")}
     d["sectorNames"] = meta()["sectors"]
+    d["nyse"] = meta()["exchanges"].index("NYSE") if "NYSE" in meta()["exchanges"] else -1
     return d
 
 
@@ -158,8 +159,70 @@ def _reference(m: int, sector: int) -> dict:
             "multiples": [lst(c, 3) for c in mult.T]}  # fmt: skip
 
 
+ACC = [
+    "at",
+    "act",
+    "lct",
+    "lt",
+    "che",
+    "invt",
+    "rect",
+    "ap",
+    "ppent",
+    "dltt",
+    "dlc",
+    "pstk",
+    "ceq",
+    "txditc",
+    "mib",
+    "sale",
+]  # first columns of acc
+
+
+@lru_cache(maxsize=64)
+def _peer_stats(m: int, industry: int) -> dict:
+    """What the plausible range of a decision needs (relval.explain.levers.lever_ranges): quantiles of
+    the FF49 industry in the month, or of the whole month when it has fewer than 15 firms."""
+    z, F = month(m), meta()["features"]
+    same = z["X"][:, F.index("industry")] == industry
+    pick = same if same.sum() >= 15 else np.ones(len(same), bool)
+    X, a = z["X"][pick].astype(float), z["acc"][pick].astype(float)
+
+    def quant(v, *qs):
+        v = v[np.isfinite(v)]
+        return lst(np.quantile(v, qs), 7) if len(v) else [None] * len(qs)
+
+    with np.errstate(divide="ignore", invalid="ignore"):
+        col = {k: a[:, ACC.index(k)] for k in ("che", "at", "rect", "invt", "sale")}
+        return {
+            "margin": quant(X[:, F.index("opmad_wr")], 0.1, 0.9), "growth": quant(X[:, F.index("salesgrowth_an")], 0.1, 0.9),
+            "cash": quant(col["che"] / col["at"], 0.25)[0], "debt": quant(X[:, F.index("debt_at_wr")], 0.9)[0],
+            "receivables": quant(col["rect"] / col["sale"], 0.25, 0.75), "inventory": quant(col["invt"] / col["sale"], 0.25, 0.75),
+            "n": int(pick.sum()), "industry": bool(same.sum() >= 15),
+        }  # fmt: skip
+
+
 def r_reference(q, b, u, m):
-    return _reference(int(m), int(q.get("sector", -1)))
+    return {
+        **_reference(int(m), int(q.get("sector", -1))),
+        "peers": _peer_stats(int(m), int(q.get("industry", 0))),
+    }
+
+
+@lru_cache(maxsize=24)
+def _market(by: str, target: int) -> dict:
+    return market.run(data(), {"by": by, "target": target})
+
+
+def r_market(q, b, u):
+    return _market(str(q.get("by", "todo")), int(q.get("target", 0)))
+
+
+def r_effects(q, b, u, fid):
+    """Effect of every category on the firm's three multiples, month by month (log points)."""
+    d, i = data(), firm_index(fid)
+    m = np.flatnonzero(~np.isnan(d["M"][:, i]))
+    return [[lst(row, 3) for row in d["cat"][j, m, i]] for j in range(3)]
 
 
 def r_model(q, b, u, m, k):
@@ -250,6 +313,7 @@ def r_item_delete(q, b, u, key):
 
 ROUTES = [(m, re.compile(p + "$"), f) for m, p, f in [
     ("GET", "/api/meta", r_meta), ("GET", "/api/firms", r_search), ("GET", r"/api/firms/([\w.\-^]+)", r_firm),
+    ("GET", r"/api/firms/([\w.\-^]+)/effects", r_effects), ("GET", "/api/market", r_market),
     ("GET", r"/api/firms/([\w.\-^]+)/(\d{6})", r_firm_month), ("GET", r"/api/reference/(\d{6})", r_reference),
     ("GET", r"/api/models/(\d{6})/([0-4])", r_model), ("POST", "/api/peers", r_peers), ("POST", "/api/backtest", r_backtest),
     ("POST", "/api/screen", r_screen), ("GET", "/api/sec", r_sec_search), ("GET", r"/api/sec/(\d{1,10})", r_sec),

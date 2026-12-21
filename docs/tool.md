@@ -4,8 +4,9 @@ https://d13igx7xdgs5.cloudfront.net (by invitation). What it does, how it is bui
 
 | Section | What the analyst does |
 |---|---|
-| Valorar | Values a firm of the base in any month, a company listed today with its last 10-K (SEC), or typed / pasted accounts. Shows the multiple, its usual error, the exact split over the 97 inputs, and lets the user move any input or account and see the answer at once |
+| Valorar | Values a firm of the base in any month, a company listed today with its last 10-K (SEC), or typed / pasted accounts. Shows the multiple, its usual error, the exact split over the 97 inputs, lets the user move any input, account or business decision and see the answer at once, and finds the smallest set of decisions that would take the model to a given value |
 | Explorar | Ranks every firm of a month by how cheap the model sees it, with filters |
+| Mercado | How often, how much and why multiples change: for the whole market and by sector, industry, size, profitability, growth and debt |
 | Backtesting | Builds portfolios on the valuation error (signal, side, size, weights, holding period, costs, universe) and combines several |
 | El modelo | Error by year, size and sector, against other methods, and limits |
 
@@ -26,7 +27,14 @@ https://d13igx7xdgs5.cloudfront.net (by invitation). What it does, how it is bui
 ## Things to know
 
 - Changing an input under "Variables" moves only that input. Under "Cuentas" the ratios that use the account are recomputed,
-  but the other accounts do not adjust. Coherent scenarios (the levers of `relval/explain/levers.py`) are the next step.
+  but the other accounts do not adjust. Under "Decisiones" (sales growth, margin, debt, working capital) the accounts move
+  together: a port of `relval/explain/levers.py`, with the ranges of the firm's industry, checked against Python. "¿Qué
+  tendría que cambiar?" is the search of `relval/explain/counterfactual.py`, on the browser's models.
+- "Mercado" compares groups with the split of `relval/explain/groups.py` (means in logs, exact). Every month has its own
+  model, so what changes for all firms at once is always in "Nivel del mercado", never in the variables.
+- "La del artículo" in Backtesting (NYSE breakpoints, value weights) reproduces the monthly series of
+  `docs/experiments/results/portfolios_20261212` for M6a: 359 months, largest difference 5e-7 with the paper's rule on the raw
+  error; the tool ranks by percentile, which can move a firm at the edge of a group.
 - The band around a value is the 10th-90th percentile of the model's past error (2010-2019) for firms of that sector and size.
 - Prices end in December 2019: today's accounts are valued with that month's multiples.
 - Some market values in the source are wrong (e.g. renamed firms). Differences above +300% are marked as doubtful.

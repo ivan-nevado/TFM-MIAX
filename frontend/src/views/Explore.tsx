@@ -14,7 +14,10 @@ export const DOUBTFUL = 3;
 export function Explore({ meta }: { meta: Meta }) {
   const last = meta.months[meta.months.length - 1];
   const [m, setM] = useState(last);
-  const [u, setU] = useState<Universe>({ ...EVERYTHING, minCap: 300 });
+  const [u, setU] = useState<Universe>(() => {
+    const q = new URLSearchParams(location.search), list = (k: string) => (q.get(k) ? [+q.get(k)!] : []);
+    return { ...EVERYTHING, minCap: 300, sectors: list("sector"), industries: list("industria") };
+  });
   const [t, setT] = useState(0);
   const [sort, setSort] = useState<{ by: string; asc: boolean }>({ by: "score", asc: false });
   const [page, setPage] = useState(0);

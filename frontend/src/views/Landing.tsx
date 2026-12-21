@@ -26,9 +26,9 @@ export function Landing() {
           <h2>Se equivoca un tercio menos que comparar con la media del sector</h2>
           <div className="proof-bars">
             <div><span>Media del sector</span><i style={{ width: "100%", background: "#d9d5ef" }} /><b>39,7 %</b></div>
-            <div><span>Relval</span><i style={{ width: `${(26.7 / 39.7) * 100}%`, background: "var(--violet)" }} /><b>26,7 %</b></div>
+            <div><span>Relval</span><i style={{ width: `${(26.1 / 39.7) * 100}%`, background: "var(--violet)" }} /><b>26,1 %</b></div>
           </div>
-          <p>Desviación mediana frente al precio de mercado en el precio sobre valor contable, con empresas que el modelo no había visto. 421.392 valoraciones entre 1990 y 2019; la media del sector, en las que tienen sector conocido.</p>
+          <p>Desviación mediana frente al precio de mercado en el precio sobre valor contable, con empresas que el modelo no había visto. Las mismas 287.833 valoraciones en los dos casos, entre 1990 y 2019.</p>
         </section>
         <section className="last"><h2>¿Tienes una empresa en mente?</h2><Link to={enter} className="primary large">{signedIn() ? "Abrir la herramienta" : "Entrar"}</Link><p>El acceso es por invitación. Si no tienes cuenta, pídela al equipo.</p></section>
       </main>
