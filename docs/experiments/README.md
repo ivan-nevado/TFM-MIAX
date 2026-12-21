@@ -551,6 +551,43 @@ more tests.
 - Cost: 39.0 h of container time (6.4 h GBM + LASSO, 31.9 h CatBoost, 0.7 h compare; no
   retries), about 4 USD. Jobs and image in `results/e5_e6_runs.md`.
 
+### Results E7, E8 and E9: XGBoost and neural networks, five seeds (run 2026-12-17/21)
+
+All 421,392 firm-months. Each seed is paired with the same seed of each reference. med(|ε|), mean
+of the five seeds, and in brackets the difference against the replication's GBM (positive = worse).
+
+| Model | m2b | v2a | v2s |
+|---|---|---|---|
+| GBM L2 (replication) | 0.2761 | 0.2907 | 0.3082 |
+| GBM L1 (`e1_l1_5s`) | 0.2688 | 0.2868 | 0.3021 |
+| Tuned GBM (`e6_gbm_tuned_5s`) | 0.2668 | 0.2790 | 0.2935 |
+| XGBoost (`e7_xgboost`) | 0.2770 (+0.0009) | 0.2917 (+0.0010) | 0.3083 (+0.0001) |
+| Dense network (`e8_mlp`) | 0.2948 (+0.0187) | 0.3084 (+0.0176) | 0.3342 (+0.0260) |
+| LSTM (`e9_lstm`) | 0.2978 (+0.0217) | 0.3161 (+0.0253) | 0.3408 (+0.0326) |
+
+Reading, with the rules written in each YAML before training:
+
+- **E7, XGBoost.** No seed improves on any GBM except 3 of 5 against the replication in v2s. Against
+  the replication v2s is equivalent; m2b and v2a are worse on 5 of 5 seeds, by about 0.001 (about
+  the seed spread of the reference: 0.0004 and 0.0009). Worse than the L1 GBM (+0.0049 to +0.0082)
+  and the tuned GBM (+0.0102 to +0.0148). The paper's result does not depend on the boosting
+  library; the gains come from tuning and the loss.
+- **E8, dense network.** Worse than the three GBMs on 5 of 5 seeds in the three targets (+0.018 to
+  +0.026 against the replication, +0.028 to +0.041 against the tuned GBM). The hypothesis said the
+  gap would be larger in the 1990s (smaller months): **it is not**. Against the replication it is
+  +0.021 / +0.012 / +0.017 (m2b / v2a / v2s) in the 1990s and +0.019 / +0.018 / +0.029 in the 2010s.
+- **E9, LSTM.** Against the dense network (same inputs, preparation and training; the difference is
+  the history) it is worse on 5 of 5 seeds in the three targets (+0.0030 / +0.0077 / +0.0066) and in
+  every decade: two years of the firm's own ratios add nothing that these networks can use.
+- The counts and means are the same without the 36 search months of the tuned GBM
+  (`comparison/seed_summary`, `subset`).
+- **Limits.** The networks and XGBoost were run with settings fixed beforehand (three or two
+  architectures chosen on validation; XGBoost at LightGBM's defaults), not tuned with the tuned
+  GBM's budget. They were not tried on a pooled multi-month training set, where a network would have
+  far more rows. These are results of these configurations, not of neural networks in general.
+- Cost: 28.8 h of container time on one 4-vCPU Spot instance (E7 11.1 h, E8 7.4 h, E9 10.3 h), no
+  retries, about 3 USD.
+
 ### Long-short portfolios as in the paper (2026-12-12, stored predictions only)
 
 `scripts/paper_portfolios.py` → `results/portfolios_20261212/` (README there): the paper's section
