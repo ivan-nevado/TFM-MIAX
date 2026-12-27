@@ -196,7 +196,11 @@ IA7_COLUMNS = ["ML_lnm2b", "ML_lnv2a", "ML_lnv2s", "BL_m2b", "BL_v2a", "BL_v2s",
 # (label in the PDF, panel, row) in page order; the rows of table3.csv plus the FF6 + 7 loadings
 IA7_ROWS = [("Const", "Mean", "Const"), ("Sharpe Ratio", "Mean", "Sharpe Ratio")]
 IA7_ROWS += [(f, "FF6", f) for f in ("MKTRF", "SMB", "HML", "RMW", "CMA", "UMD")]
-IA7_ROWS += [("Const", "FF6", "Const"), ("Adj. R2", "FF6", "Adjusted R2"), ("Information Ratio", "FF6", "Information Ratio")]
+IA7_ROWS += [
+    ("Const", "FF6", "Const"),
+    ("Adj. R2", "FF6", "Adjusted R2"),
+    ("Information Ratio", "FF6", "Information Ratio"),
+]
 IA7_ROWS += [(f, "FF6+7", f) for f in ("MKTRF", "SMB", "HML", "RMW", "CMA", "UMD", "EG", "Accruals", "STReversal",
                                        "MarginGrowth", "epsconsistency", "ExternalFinance", "seasonality")]  # fmt: skip
 IA7_ROWS += [("Const", "FF6+7", "Const"), ("Adj. R2", "FF6+7", "Adjusted R2"),
