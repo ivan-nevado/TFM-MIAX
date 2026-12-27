@@ -55,7 +55,7 @@ experiments M1–M6.
 | Section 12: about 60 random configurations on 36–48 months; losses L2, Huber and L1; the 3 best taken to the test months | 30 random configurations plus the paper's with L2 and with L1 (32) on 36 months; losses L2 and L1 only (Huber is E1's `e1_huber`); the best configuration per target taken to the test months | A smaller search; a larger one could find a better configuration, not undo the measured gain |
 | Section 14: every model tuned with the same budget (e.g. 30 random configurations) | Tuned GBM: 32 configurations. Random forest: leaf size from 3 values. CatBoost: its defaults | Comparisons between model families favour the tuned GBM; CatBoost and the forest may be under-tuned |
 | Section 14: random forest as LightGBM `boosting_type='rf'` | scikit-learn `RandomForestRegressor`, industry as a number (as CART) | Same model family; the forest does not use the categorical industry |
-| Section 14: XGBoost, kNN, MLP, EBM, stacking | XGBoost (E7), a dense network (E8) and a recurrent network (E9, not in the plan) run on five seeds with fixed settings, not tuned like the GBM; the GBM + LASSO blend (E5). kNN and EBM not run | The networks and XGBoost are not tuned with the tuned GBM's budget; kNN and EBM open |
+| Section 14: XGBoost, kNN, MLP, EBM, stacking | XGBoost (E7), a dense network (E8) and a recurrent network (E9, not in the plan) run on five seeds with fixed settings, not tuned like the GBM; the GBM + LASSO blend (E5). kNN and EBM not run | The networks were later tuned (E8b, E9b); XGBoost is not tuned with the tuned GBM's budget; kNN and EBM open |
 | Section 13: the LLM arms compared with the paper's hyperparameters, and as a second version with hyperparameters re-tuned per arm | Not started. The tuned GBM (E6a) is the strongest model without LLM scores | The reference model of the LLM comparison must be fixed before it starts; reporting both is consistent with the plan |
 
 ## The experiments
@@ -587,6 +587,38 @@ Reading, with the rules written in each YAML before training:
   far more rows. These are results of these configurations, not of neural networks in general.
 - Cost: 28.8 h of container time on one 4-vCPU Spot instance (E7 11.1 h, E8 7.4 h, E9 10.3 h), no
   retries, about 3 USD.
+
+### Results E8b and E9b: tuned neural networks, five seeds (run 2026-12-21/23)
+
+Search as for the tuned GBM (12 configurations on the validation blocks of the 36 search months, one
+seed), training windows of up to 60 months, then 360 months on five seeds. All 421,392 firm-months.
+med(|ε|), mean of the five seeds. `experiments/e8_mlp_tuned`, `experiments/e9_lstm_tuned`.
+
+| Model | m2b | v2a | v2s |
+|---|---|---|---|
+| GBM L2 (replication) | 0.2761 | 0.2907 | 0.3082 |
+| GBM L1 (`e1_l1_5s`) | 0.2688 | 0.2868 | 0.3021 |
+| Tuned GBM (`e6_gbm_tuned_5s`) | 0.2668 | 0.2790 | 0.2935 |
+| Dense network, tuned (`e8_mlp_tuned`) | 0.2680 | 0.2804 | 0.2976 |
+| LSTM, tuned (`e9_lstm_tuned`) | 0.2712 | 0.2829 | 0.3000 |
+| Dense network, untuned (`e8_mlp`) | 0.2948 | 0.3084 | 0.3342 |
+| LSTM, untuned (`e9_lstm`) | 0.2978 | 0.3161 | 0.3408 |
+
+Reading, with the rule written in each YAML before training:
+
+- **Against their untuned versions** both networks are better on 5 of 5 seeds in the three targets
+  (-0.027 to -0.041).
+- **Against the replication's GBM** both are better on 5 of 5 seeds in the three targets (-0.005 to
+  -0.011).
+- **Against the L1 GBM** the dense network is better in v2a and v2s; in m2b its median is lower on 5
+  seeds but the rule holds on 1. The LSTM is better in v2a, worse in m2b, and in v2s the rule holds
+  on 4 of 5 seeds (1 of 5 without the search months), so no claim is made there.
+- **Against the tuned GBM** both are worse on 5 of 5 seeds in the three targets (dense +0.0012 /
+  +0.0013 / +0.0041; LSTM +0.0044 / +0.0039 / +0.0065). The tuned GBM remains the best model.
+- **LSTM against dense** it is worse on 5 of 5 seeds (+0.0025 to +0.0032): the history adds nothing.
+- The conclusions hold without the 36 search months, except the v2s count above.
+- **Limits.** The search used one seed and 12 configurations per network. The gain over `e8_mlp` and
+  `e9_lstm` mixes tuning, loss, input scaling and the longer window: it is not attributed to one.
 
 ### Long-short portfolios as in the paper (2026-12-12, stored predictions only)
 
