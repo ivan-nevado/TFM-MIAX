@@ -50,7 +50,11 @@ def classify(sample: pd.DataFrame, market: pd.DataFrame) -> pd.Series:
     return pd.Series(
         np.select(
             [m["min"].isna(), nxt < m["min"], nxt > m["max"]],
-            ["firm has no return in LSEG", "before the firm's first LSEG return", "after the firm's last LSEG return"],
+            [
+                "firm has no return in LSEG",
+                "before the firm's first LSEG return",
+                "after the firm's last LSEG return",
+            ],
             "gap inside the firm's return history",
         ),
         index=sample.index,
@@ -65,7 +69,9 @@ def main() -> None:
         raise SystemExit(f"{out} exists and is not empty")
     cfg = load_config("replication.yaml")
     sample = load_sample(cfg)
-    sample = sample[(sample["date"] >= pp.FIRST_FORMATION) & (sample["date"] <= pp.LAST_FORMATION)].reset_index(drop=True)
+    sample = sample[
+        (sample["date"] >= pp.FIRST_FORMATION) & (sample["date"] <= pp.LAST_FORMATION)
+    ].reset_index(drop=True)
     market = LsegAdapter(cfg.path("raw") / "lseg").load().market
     sample["missing"] = sample["ret_next"].isna()
     nxt = market[["id", "date", "mv"]].assign(date=market["date"] - pd.offsets.MonthEnd(1))
@@ -76,10 +82,14 @@ def main() -> None:
     miss = sample[sample["missing"]]
     why = miss.groupby("reason").agg(firm_months=("id", "size"), firms=("id", "nunique")).reset_index()
     why["share_of_missing"] = why["firm_months"] / len(miss)
-    why["mv_of_t_plus_1_present"] = miss.groupby("reason")["mv_next"].apply(lambda x: x.notna().mean()).to_numpy()
+    why["mv_of_t_plus_1_present"] = (
+        miss.groupby("reason")["mv_next"].apply(lambda x: x.notna().mean()).to_numpy()
+    )
     tables["why"] = why.sort_values("firm_months", ascending=False)
 
-    by_year = sample.groupby(sample["date"].dt.year).agg(firm_months=("id", "size"), missing=("missing", "sum"))
+    by_year = sample.groupby(sample["date"].dt.year).agg(
+        firm_months=("id", "size"), missing=("missing", "sum")
+    )
     by_year["share"] = by_year["missing"] / by_year["firm_months"]
     tables["by_year"] = by_year.rename_axis("formation_year").reset_index()
 
@@ -106,7 +116,9 @@ def main() -> None:
             d = preds.merge(sample[["id", "date", "nyse", "missing"]], on=["id", "date"], how="inner")
             q = pd.Series(np.nan, index=d.index)
             for _, g in d.groupby("date"):
-                b = portfolios.nyse_breakpoints(g["eps"].to_numpy(float), g["nyse"].to_numpy(bool), np.arange(1, 5) / 5)
+                b = portfolios.nyse_breakpoints(
+                    g["eps"].to_numpy(float), g["nyse"].to_numpy(bool), np.arange(1, 5) / 5
+                )
                 if b is not None:
                     q[g.index] = portfolios.assign_quantiles(g["eps"].to_numpy(float), b)
             d["q"] = q
@@ -137,7 +149,9 @@ def main() -> None:
     for name, df in tables.items():
         df.to_csv(out / f"{name}.csv", index=False)
         (out / f"{name}.md").write_text(to_markdown(df, ".4f") + "\n", encoding="utf-8")
-    print(f"overall share {overall:.4f}; rule holds for {int(rule['holds'].sum())} of {len(rule)} model-targets")
+    print(
+        f"overall share {overall:.4f}; rule holds for {int(rule['holds'].sum())} of {len(rule)} model-targets"
+    )
     print(tables["why"].to_string(index=False))
     print(rule.to_string(index=False))
 

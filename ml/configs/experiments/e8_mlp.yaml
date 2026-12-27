@@ -1,0 +1,51 @@
+# E8. Dense neural network (multilayer perceptron), five seeds. Hypothesis and reading rule written on
+# 2026-12-17, before training. A single month (2019-06, lnm2b) was run to time the code; nothing
+# below was chosen or changed after looking at an error.
+extends: _common.yaml
+run_name: experiments/e8_mlp
+
+experiment:
+  id: e8_mlp
+  family: E8 dense network
+  title: Dense network on the 97 inputs (imputed, winsorised, standardised), architecture and epoch chosen on validation, five seeds
+  hypothesis: >
+    A dense network needs gap-free, standardised inputs and has no native way to split a ratio at a
+    threshold, which trees do well. With about 700 training firms a month and about 190 inputs (the 97
+    plus missing indicators and industry dummies), it should have a higher med(|eps|) than the paper's
+    GBM in the three targets, by more in the 1990s (about 300 training firms) than in the 2010s. It
+    would be a surprise if it beat the tuned GBM. The experiment measures how far behind it is, and
+    whether choosing among three architectures on the validation block narrows the gap.
+  reading_rule: >
+    Fixed before training. Per target and reference (replication = GBM L2, e1_l1_5s = GBM L1,
+    e6_gbm_tuned_5s = tuned GBM): count the seeds with a lower med(|eps|) and the seeds where the
+    team's rule holds (CI below zero, pooled difference negative and larger than the reference's
+    five-seed spread). Better when the rule holds on 5 of 5 seeds; worse when its med(|eps|) is higher
+    on 5 of 5; equivalent when the mean difference is smaller in size than the reference's spread.
+    Anything else is reported as it is. Read by decade as well (the hypothesis is about the 1990s)
+    and without the 36 months used by the search of the tuned GBM.
+  baseline: replication
+  extra_baselines: [experiments/e1_l1_5s, experiments/e6_gbm_tuned_5s]
+  search_months: ["1990-06", "1991-04", "1992-02", "1992-12", "1993-10", "1994-08", "1995-06", "1996-04", "1997-02", "1997-12", "1998-10", "1999-08", "2000-06", "2001-04", "2002-02", "2002-12", "2003-10", "2004-08", "2005-06", "2006-04", "2007-02", "2007-12", "2008-10", "2009-08", "2010-06", "2011-04", "2012-02", "2012-12", "2013-10", "2014-08", "2015-06", "2016-04", "2017-02", "2017-12", "2018-10", "2019-08"]
+  models: [MLP_lnm2b, MLP_lnv2a, MLP_lnv2s]
+  compare_to:
+    MLP_lnm2b: [ML_lnm2b]
+    MLP_lnv2a: [ML_lnv2a]
+    MLP_lnv2s: [ML_lnv2s]
+
+splits:
+  seeds: [20230301, 20230302, 20230303, 20230304, 20230305]
+
+# Fixed before any run (see models/mlp.py and models/nn_common.py). Squared error on the standardised
+# log multiple; Adam; the epoch and the architecture are chosen on the validation block of each month.
+mlp:
+  lr: 0.001
+  batch_size: 64
+  max_epochs: 300
+  patience: 30
+  grid:
+    - {hidden: [32], dropout: 0.1, weight_decay: 0.001}
+    - {hidden: [64, 32], dropout: 0.2, weight_decay: 0.001}
+    - {hidden: [128, 64], dropout: 0.3, weight_decay: 0.01}
+
+gbm:
+  save_shap: false

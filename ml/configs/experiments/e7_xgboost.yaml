@@ -1,0 +1,53 @@
+# E7. XGBoost configured as the paper's LightGBM, on the five seeds of the replication. Hypothesis and
+# reading rule written on 2026-12-17, before training.
+extends: _common.yaml
+run_name: experiments/e7_xgboost
+
+experiment:
+  id: e7_xgboost
+  family: E7 XGBoost
+  title: XGBoost with LightGBM's settings (31 leaves leaf-wise, 20 firms per leaf, learning rate 0.1), five seeds
+  hypothesis: >
+    LightGBM and XGBoost are two implementations of the same algorithm. With XGBoost set to grow
+    leaf-wise with 31 leaves, at least 20 firms per leaf, learning rate 0.1, no L2 penalty and the
+    industry as a categorical input, the med(|eps|) should differ from the paper's GBM only through
+    what the libraries do differently (histogram bins, categorical splits, handling of gaps), that is,
+    by less than the five-seed spread of the reference (0.0004-0.0013) or by a few thousandths. It is
+    not expected to beat the tuned GBM (e6_gbm_tuned_5s), which has been tuned and XGBoost has not.
+    A result inside the noise is the expected result: the paper's finding does not depend on the
+    library.
+  reading_rule: >
+    Fixed before training. Per target and reference (replication = GBM L2, e1_l1_5s = GBM L1,
+    e6_gbm_tuned_5s = tuned GBM): count the seeds with a lower med(|eps|) and the seeds where the
+    team's rule holds (CI below zero, pooled difference negative and larger than the reference's
+    five-seed spread). XGBoost is called equivalent to a reference when the mean difference over the
+    five seeds is smaller in size than that reference's seed spread; better when the rule holds on 5
+    of 5 seeds; worse when its med(|eps|) is higher on 5 of 5. Anything else is reported as it is.
+    Results are also read without the 36 months used by the search of the tuned GBM.
+  baseline: replication
+  extra_baselines: [experiments/e1_l1_5s, experiments/e6_gbm_tuned_5s]
+  search_months: ["1990-06", "1991-04", "1992-02", "1992-12", "1993-10", "1994-08", "1995-06", "1996-04", "1997-02", "1997-12", "1998-10", "1999-08", "2000-06", "2001-04", "2002-02", "2002-12", "2003-10", "2004-08", "2005-06", "2006-04", "2007-02", "2007-12", "2008-10", "2009-08", "2010-06", "2011-04", "2012-02", "2012-12", "2013-10", "2014-08", "2015-06", "2016-04", "2017-02", "2017-12", "2018-10", "2019-08"]
+  models: [XGB_lnm2b, XGB_lnv2a, XGB_lnv2s]
+  compare_to:
+    XGB_lnm2b: [ML_lnm2b]
+    XGB_lnv2a: [ML_lnv2a]
+    XGB_lnv2s: [ML_lnv2s]
+
+splits:
+  seeds: [20230301, 20230302, 20230303, 20230304, 20230305]
+
+# Fixed before any run: the paper's LightGBM defaults written in XGBoost's terms (see models/xgb.py).
+xgboost:
+  n_estimators: 10000
+  early_stopping_rounds: 50
+  learning_rate: 0.1
+  grow_policy: lossguide
+  max_leaves: 31
+  max_depth: 0
+  min_child_weight: 20
+  reg_lambda: 0.0
+  max_bin: 255
+  tree_method: hist
+
+gbm:
+  save_shap: false

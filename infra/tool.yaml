@@ -1,0 +1,218 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Relval analyst tool. Static site and API behind one CloudFront domain, sign-in with Cognito (open
+  registration), one Lambda that reads the private artifacts bucket. No servers: idle cost is close to
+  zero. Separate from the Terraform environments; delete the stack to remove it all.
+
+Parameters:
+  ArtifactsBucket: { Type: String }
+  DataPrefix: { Type: String, Default: app/v1 }
+  CodeKey: { Type: String, Description: Zip of the Lambda in the artifacts bucket }
+  SiteUrl: { Type: String, Default: "", Description: Set after the first deployment; used in the invitation e-mail }
+  SecContact: { Type: String, Default: "", Description: Contact address the SEC asks for to serve its ticker index. Empty turns the ticker search off }
+
+Conditions:
+  HasUrl: !Not [!Equals [!Ref SiteUrl, ""]]
+
+Resources:
+  # ---- sign-in ---------------------------------------------------------------------------------
+  Users:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolName: !Sub "${AWS::StackName}-users"
+      UsernameAttributes: [email]
+      UsernameConfiguration: { CaseSensitive: false }
+      AutoVerifiedAttributes: [email]
+      AccountRecoverySetting: { RecoveryMechanisms: [{ Name: verified_email, Priority: 1 }] }
+      Policies:
+        PasswordPolicy: { MinimumLength: 8, RequireLowercase: true, RequireUppercase: true, RequireNumbers: true, RequireSymbols: false, TemporaryPasswordValidityDays: 7 }
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: false # anyone may register; the e-mail address must be confirmed
+        InviteMessageTemplate:
+          EmailSubject: Tu acceso a Relval
+          EmailMessage: !Sub
+            - "Hola:<br><br>Ya puedes entrar en Relval${Where}.<br><br>Usuario: {username}<br>Contraseña provisional: {####}<br><br>La cambiarás al entrar por primera vez. Caduca en 7 días."
+            - Where: !If [HasUrl, !Sub ' en <a href="${SiteUrl}/entrar">${SiteUrl}</a>', ""]
+      VerificationMessageTemplate:
+        DefaultEmailOption: CONFIRM_WITH_CODE
+        EmailSubject: Tu código de Relval
+        EmailMessage: "Tu código de Relval es {####}. Escríbelo en la página para continuar. Si no lo has pedido tú, ignora este correo."
+
+  Client:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: site
+      UserPoolId: !Ref Users
+      GenerateSecret: false
+      ExplicitAuthFlows: [ALLOW_USER_PASSWORD_AUTH, ALLOW_REFRESH_TOKEN_AUTH]
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      AccessTokenValidity: 60
+      IdTokenValidity: 60
+      RefreshTokenValidity: 1
+      TokenValidityUnits: { AccessToken: minutes, IdToken: minutes, RefreshToken: days }
+
+  # ---- API ---------------------------------------------------------------------------------------
+  Items:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{ AttributeName: user, AttributeType: S }, { AttributeName: key, AttributeType: S }]
+      KeySchema: [{ AttributeName: user, KeyType: HASH }, { AttributeName: key, KeyType: RANGE }]
+      SSESpecification: { SSEEnabled: true }
+
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument: { Version: "2012-10-17", Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }] }
+      Policies:
+        - PolicyName: tool
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - { Effect: Allow, Action: s3:GetObject, Resource: !Sub "arn:aws:s3:::${ArtifactsBucket}/${DataPrefix}/*" }
+              - { Effect: Allow, Action: [dynamodb:Query, dynamodb:PutItem, dynamodb:DeleteItem], Resource: !GetAtt Items.Arn }
+              - { Effect: Allow, Action: [logs:CreateLogStream, logs:PutLogEvents], Resource: !Sub "${Logs.Arn}" }
+
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: !Sub "/aws/lambda/${AWS::StackName}-api", RetentionInDays: 14 }
+
+  Api:
+    Type: AWS::Lambda::Function
+    DependsOn: Logs
+    Properties:
+      FunctionName: !Sub "${AWS::StackName}-api"
+      Runtime: python3.12
+      Architectures: [x86_64]
+      Handler: tool.app.handler
+      Code: { S3Bucket: !Ref ArtifactsBucket, S3Key: !Ref CodeKey }
+      MemorySize: 1769 # one full vCPU
+      Timeout: 29
+      Role: !GetAtt Role.Arn
+      Environment:
+        Variables:
+          TOOL_DATA: !Sub "s3://${ArtifactsBucket}/${DataPrefix}"
+          TOOL_TABLE: !Ref Items
+          SEC_CONTACT: !Ref SecContact
+
+  Http:
+    Type: AWS::ApiGatewayV2::Api
+    Properties: { Name: !Ref AWS::StackName, ProtocolType: HTTP }
+
+  Authorizer:
+    Type: AWS::ApiGatewayV2::Authorizer
+    Properties:
+      ApiId: !Ref Http
+      Name: cognito
+      AuthorizerType: JWT
+      IdentitySource: ["$request.header.Authorization"]
+      JwtConfiguration: { Audience: [!Ref Client], Issuer: !Sub "https://cognito-idp.${AWS::Region}.amazonaws.com/${Users}" }
+
+  Integration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties: { ApiId: !Ref Http, IntegrationType: AWS_PROXY, IntegrationUri: !GetAtt Api.Arn, PayloadFormatVersion: "2.0" }
+
+  Route:
+    Type: AWS::ApiGatewayV2::Route
+    Properties: { ApiId: !Ref Http, RouteKey: "ANY /api/{proxy+}", AuthorizationType: JWT, AuthorizerId: !Ref Authorizer, Target: !Sub "integrations/${Integration}" }
+
+  Stage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties: { ApiId: !Ref Http, StageName: $default, AutoDeploy: true, DefaultRouteSettings: { ThrottlingRateLimit: 20, ThrottlingBurstLimit: 40 } }
+
+  Invoke:
+    Type: AWS::Lambda::Permission
+    Properties: { FunctionName: !Ref Api, Action: lambda:InvokeFunction, Principal: apigateway.amazonaws.com, SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${Http}/*" }
+
+  # ---- site --------------------------------------------------------------------------------------
+  Site:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration: { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+      BucketEncryption: { ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 } }] }
+
+  SitePolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Site
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: s3:GetObject
+            Resource: !Sub "${Site.Arn}/*"
+            Condition: { StringEquals: { "AWS:SourceArn": !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${Cdn}" } }
+
+  Access:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig: { Name: !Sub "${AWS::StackName}-site", OriginAccessControlOriginType: s3, SigningBehavior: always, SigningProtocol: sigv4 }
+
+  Pages: # /app/valorar and the like are routes of the application, not files
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub "${AWS::StackName}-pages"
+      AutoPublish: true
+      FunctionConfig: { Comment: Serve the application for its own routes, Runtime: cloudfront-js-2.0 }
+      FunctionCode: |
+        function handler(event) {
+          var r = event.request;
+          if (r.uri.split("/").pop().indexOf(".") < 0) r.uri = "/index.html";
+          return r;
+        }
+
+  Headers:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub "${AWS::StackName}-headers"
+        SecurityHeadersConfig:
+          StrictTransportSecurity: { AccessControlMaxAgeSec: 31536000, IncludeSubdomains: true, Override: true }
+          ContentTypeOptions: { Override: true }
+          FrameOptions: { FrameOption: DENY, Override: true }
+          ReferrerPolicy: { ReferrerPolicy: strict-origin-when-cross-origin, Override: true }
+          ContentSecurityPolicy:
+            Override: true
+            ContentSecurityPolicy: !Sub "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://cognito-idp.${AWS::Region}.amazonaws.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
+  Cdn:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Ref AWS::StackName
+        DefaultRootObject: index.html
+        HttpVersion: http2and3
+        PriceClass: PriceClass_100
+        Origins:
+          - { Id: site, DomainName: !GetAtt Site.RegionalDomainName, OriginAccessControlId: !GetAtt Access.Id, S3OriginConfig: { OriginAccessIdentity: "" } }
+          - { Id: api, DomainName: !Sub "${Http}.execute-api.${AWS::Region}.amazonaws.com", CustomOriginConfig: { OriginProtocolPolicy: https-only, OriginSSLProtocols: [TLSv1.2] } }
+        DefaultCacheBehavior:
+          TargetOriginId: site
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # managed: caching optimised
+          ResponseHeadersPolicyId: !Ref Headers
+          FunctionAssociations: [{ EventType: viewer-request, FunctionARN: !GetAtt Pages.FunctionARN }]
+        CacheBehaviors:
+          - PathPattern: /api/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # managed: caching disabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac # managed: all viewer except host
+            ResponseHeadersPolicyId: !Ref Headers
+
+Outputs:
+  Url: { Value: !Sub "https://${Cdn.DomainName}" }
+  SiteBucket: { Value: !Ref Site }
+  DistributionId: { Value: !Ref Cdn }
+  UserPoolId: { Value: !Ref Users }
+  ClientId: { Value: !Ref Client }
+  Function: { Value: !Ref Api }

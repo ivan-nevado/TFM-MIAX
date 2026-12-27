@@ -55,7 +55,7 @@ experiments M1–M6.
 | Section 12: about 60 random configurations on 36–48 months; losses L2, Huber and L1; the 3 best taken to the test months | 30 random configurations plus the paper's with L2 and with L1 (32) on 36 months; losses L2 and L1 only (Huber is E1's `e1_huber`); the best configuration per target taken to the test months | A smaller search; a larger one could find a better configuration, not undo the measured gain |
 | Section 14: every model tuned with the same budget (e.g. 30 random configurations) | Tuned GBM: 32 configurations. Random forest: leaf size from 3 values. CatBoost: its defaults | Comparisons between model families favour the tuned GBM; CatBoost and the forest may be under-tuned |
 | Section 14: random forest as LightGBM `boosting_type='rf'` | scikit-learn `RandomForestRegressor`, industry as a number (as CART) | Same model family; the forest does not use the categorical industry |
-| Section 14: XGBoost, kNN, MLP, EBM, stacking | Not run (only the GBM + LASSO blend) | Open |
+| Section 14: XGBoost, kNN, MLP, EBM, stacking | XGBoost (E7), a dense network (E8) and a recurrent network (E9, not in the plan) run on five seeds with fixed settings, not tuned like the GBM; the GBM + LASSO blend (E5). kNN and EBM not run | The networks were later tuned (E8b, E9b); XGBoost is not tuned with the tuned GBM's budget; kNN and EBM open |
 | Section 13: the LLM arms compared with the paper's hyperparameters, and as a second version with hyperparameters re-tuned per arm | Not started. The tuned GBM (E6a) is the strongest model without LLM scores | The reference model of the LLM comparison must be fixed before it starts; reporting both is consistent with the plan |
 
 ## The experiments
@@ -84,6 +84,9 @@ experiments M1–M6.
 | `e6_catboost` | E6 CatBoost | `CB_*`: CatBoost, depth 6, learning rate 0.05, RMSE, trees chosen on validation | GBM L2 and GBM L1 |
 | `e6_catboost_5s` | E6 CatBoost | `e6_catboost` on the five seeds of the replication (seed 1 copied) | each seed vs the same seed of GBM L2 and GBM L1 |
 | `e5_gbm_lasso_val_5s` | E5 GBM + LASSO | `e5_gbm_lasso_val` on the five seeds (seed 1 copied: predictions and blend parts); one GBM weight per target and seed | each seed vs the same seed of GBM L2 and GBM L1 |
+| `e7_xgboost` | E7 XGBoost | `XGB_*`: XGBoost set to LightGBM's defaults (leaf-wise, 31 leaves, 20 firms per leaf, learning rate 0.1, no L2), industry categorical, trees chosen on validation; five seeds | each seed vs the same seed of GBM L2, GBM L1 and the tuned GBM (`e6_gbm_tuned_5s`); also without the search months |
+| `e8_mlp` | E8 dense network | `MLP_*`: dense network on the 97 inputs prepared as for the LASSO; epoch and one of three architectures chosen on validation; five seeds | as E7 |
+| `e9_lstm` | E9 recurrent network | `LSTM_*`: LSTM over each firm's inputs at t-21 ... t (8 quarterly steps); same preparation, loss and early stopping as E8; five seeds | as E7, and each seed vs the same seed of `e8_mlp` (isolates the history) |
 
 Notes on the method:
 
@@ -140,6 +143,37 @@ Notes on the method:
   Same inputs, blocks and training rows as the GBM; industry categorical with a fixed category
   "missing"; numeric inputs unimputed; RMSE, patience 50 on validation. Submit with
   `-Group extension -NoReport`.
+- **E7.** `models/xgb.py`. Needs `pip install ./ml[extensions]`. XGBoost is set to behave as the
+  paper's LightGBM so that a difference comes from the implementation: `grow_policy lossguide`,
+  `max_leaves 31`, `max_depth 0`, `min_child_weight 20` (the hessian of the squared error is 1 per
+  row, so "at least 20 firms in a leaf"), `reg_lambda 0` (XGBoost's default is 1), learning rate
+  0.1, 255 bins, early stopping 50 on validation with a cap of 10,000 trees. Industry categorical
+  with the fixed category set 1-49 (an unknown code is a gap); gaps in numeric inputs go to the
+  learned default direction. Submit with `-Group extension -NoReport`.
+- **E8.** `models/nn_common.py`, `models/mlp.py`. Needs PyTorch (`pip install ./ml[nn]`; the image
+  has the CPU build). The inputs are prepared as for the LASSO on every firm
+  (`blend.lasso_design_imputed`), every statistic from the training block only: winsorise at the
+  training 1st and 99th percentiles, fill gaps with the training median plus a missing indicator,
+  standardise, industry as dummies. Squared error on the standardised log multiple, Adam, batch 64,
+  early stopping on the validation MSE (patience 30, cap 300 epochs), weights of the best epoch
+  kept. Three architectures are fixed in the config (`mlp.grid`: 32; 64-32; 128-64 units with
+  dropout and weight decay increasing); each month and block uses the one with the lowest validation
+  MSE, as the forest chooses its leaf size. `best_iteration` is the best epoch of that architecture.
+  One CPU thread per model (months run in parallel).
+- **E9.** `models/rnn.py`. A firm is a sequence of its 96 numeric inputs at months t-21, t-18, ...,
+  t-3, t (`steps 8`, `stride 3`: the accounts change once a quarter). Only INPUTS enter a sequence
+  (`rnn.history_columns`): no target, price or market value of any month, and only month t's target
+  of the training firms is a label, so no leakage guard like E2's is needed (a test firm's own
+  history is an input like its current ratios). A month a firm has no record for is a step of median
+  values with a "present = 0" flag. A linear layer (input to `hidden`) feeds an LSTM; its last state
+  and the industry dummies feed a small head. Same preparation, loss, optimiser and early stopping
+  as E8; architecture among two sizes (16 and 32 units). E9 against E8 isolates what the history adds.
+  Submit E7-E9 with `-Group extension -NoReport`.
+- **Three references.** E7-E9 set `experiment.extra_baselines: [experiments/e1_l1_5s,
+  experiments/e6_gbm_tuned_5s]` (E9 also `experiments/e8_mlp`) and `experiment.search_months` equal
+  to the tuned GBM's, so every pair is read on all months and without the 36 months on which the
+  tuned GBM's search chose its configuration. The networks and XGBoost are not tuned beyond what is
+  written above, so the comparison favours the tuned GBM.
 - **Two references.** E5 (trained) and E6 set `experiment.extra_baselines: [experiments/e1_l1_5s]`:
   `relval compare` pairs them with the replication's GBM (L2) and with the five-seed L1 GBM, using
   the same `compare_to`, restricted to the models that run trained. E1-E4 pairs are unchanged
@@ -516,6 +550,75 @@ more tests.
   GBM had a 32-configuration search and CatBoost none, so the comparison favours the GBM.
 - Cost: 39.0 h of container time (6.4 h GBM + LASSO, 31.9 h CatBoost, 0.7 h compare; no
   retries), about 4 USD. Jobs and image in `results/e5_e6_runs.md`.
+
+### Results E7, E8 and E9: XGBoost and neural networks, five seeds (run 2026-12-17/21)
+
+All 421,392 firm-months. Each seed is paired with the same seed of each reference. med(|ε|), mean
+of the five seeds, and in brackets the difference against the replication's GBM (positive = worse).
+
+| Model | m2b | v2a | v2s |
+|---|---|---|---|
+| GBM L2 (replication) | 0.2761 | 0.2907 | 0.3082 |
+| GBM L1 (`e1_l1_5s`) | 0.2688 | 0.2868 | 0.3021 |
+| Tuned GBM (`e6_gbm_tuned_5s`) | 0.2668 | 0.2790 | 0.2935 |
+| XGBoost (`e7_xgboost`) | 0.2770 (+0.0009) | 0.2917 (+0.0010) | 0.3083 (+0.0001) |
+| Dense network (`e8_mlp`) | 0.2948 (+0.0187) | 0.3084 (+0.0176) | 0.3342 (+0.0260) |
+| LSTM (`e9_lstm`) | 0.2978 (+0.0217) | 0.3161 (+0.0253) | 0.3408 (+0.0326) |
+
+Reading, with the rules written in each YAML before training:
+
+- **E7, XGBoost.** No seed improves on any GBM except 3 of 5 against the replication in v2s. Against
+  the replication v2s is equivalent; m2b and v2a are worse on 5 of 5 seeds, by about 0.001 (about
+  the seed spread of the reference: 0.0004 and 0.0009). Worse than the L1 GBM (+0.0049 to +0.0082)
+  and the tuned GBM (+0.0102 to +0.0148). The paper's result does not depend on the boosting
+  library; the gains come from tuning and the loss.
+- **E8, dense network.** Worse than the three GBMs on 5 of 5 seeds in the three targets (+0.018 to
+  +0.026 against the replication, +0.028 to +0.041 against the tuned GBM). The hypothesis said the
+  gap would be larger in the 1990s (smaller months): **it is not**. Against the replication it is
+  +0.021 / +0.012 / +0.017 (m2b / v2a / v2s) in the 1990s and +0.019 / +0.018 / +0.029 in the 2010s.
+- **E9, LSTM.** Against the dense network (same inputs, preparation and training; the difference is
+  the history) it is worse on 5 of 5 seeds in the three targets (+0.0030 / +0.0077 / +0.0066) and in
+  every decade: two years of the firm's own ratios add nothing that these networks can use.
+- The counts and means are the same without the 36 search months of the tuned GBM
+  (`comparison/seed_summary`, `subset`).
+- **Limits.** The networks and XGBoost were run with settings fixed beforehand (three or two
+  architectures chosen on validation; XGBoost at LightGBM's defaults), not tuned with the tuned
+  GBM's budget. They were not tried on a pooled multi-month training set, where a network would have
+  far more rows. These are results of these configurations, not of neural networks in general.
+- Cost: 28.8 h of container time on one 4-vCPU Spot instance (E7 11.1 h, E8 7.4 h, E9 10.3 h), no
+  retries, about 3 USD.
+
+### Results E8b and E9b: tuned neural networks, five seeds (run 2026-12-21/23)
+
+Search as for the tuned GBM (12 configurations on the validation blocks of the 36 search months, one
+seed), training windows of up to 60 months, then 360 months on five seeds. All 421,392 firm-months.
+med(|ε|), mean of the five seeds. `experiments/e8_mlp_tuned`, `experiments/e9_lstm_tuned`.
+
+| Model | m2b | v2a | v2s |
+|---|---|---|---|
+| GBM L2 (replication) | 0.2761 | 0.2907 | 0.3082 |
+| GBM L1 (`e1_l1_5s`) | 0.2688 | 0.2868 | 0.3021 |
+| Tuned GBM (`e6_gbm_tuned_5s`) | 0.2668 | 0.2790 | 0.2935 |
+| Dense network, tuned (`e8_mlp_tuned`) | 0.2680 | 0.2804 | 0.2976 |
+| LSTM, tuned (`e9_lstm_tuned`) | 0.2712 | 0.2829 | 0.3000 |
+| Dense network, untuned (`e8_mlp`) | 0.2948 | 0.3084 | 0.3342 |
+| LSTM, untuned (`e9_lstm`) | 0.2978 | 0.3161 | 0.3408 |
+
+Reading, with the rule written in each YAML before training:
+
+- **Against their untuned versions** both networks are better on 5 of 5 seeds in the three targets
+  (-0.027 to -0.041).
+- **Against the replication's GBM** both are better on 5 of 5 seeds in the three targets (-0.005 to
+  -0.011).
+- **Against the L1 GBM** the dense network is better in v2a and v2s; in m2b its median is lower on 5
+  seeds but the rule holds on 1. The LSTM is better in v2a, worse in m2b, and in v2s the rule holds
+  on 4 of 5 seeds (1 of 5 without the search months), so no claim is made there.
+- **Against the tuned GBM** both are worse on 5 of 5 seeds in the three targets (dense +0.0012 /
+  +0.0013 / +0.0041; LSTM +0.0044 / +0.0039 / +0.0065). The tuned GBM remains the best model.
+- **LSTM against dense** it is worse on 5 of 5 seeds (+0.0025 to +0.0032): the history adds nothing.
+- The conclusions hold without the 36 search months, except the v2s count above.
+- **Limits.** The search used one seed and 12 configurations per network. The gain over `e8_mlp` and
+  `e9_lstm` mixes tuning, loss, input scaling and the longer window: it is not attributed to one.
 
 ### Long-short portfolios as in the paper (2026-12-12, stored predictions only)
 
