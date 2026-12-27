@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<title>TFM-MIAX · Estado del proyecto</title>
+<style>
+@page { size: A4; margin: 16mm 15mm 16mm 15mm; }
+:root { --ink:#0b0b0b; --ink2:#52514e; --muted:#898781; --line:#dcdad3; --accent:#2a78d6; --soft:#f3f2ee; }
+* { box-sizing: border-box; }
+body { margin:0; color:var(--ink); font: 10pt/1.45 "Segoe UI", Arial, sans-serif; background:#fff; }
+h1 { font-size: 19pt; margin: 0 0 2px; }
+.sub { color: var(--ink2); margin: 0 0 12px; }
+h2 { font-size: 12.5pt; margin: 16px 0 6px; padding-bottom: 3px; border-bottom: 1.5px solid var(--accent); }
+h3 { font-size: 10.5pt; margin: 10px 0 4px; }
+p { margin: 4px 0; }
+ul { margin: 4px 0; padding-left: 18px; } li { margin: 2px 0; }
+table { width: 100%; border-collapse: collapse; margin: 6px 0; font-size: 9pt; }
+th, td { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: left; vertical-align: top; }
+th { background: var(--soft); color: var(--ink2); font-weight: 600; }
+td.n { text-align: right; white-space: nowrap; }
+code { font-family: Consolas, monospace; font-size: 8.6pt; background: var(--soft); padding: 0 3px; border-radius: 3px; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0 4px; }
+.tile { border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; }
+.tile .k { color: var(--ink2); font-size: 8.5pt; } .tile .v { font-size: 15pt; font-weight: 600; } .tile .s { color: var(--muted); font-size: 8pt; }
+.ok { color: #0a7a0a; font-weight: 600; } .no { color: #b3261e; font-weight: 600; } .wait { color: #a06a00; font-weight: 600; }
+.note { border-left: 3px solid var(--accent); background: var(--soft); padding: 6px 10px; margin: 8px 0; }
+.break { break-before: page; }
+pre { font-family: Consolas, monospace; font-size: 8.6pt; background: var(--soft); padding: 6px 8px; margin: 4px 0; white-space: pre-wrap; }
+</style></head><body>
+
+<h1>TFM-MIAX · Estado del proyecto</h1>
+<p class="sub">Réplica de Geertsema &amp; Lu (2023), «Relative Valuation with Machine Learning» · Documento de seguimiento · 18 de noviembre de 2026</p>
+
+<div class="tiles">
+<div class="tile"><div class="k">Réplica</div><div class="v ok">Completa</div><div class="s">Método replicado y probado (1990–2019)</div></div>
+<div class="tile"><div class="k">Error mediano GBM</div><div class="v">0,28 / 0,29 / 0,31</div><div class="s">M/B, V/A, V/S · paper 0,29 / 0,30 / 0,32</div></div>
+<div class="tile"><div class="k">Modelos ajustados</div><div class="v">112.896</div><div class="s">52 variantes · 5 semillas en los base</div></div>
+<div class="tile"><div class="k">Gasto AWS (noviembre)</div><div class="v">2,09 $</div><div class="s">Cubierto por créditos · neto 0 $</div></div>
+</div>
+
+<h2>1. Qué tenemos</h2>
+<ul>
+<li><b>Réplica completa sobre datos de LSEG</b> (1990–2019): panel de 421.392 empresa-mes y 2.220 empresas, las 97 variables, los 3 múltiplos, el GBM mensual, los benchmarks, la reconciliación, las carteras, SHAP y los pesos de comparables. Se entrenó en AWS Batch (≈ 18 h, sin fallos).</li>
+<li><b>Resultado:</b> equivalente al paper (contraste TOST, margen ±0,05). El GBM gana a IND, BL y BG en el 100 % de los meses. Diferencias explicadas: datos de supervivientes, carteras ponderadas por valor no significativas, sector ausente en el 27 % de la muestra y unas pocas predicciones que explotan en BL.</li>
+<li><b>Informe de la réplica</b> (<code>REPLICATION_REPORT.md</code>): todas las tablas junto a los valores del paper.</li>
+<li><b>Informe visual</b> (<code>informe_visual.html</code>): 38 gráficas (EDA, convergencia, resultados, XAI), 93 contrastes de hipótesis y la lista de errores y mejoras.</li>
+<li><b>Infraestructura AWS</b> desplegada con Terraform, a coste casi cero mientras no se entrena.</li>
+<li><b>Bloqueado por falta de datos:</b> benchmark HP (TNIC de Hoberg-Phillips) y el modelo de 13 factores. No hay WRDS, así que no es posible una réplica exacta con CRSP/Compustat.</li>
+</ul>
+
+<h2>2. Estructura del repositorio</h2>
+<p>GitHub: <code>ivan-nevado/TFM-MIAX</code> (repositorio <b>público</b>: nunca subir datos ni informes con nombres de empresas).</p>
+<table>
+<tr><th style="width:27%">Carpeta</th><th>Contenido</th></tr>
+<tr><td><code>ml/</code></td><td>Paquete <code>relval</code>: adaptador de datos LSEG, panel, 97 variables, modelos (GBM y benchmarks), evaluación, SHAP, comparables, informes. Configuración en <code>ml/configs/replication.yaml</code></td></tr>
+<tr><td><code>ml/src/relval/reporting/visual/</code></td><td>Generador del informe visual (comando <code>relval visual</code>). <span class="wait">Pendiente de commit</span></td></tr>
+<tr><td><code>backend/</code></td><td>API FastAPI de solo lectura sobre los resultados</td></tr>
+<tr><td><code>frontend/</code></td><td>Panel web de la réplica y explorador de empresas</td></tr>
+<tr><td><code>terraform/</code></td><td>Módulos de AWS y entornos <code>dev</code> (desplegado en parte) y <code>prod</code> (no desplegado)</td></tr>
+<tr><td><code>docs/replication/</code></td><td><code>PROGRESS.md</code> (leer primero), <code>DECISIONS.md</code>, <code>DEVIATIONS.md</code>, <code>BLOCKERS.md</code> y los valores del paper</td></tr>
+<tr><td><code>docs/paper/</code></td><td>El paper y el plan del equipo (réplica R1–R6 y extensiones E0–E4)</td></tr>
+<tr><td><code>scripts/</code></td><td>Punto de entrada de AWS Batch y extracción de los valores del paper</td></tr>
+<tr><td><code>data/</code>, <code>reports/</code></td><td>Datos con licencia y todos los resultados. <b>Fuera de git</b> (.gitignore)</td></tr>
+</table>
+
+<h2>3. Dónde están los datos</h2>
+<table>
+<tr><th style="width:24%">Qué</th><th style="width:30%">En el PC (no en git)</th><th>En AWS S3 (cuenta 364694604800, eu-west-1)</th></tr>
+<tr><td>Zips de LSEG (licencia)</td><td><code>data/raw/lseg/</code></td><td><code>relval-dev-raw-364694604800/raw/lseg/</code> · 58 MiB</td></tr>
+<tr><td>Ficheros de Ken French</td><td><code>data/external/</code></td><td><code>relval-dev-processed-…/external/</code></td></tr>
+<tr><td>Panel procesado</td><td><code>data/processed/</code></td><td><code>relval-dev-processed-…/processed/</code> · 274 MiB</td></tr>
+<tr><td>Predicciones (todos los modelos)</td><td><code>data/predictions/replication/</code></td><td><code>relval-dev-artifacts-…/predictions/</code> · 1,0 GiB</td></tr>
+<tr><td>Modelos, SHAP, comparables</td><td><code>data/artifacts/replication/</code></td><td><code>relval-dev-artifacts-…/artifacts/</code> · 1,8 GiB</td></tr>
+<tr><td>Tablas, figuras, informes</td><td><code>reports/replication/</code> y <code>docs/replication/REPLICATION_REPORT.md</code></td><td><code>relval-dev-artifacts-…/reports/</code></td></tr>
+<tr><td>Informe visual</td><td><code>reports/replication/visual/</code></td><td>— (solo local)</td></tr>
+<tr><td>Estado de Terraform</td><td>—</td><td><code>relval-tfstate-364694604800/relval/dev/terraform.tfstate</code> (no modificar a mano)</td></tr>
+</table>
+<div class="note">La copia del <b>Drive</b> compartido (predicciones del 14 de noviembre) es <b>obsoleta</b>: es anterior a la corrección de <code>div</code>, solo tiene una semilla y no incluye todos los modelos. La versión válida es la de S3. Para bajarla: <code>aws s3 sync s3://relval-dev-artifacts-364694604800/predictions data/predictions</code> (igual con <code>artifacts</code> y <code>reports</code>).</div>
+
+<h2 class="break">4. AWS</h2>
+<table>
+<tr><th style="width:30%">Recurso</th><th style="width:18%">Estado</th><th>Notas</th></tr>
+<tr><td>S3 (3 buckets) y ECR (2 repositorios)</td><td class="ok">Desplegado</td><td>Imágenes <code>training:20261116</code> y <code>api:20261115</code></td></tr>
+<tr><td>Red, roles IAM, AWS Batch Spot, logs, alertas, presupuesto</td><td class="ok">Desplegado</td><td>Sin endpoints de VPC ni NAT (opción barata). Batch se apaga solo; 1 instancia de 4 vCPU</td></tr>
+<tr><td>Balanceador, API (ECS) y CloudFront</td><td class="no">No desplegado</td><td>≈ 0,85 $/día. Desplegar solo para la demo</td></tr>
+<tr><td>Entorno <code>prod</code></td><td class="no">No desplegado</td><td>—</td></tr>
+<tr><td>Cuota de Spot a 32 vCPU</td><td class="wait">Solicitada</td><td>Caso abierto en AWS. Al aprobarse: subir <code>batch_max_vcpus</code> y entrenar en paralelo</td></tr>
+</table>
+<ul>
+<li><b>Gasto de noviembre:</b> 2,09 $ (1,86 $ del entrenamiento en Spot), cubierto por créditos. Fijo actual: céntimos al día (S3). Presupuesto con alertas: 50 $/mes.</li>
+<li><b>Acceso:</b> perfil SSO <code>relval</code> → <code>aws sso login --profile relval</code> y <code>$env:AWS_PROFILE = "relval"</code> en cada terminal. Alertas a <code>tfmvaluation@gmail.com</code>.</li>
+<li><b>Reglas:</b> no ejecutar <code>terraform apply</code> sin <code>-target</code> ni sin acordarlo (crearía la API y el balanceador). No ejecutar <code>terraform destroy</code> sin bajar antes los resultados: en dev borra los buckets con su contenido.</li>
+</ul>
+
+<h2>5. Código y ramas</h2>
+<ul>
+<li><code>main</code>: contiene la réplica y la infraestructura barata (PR #2 fusionado).</li>
+<li>Sin commit todavía: el módulo del informe visual y las notas de README y PROGRESS.</li>
+<li>El CI de GitHub no se ejecuta porque la cuenta propietaria tiene un problema de facturación. Las comprobaciones pasan en local: ruff, 26 tests de ML, 7 del backend y Terraform validate.</li>
+</ul>
+
+<h2>6. Cómo se usa</h2>
+<pre>.venv/Scripts/relval status        # qué modelos están completos
+.venv/Scripts/relval report        # tablas, figuras y REPLICATION_REPORT.md
+.venv/Scripts/relval visual        # informe visual (no entrena nada, ≈ 1 min)
+.venv/Scripts/python -m pytest ml/tests</pre>
+<p>Entrenar en AWS: lanzar en Batch <code>stage=panel</code>, el array de 30 años con <code>stage=train</code> y después <code>stage=report</code> (ver <code>terraform/modules/training_batch/README.md</code>).</p>
+
+<h2>7. Pendiente y próximos pasos</h2>
+<table>
+<tr><th style="width:6%">#</th><th style="width:44%">Tarea</th><th>Detalle</th></tr>
+<tr><td>1</td><td><b>Corregir BL</b> (predicciones que explotan)</td><td>Recortar sus 10 variables al percentil 1–99, eligiendo el corte con validación. Reentrenar solo BL y OLS en logaritmos (&lt; 1 h en Batch)</td></tr>
+<tr><td>2</td><td><b>Piloto del LLM</b> (E2, aportación principal)</td><td>Enlazar las empresas con EDGAR (de ticker a CIK; LSEG no trae CIK), elegir el LLM y el presupuesto, piloto de 500 informes 10-K y auditoría manual de unas 100 empresas</td></tr>
+<tr><td>3</td><td><b>Ampliar a 2020–2025</b> (E0)</td><td>Los datos de LSEG ya llegan a 2025: cambiar el final del periodo y relanzar en Batch</td></tr>
+<tr><td>4</td><td>Sector desde EDGAR</td><td>Completar el 27 % de empresas sin SIC con el SIC de la SEC (aprovecha el enlace con CIK del paso 2)</td></tr>
+<tr><td>5</td><td>Hiperparámetros (E1) y otros modelos (E3)</td><td>Cuando AWS apruebe la cuota de 32 vCPU</td></tr>
+<tr><td>6</td><td>Mantenimiento</td><td>Commit del informe visual, arreglar la facturación del CI, registrar el commit en las imágenes de Docker, guardar las curvas de validación en el próximo entrenamiento</td></tr>
+<tr><td>7</td><td>Memoria</td><td>Usar las figuras de <code>reports/replication/visual/figures/</code> y los contrastes de <code>visual/tables/contrastes.csv</code>; la limitación principal es el sesgo de supervivencia</td></tr>
+</table>
+</body></html>
