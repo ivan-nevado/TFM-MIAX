@@ -7,6 +7,8 @@ reports/
 *.csv.gz
 *.zip
 DATA2/
+# monthly portfolio series: not published until the LSEG licence terms are confirmed
+retornos_mensuales*.csv
 # --- python ---
 .venv/
 __pycache__/

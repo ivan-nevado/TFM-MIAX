@@ -104,8 +104,8 @@ def states(p: Policy, m: Market, s: Signal) -> State:
 
 
 def majority(count: np.ndarray, n: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """(agrees enough to buy, agrees enough to keep): 2 of 3; with two multiples, both / any."""
-    return np.where(n >= 3, count >= 2, (n == 2) & (count == 2)), np.where(n >= 3, count >= 2, count >= 1)
+    """(agrees enough to buy, agrees enough to keep): 2 of 3; with two multiples, both / any; with one, that one."""
+    return np.where(n >= 3, count >= 2, (n >= 1) & (count == n)), np.where(n >= 3, count >= 2, count >= 1)
 
 
 def entries(p: Policy, st: State, s: Signal, leg: str) -> np.ndarray:

@@ -208,7 +208,9 @@ def frozen_check(inp: Inputs, root: Path) -> dict:
     return {"series": len(diffs), "max_abs_diff_monthly_return": max(diffs.values()), "by_series": diffs}
 
 
-def causality_check(inp: Inputs, s: data.Signal, w="ew") -> dict:
+def causality_check(
+    inp: Inputs, s: data.Signal, w="ew", names=("A", "B", "Q", "C", "D", "D12", "DK")
+) -> dict:
     """Real data cut in half: with everything after the cut erased, every earlier decision is the same."""
     cut, m = 180, inp.market
     erase = lambda x, v: np.concatenate([x[: cut + 1], np.full_like(x[cut + 1 :], v)])  # noqa: E731
@@ -218,10 +220,12 @@ def causality_check(inp: Inputs, s: data.Signal, w="ew") -> dict:
         m, mv=erase(m.mv, np.nan), has_ret=erase(m.has_ret, False), jump=erase(m.jump, False), ret_next=r
     )
     s2 = data.Signal(
-        erase(s.score, np.nan), *(erase(x, 0) for x in (s.cheap, s.dear, s.n)), erase(s.doubt, np.nan)
+        erase(s.score, np.nan),
+        *(erase(x, 0) for x in (s.cheap, s.dear, s.n)),
+        None if s.doubt is None else erase(s.doubt, np.nan),
     )
     worst = 0.0
-    for name in ("A", "B", "Q", "C", "D", "D12", "DK"):
+    for name in names:
         p = engine.with_options(name, weighting=w)
         a, b = engine.simulate(p, m, s)[1]["positions"], engine.simulate(p, m2, s2)[1]["positions"]
         worst = max(worst, *(float(np.abs(a[leg][: cut + 1] - b[leg][: cut + 1]).max()) for leg in a))
