@@ -1,0 +1,4 @@
+sample,mean,sd_between_worlds,survivors
+"con quiebras, solo supervivientes",0.0372,0.0214,0.3822
+"con quiebras, todas las empresas",-0.0496,0.025,0.3822
+sin quiebras (control),-0.0019,0.0207,0.3822

@@ -1,0 +1,35 @@
+family,test,weighting,alpha,alpha_t,alpha_p,p_adjusted,p_holm_34
+principal,D,ew,-0.027,-0.28934,0.77232,1.0,1.0
+principal,D - A,ew,-0.13982,-1.73257,0.08317,0.33269,1.0
+principal,D(IA) - D(TV),ew,0.2121,2.25041,0.02442,0.12211,0.68384
+mecanismos,A_N - A (numero de posiciones),ew,-0.01228,-0.21533,0.82951,1.0,1.0
+mecanismos,D_R - A_N (criterio de venta),ew,0.12747,3.21801,0.00129,0.01162,0.04002
+mecanismos,D - D_R (pesos flexibles),ew,-0.25501,-3.72774,0.00019,0.00193,0.00618
+mecanismos,D - B,ew,-0.07644,-1.09891,0.27181,1.0,1.0
+mecanismos,D - C,ew,-0.05205,-1.79765,0.07223,0.57786,1.0
+secundaria,B - A,ew,-0.06338,-1.2176,0.22338,0.36553,1.0
+secundaria,C - A,ew,-0.08778,-1.33168,0.18296,0.36553,1.0
+secundaria,Q - A,ew,-0.08528,-1.38451,0.1662,0.36553,1.0
+secundaria,D12 - D,ew,0.05748,2.00395,0.04508,0.20284,1.0
+secundaria,DK - D,ew,0.02126,0.52564,0.59914,0.77032,1.0
+secundaria,semillas antes - despues,ew,0.06717,7.97123,0.0,0.0,0.0
+secundaria,long-only D - TV,ew,0.10871,1.72276,0.08493,0.30576,1.0
+secundaria,long-only D - universo,ew,0.05001,1.01167,0.3117,0.43158,1.0
+secundaria,long-only D - mercado,ew,0.19588,2.80847,0.00498,0.02987,0.14934
+principal,D,vw,0.08393,0.85909,0.39029,1.0,1.0
+principal,D - A,vw,0.0137,0.16794,0.86663,1.0,1.0
+principal,D(IA) - D(TV),vw,0.25038,2.41081,0.01592,0.0955,0.46159
+mecanismos,A_N - A (numero de posiciones),vw,-0.02396,-0.33957,0.73418,1.0,1.0
+mecanismos,D_R - A_N (criterio de venta),vw,0.02597,0.55311,0.58018,1.0,1.0
+mecanismos,D - D_R (pesos flexibles),vw,0.01169,0.4041,0.68614,1.0,1.0
+mecanismos,D - B,vw,0.01012,0.14827,0.88213,1.0,1.0
+mecanismos,D - C,vw,-0.05321,-1.55777,0.11929,0.83501,1.0
+secundaria,B - A,vw,0.00358,0.0711,0.94332,0.94332,1.0
+secundaria,C - A,vw,0.06691,1.03791,0.29931,0.43158,1.0
+secundaria,Q - A,vw,0.01353,0.27217,0.78549,0.86393,1.0
+secundaria,D12 - D,vw,0.0093,0.25519,0.79858,0.86393,1.0
+secundaria,DK - D,vw,-0.04254,-1.30854,0.19069,0.36553,1.0
+secundaria,semillas antes - despues,vw,0.11972,9.55487,0.0,0.0,0.0
+secundaria,long-only D - TV,vw,0.10141,1.45942,0.14445,0.36553,1.0
+secundaria,long-only D - universo,vw,0.01846,0.23278,0.81593,0.86393,1.0
+secundaria,long-only D - mercado,vw,0.09694,1.265,0.20587,0.36553,1.0

@@ -1,0 +1,67 @@
+signal,weighting,reset,side,n_months,mean,mean_t,alpha,alpha_t
+IA,ew,cada mes,long - short,359,0.335,2.115,0.3082,3.454
+IA,ew,cada mes,long,359,1.3089,4.2693,0.4317,5.599
+IA,ew,cada mes,short,359,0.974,3.8487,0.1236,1.9701
+IA,ew,"cada mes, con un mes de retraso",long - short,359,0.338,2.0797,0.3122,3.4243
+IA,ew,"cada mes, con un mes de retraso",long,359,1.2944,4.2269,0.4265,5.644
+IA,ew,"cada mes, con un mes de retraso",short,359,0.9565,3.7982,0.1143,1.8203
+IA,ew,cada 3 meses,long - short,359,0.3277,2.0748,0.2986,3.4011
+IA,ew,cada 3 meses,long,359,1.269,4.1941,0.3846,5.4727
+IA,ew,cada 3 meses,short,359,0.9413,3.723,0.0859,1.3405
+IA,ew,cada 12 meses,long - short,359,0.2512,1.5131,0.2051,2.5076
+IA,ew,cada 12 meses,long,359,1.2422,4.1546,0.3267,4.5717
+IA,ew,cada 12 meses,short,359,0.991,3.85,0.1216,1.7912
+IA,ew,nunca,long - short,359,0.1206,0.6619,0.0327,0.3545
+IA,ew,nunca,long,359,1.1471,4.1602,0.2243,3.17
+IA,ew,nunca,short,359,1.0265,3.7371,0.1916,2.6735
+IA,vw,cada mes,long - short,359,0.1273,0.7322,0.0651,0.5249
+IA,vw,cada mes,long,359,0.9295,4.1677,0.0937,1.0113
+IA,vw,cada mes,short,359,0.8022,3.39,0.0285,0.4984
+IA,vw,"cada mes, con un mes de retraso",long - short,359,0.1252,0.7242,0.0646,0.5275
+IA,vw,"cada mes, con un mes de retraso",long,359,0.9192,4.1363,0.0904,0.9926
+IA,vw,"cada mes, con un mes de retraso",short,359,0.794,3.3697,0.0258,0.4485
+IA,vw,cada 3 meses,long - short,359,0.1321,0.753,0.0692,0.5552
+IA,vw,cada 3 meses,long,359,0.9304,4.1653,0.0931,0.9939
+IA,vw,cada 3 meses,short,359,0.7983,3.3744,0.0239,0.4111
+IA,vw,cada 12 meses,long - short,359,0.1397,0.7915,0.0776,0.6314
+IA,vw,cada 12 meses,long,359,0.9392,4.1774,0.0985,1.0619
+IA,vw,cada 12 meses,short,359,0.7995,3.3992,0.0209,0.3613
+IA,vw,nunca,long - short,359,0.1427,0.8536,0.1047,0.8568
+IA,vw,nunca,long,359,0.9293,4.1793,0.0999,1.0655
+IA,vw,nunca,short,359,0.7867,3.4244,-0.0049,-0.083
+Traditional Value,ew,cada mes,long - short,359,0.1936,0.9716,0.0065,0.0729
+Traditional Value,ew,cada mes,long,359,1.2684,3.8738,0.3034,3.9237
+Traditional Value,ew,cada mes,short,359,1.0748,4.0754,0.2969,4.6346
+Traditional Value,ew,"cada mes, con un mes de retraso",long - short,359,0.1993,0.9651,0.0132,0.1439
+Traditional Value,ew,"cada mes, con un mes de retraso",long,359,1.2509,3.8074,0.2936,3.6898
+Traditional Value,ew,"cada mes, con un mes de retraso",short,359,1.0516,3.9892,0.2803,4.5065
+Traditional Value,ew,cada 3 meses,long - short,359,0.1946,0.9674,0.0113,0.1359
+Traditional Value,ew,cada 3 meses,long,359,1.2288,3.7917,0.2581,3.2894
+Traditional Value,ew,cada 3 meses,short,359,1.0342,3.9174,0.2468,4.2952
+Traditional Value,ew,cada 12 meses,long - short,359,0.1469,0.6814,-0.0343,-0.3828
+Traditional Value,ew,cada 12 meses,long,359,1.2148,3.7576,0.2234,2.5692
+Traditional Value,ew,cada 12 meses,short,359,1.068,3.9728,0.2578,3.8122
+Traditional Value,ew,nunca,long - short,359,0.0087,0.0372,-0.2124,-2.1066
+Traditional Value,ew,nunca,long,359,1.0732,3.7809,0.106,1.3468
+Traditional Value,ew,nunca,short,359,1.0645,3.5922,0.3184,4.4464
+Traditional Value,vw,cada mes,long - short,359,0.0321,0.1621,-0.1154,-1.0265
+Traditional Value,vw,cada mes,long,359,0.9328,3.6225,0.057,0.6427
+Traditional Value,vw,cada mes,short,359,0.9007,3.9774,0.1724,3.2284
+Traditional Value,vw,"cada mes, con un mes de retraso",long - short,359,0.0367,0.1847,-0.1061,-0.9573
+Traditional Value,vw,"cada mes, con un mes de retraso",long,359,0.9232,3.5926,0.0552,0.6297
+Traditional Value,vw,"cada mes, con un mes de retraso",short,359,0.8865,3.9197,0.1612,2.9869
+Traditional Value,vw,cada 3 meses,long - short,359,0.035,0.1772,-0.1123,-0.9937
+Traditional Value,vw,cada 3 meses,long,359,0.9305,3.6118,0.0545,0.6101
+Traditional Value,vw,cada 3 meses,short,359,0.8955,3.9621,0.1667,3.0522
+Traditional Value,vw,cada 12 meses,long - short,359,0.0185,0.0922,-0.1264,-1.0948
+Traditional Value,vw,cada 12 meses,long,359,0.9171,3.5313,0.0415,0.4568
+Traditional Value,vw,cada 12 meses,short,359,0.8986,3.9858,0.1678,3.0477
+Traditional Value,vw,nunca,long - short,359,0.0256,0.1354,-0.1034,-0.9076
+Traditional Value,vw,nunca,long,359,0.9132,3.5117,0.0408,0.4217
+Traditional Value,vw,nunca,short,359,0.8877,4.1242,0.1441,2.6727
+universo elegible,ew,cada mes,long,359,1.0111,4.0637,0.1459,2.7296
+universo elegible,ew,nunca,long,359,0.9645,3.8343,0.0956,1.5168
+"universo, tercio pequeno",ew,cada mes,long,359,1.1694,4.2354,0.27,3.794
+"universo, tercio pequeno",ew,nunca,long,359,1.1633,4.2421,0.2318,3.2344
+"universo, tercio grande",ew,cada mes,long,359,0.8723,3.8544,0.0818,1.5672
+"universo, tercio grande",ew,nunca,long,359,0.8756,3.702,0.0629,0.9569

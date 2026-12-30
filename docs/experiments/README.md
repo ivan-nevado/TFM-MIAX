@@ -669,6 +669,14 @@ the team's OK.
   (forests run one at a time with their trees in parallel, to stay within the job's memory).
   Steps and commands: `docs/replication/PROGRESS.md` ("Next") and `docs/REPRODUCE.md`.
 
+### Portfolios v3 and the seven families (2026-12-30, preliminary, stored predictions only)
+
+`carteras_familias_A_G.md` (Spanish) documents the seven portfolio families: rules, results, what is missing, why
+equal-weighted resets beat drifting weights, and the SHAP reading of the positions. Rules fixed beforehand in
+`carteras_v3_especificacion_20261230.md`; results in `results/carteras_v3_20261230/` and
+`results/carteras_v3_analisis_20261230/`. None of the six main tests survives Holm. Delisted firms are still missing.
+The frozen specification and its results are untouched.
+
 ### Portfolio specification frozen (2026-12-12)
 
 `results/portfolios_design_20261212/` (README there) is the design run the specification was

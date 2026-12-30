@@ -1,0 +1,11 @@
+leg,characteristic,contribution_pct_month,t,active_exposure_sd,premium_pct_per_sd,premium_t
+long,senal S,-0.0004,-0.0492,0.1029,0.0706,1.2693
+long,retorno ultimo mes,0.0065,0.5002,-0.062,-0.1867,-1.5385
+long,retorno meses 2-12,0.0872,2.1556,-0.1558,-0.2544,-1.6704
+long,log capitalizacion,0.0383,3.624,-0.1092,-0.2923,-4.0812
+long,no explicado,0.0319,1.7195,,,
+short,senal S,0.0196,1.8086,0.1455,0.0945,1.8683
+short,retorno ultimo mes,0.0174,1.1049,-0.0819,-0.1893,-2.1751
+short,retorno meses 2-12,-0.0907,-2.2969,-0.2122,0.3063,2.6111
+short,log capitalizacion,0.0193,1.9351,-0.0911,-0.1418,-2.124
+short,no explicado,-0.0188,-0.6496,,,
