@@ -134,5 +134,8 @@ def validation_scores(val: pd.DataFrame, target: str, grid) -> pd.DataFrame:
 def choose_weight(scores: pd.DataFrame) -> float:
     """The GBM weight with the lowest validation score; ties go to the larger GBM weight (so the
     blend falls back to the GBM when the LASSO adds nothing)."""
-    best = scores.sort_values(["val_mean_monthly_med_abs_eps", "weight_gbm"], ascending=[True, False])
+    # Round first: scores equal up to floating-point noise are ties (BLAS/CPU differences otherwise
+    # let a 1e-17 gap beat the GBM-only weight on some machines).
+    key = scores["val_mean_monthly_med_abs_eps"].round(10)
+    best = scores.assign(_key=key).sort_values(["_key", "weight_gbm"], ascending=[True, False])
     return float(best["weight_gbm"].iloc[0])
