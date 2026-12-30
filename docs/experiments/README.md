@@ -674,7 +674,9 @@ the team's OK.
 `carteras_familias_A_G.md` (Spanish) documents the seven portfolio families: rules, results, what is missing, why
 equal-weighted resets beat drifting weights, and the SHAP reading of the positions. Rules fixed beforehand in
 `carteras_v3_especificacion_20261230.md`; results in `results/carteras_v3_20261230/` and
-`results/carteras_v3_analisis_20261230/`. None of the six main tests survives Holm. Delisted firms are still missing.
+`results/carteras_v3_analisis_20261230/`. None of the six main tests survives Holm.
+AI against Traditional Value by multiple (M/B, V/A, V/S, combined), 26 more tests fixed and pushed before running:
+`carteras_valor_ia_especificacion_20261230.md`, `results/carteras_valor_ia_20261230/`; none passes its correction. Delisted firms are still missing.
 The frozen specification and its results are untouched.
 
 ### Portfolio specification frozen (2026-12-12)

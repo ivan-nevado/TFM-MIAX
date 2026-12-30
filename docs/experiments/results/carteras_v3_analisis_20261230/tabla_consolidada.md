@@ -1,66 +1,123 @@
 # Tabla consolidada de carteras (1990-2019, preliminar)
 
-Generada por `relval.portfolios_v3.analysis --part table`; no editar a mano. Exceso mensual en %, alfa FF6 en % mensual, Newey-West 3 retardos. Neto = 25 pb por dólar negociado, sin coste de préstamo. Rotación = dólares negociados al mes por dólar de capital. Los t no están corregidos por pruebas múltiples: las p corregidas están en [`contrastes.csv`](../carteras_v3_20261230/contrastes.csv). Las 744 filas, con volatilidad, p, ratio de información y betas, están en [`tabla_consolidada.csv`](tabla_consolidada.csv).
+Generada por `relval.portfolios_v3.analysis --part table`; no editar a mano. Exceso mensual en %, alfa FF6 en % mensual, Newey-West 3 retardos. Neto = 25 pb por dólar negociado, sin coste de préstamo. Rotación = dólares negociados al mes por dólar de capital. Los t no están corregidos por pruebas múltiples: las p corregidas están en [`contrastes_60.csv`](contrastes_60.csv). Las 786 filas, con el papel de cada cartera, volatilidad, p, ratio de información y betas, están en [`tabla_consolidada.csv`](tabla_consolidada.csv).
 
-## Carteras v3: cuatro modelos (señal principal)
+## Núcleo: IA (señal principal)
 
 | Fam. | Cartera | Señal | Múltiplo | Pesos | Lados | Media bruta | Sharpe br. | Alfa bruto | t | Media neta | Sharpe neto | Alfa neto | t | Caída máx. neta | Rotación | N largos | N cortos |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | C+D | Mensual | IA, 4 modelos | combinado | EW | largo-corto | 0,36 | 0,38 | 0,32 | 2,74 | 0,15 | 0,16 | 0,11 | 0,96 | −52 | 0,84 | 104 | 174 |
+| E | Banda 20/40 | IA, 4 modelos | combinado | EW | largo-corto | 0,15 | 0,18 | 0,10 | 0,98 | 0,08 | 0,09 | 0,03 | 0,25 | −65 | 0,29 | 168 | 246 |
+| E | Salida por valoración | IA, 4 modelos | combinado | EW | largo-corto | 0,12 | 0,14 | 0,03 | 0,35 | 0,06 | 0,07 | −0,03 | −0,29 | −65 | 0,23 | 194 | 277 |
+| C+D | Mensual | IA, 4 modelos | combinado | VW | largo-corto | 0,26 | 0,28 | 0,26 | 2,30 | 0,07 | 0,08 | 0,07 | 0,62 | −64 | 0,76 | 238 | 229 |
+| E | Banda 20/40 | IA, 4 modelos | combinado | VW | largo-corto | 0,22 | 0,28 | 0,20 | 2,00 | 0,16 | 0,21 | 0,14 | 1,37 | −56 | 0,24 | 328 | 313 |
+| E | Salida por valoración | IA, 4 modelos | combinado | VW | largo-corto | 0,18 | 0,25 | 0,13 | 1,37 | 0,13 | 0,18 | 0,08 | 0,86 | −57 | 0,19 | 369 | 352 |
+| D | Mensual | IA, 4 modelos | M/B | EW | largo-corto | 0,26 | 0,28 | 0,27 | 2,34 | 0,04 | 0,05 | 0,06 | 0,50 | −51 | 0,85 | 103 | 170 |
+| D | Banda 20/40 | IA, 4 modelos | M/B | EW | largo-corto | 0,05 | 0,06 | 0,04 | 0,39 | −0,02 | −0,03 | −0,04 | −0,33 | −66 | 0,30 | 166 | 239 |
+| D | Salida por valoración | IA, 4 modelos | M/B | EW | largo-corto | 0,06 | 0,07 | 0,03 | 0,28 | −0,00 | −0,00 | −0,03 | −0,36 | −65 | 0,24 | 188 | 276 |
+| D | Mensual | IA, 4 modelos | M/B | VW | largo-corto | 0,28 | 0,31 | 0,30 | 2,74 | 0,08 | 0,09 | 0,11 | 0,97 | −57 | 0,77 | 239 | 222 |
+| D | Banda 20/40 | IA, 4 modelos | M/B | VW | largo-corto | 0,18 | 0,22 | 0,22 | 2,17 | 0,11 | 0,14 | 0,15 | 1,50 | −56 | 0,26 | 328 | 304 |
+| D | Salida por valoración | IA, 4 modelos | M/B | VW | largo-corto | 0,12 | 0,16 | 0,16 | 1,61 | 0,07 | 0,10 | 0,10 | 1,08 | −55 | 0,20 | 365 | 350 |
+| D | Mensual | IA, 4 modelos | V/A | EW | largo-corto | 0,36 | 0,40 | 0,33 | 2,98 | 0,15 | 0,17 | 0,12 | 1,09 | −48 | 0,83 | 104 | 171 |
+| D | Banda 20/40 | IA, 4 modelos | V/A | EW | largo-corto | 0,16 | 0,18 | 0,09 | 0,91 | 0,08 | 0,10 | 0,01 | 0,15 | −65 | 0,28 | 167 | 244 |
+| D | Salida por valoración | IA, 4 modelos | V/A | EW | largo-corto | 0,15 | 0,18 | 0,08 | 0,81 | 0,10 | 0,11 | 0,02 | 0,20 | −64 | 0,23 | 191 | 276 |
+| D | Mensual | IA, 4 modelos | V/A | VW | largo-corto | 0,24 | 0,28 | 0,22 | 1,82 | 0,05 | 0,06 | 0,03 | 0,23 | −61 | 0,76 | 234 | 229 |
+| D | Banda 20/40 | IA, 4 modelos | V/A | VW | largo-corto | 0,16 | 0,20 | 0,12 | 1,14 | 0,10 | 0,12 | 0,06 | 0,57 | −59 | 0,24 | 324 | 314 |
+| D | Salida por valoración | IA, 4 modelos | V/A | VW | largo-corto | 0,18 | 0,25 | 0,15 | 1,50 | 0,13 | 0,18 | 0,10 | 1,02 | −53 | 0,19 | 365 | 355 |
+| D | Mensual | IA, 4 modelos | V/S | EW | largo-corto | 0,35 | 0,38 | 0,28 | 2,36 | 0,14 | 0,15 | 0,06 | 0,52 | −50 | 0,85 | 102 | 170 |
+| D | Banda 20/40 | IA, 4 modelos | V/S | EW | largo-corto | 0,15 | 0,17 | 0,05 | 0,55 | 0,07 | 0,08 | −0,02 | −0,27 | −62 | 0,29 | 165 | 242 |
+| D | Salida por valoración | IA, 4 modelos | V/S | EW | largo-corto | 0,10 | 0,12 | −0,02 | −0,21 | 0,04 | 0,05 | −0,08 | −0,86 | −64 | 0,23 | 192 | 273 |
+| D | Mensual | IA, 4 modelos | V/S | VW | largo-corto | 0,26 | 0,28 | 0,20 | 1,70 | 0,07 | 0,07 | 0,00 | 0,04 | −69 | 0,79 | 232 | 234 |
+| D | Banda 20/40 | IA, 4 modelos | V/S | VW | largo-corto | 0,14 | 0,19 | 0,06 | 0,67 | 0,08 | 0,10 | 0,00 | 0,00 | −59 | 0,25 | 320 | 318 |
+| D | Salida por valoración | IA, 4 modelos | V/S | VW | largo-corto | 0,13 | 0,17 | 0,02 | 0,23 | 0,08 | 0,11 | −0,03 | −0,28 | −57 | 0,19 | 363 | 357 |
+
+## Núcleo: Traditional Value (benchmark financiero)
+
+| Fam. | Cartera | Señal | Múltiplo | Pesos | Lados | Media bruta | Sharpe br. | Alfa bruto | t | Media neta | Sharpe neto | Alfa neto | t | Caída máx. neta | Rotación | N largos | N cortos |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| B | Mensual | Traditional Value | combinado | EW | largo-corto | 0,21 | 0,17 | 0,06 | 0,60 | 0,08 | 0,06 | −0,07 | −0,74 | −68 | 0,53 | 83 | 209 |
+| B | Banda 20/40 | Traditional Value | combinado | EW | largo-corto | 0,02 | 0,02 | −0,21 | −2,19 | −0,02 | −0,02 | −0,26 | −2,59 | −77 | 0,16 | 145 | 286 |
+| B | Salida por valoración | Traditional Value | combinado | EW | largo-corto | 0,02 | 0,01 | −0,20 | −2,00 | −0,02 | −0,02 | −0,24 | −2,35 | −77 | 0,14 | 159 | 313 |
+| B | Mensual | Traditional Value | combinado | VW | largo-corto | 0,22 | 0,19 | 0,07 | 0,63 | 0,12 | 0,10 | −0,03 | −0,25 | −68 | 0,40 | 215 | 251 |
+| B | Banda 20/40 | Traditional Value | combinado | VW | largo-corto | 0,09 | 0,09 | −0,11 | −0,96 | 0,05 | 0,06 | −0,14 | −1,23 | −66 | 0,12 | 299 | 332 |
+| B | Salida por valoración | Traditional Value | combinado | VW | largo-corto | 0,04 | 0,05 | −0,14 | −1,20 | 0,02 | 0,02 | −0,17 | −1,44 | −67 | 0,10 | 325 | 363 |
+| B | Mensual | Traditional Value | M/B | EW | largo-corto | 0,12 | 0,10 | 0,12 | 1,12 | −0,02 | −0,01 | −0,02 | −0,22 | −68 | 0,55 | 90 | 195 |
+| B | Banda 20/40 | Traditional Value | M/B | EW | largo-corto | −0,09 | −0,08 | −0,17 | −1,73 | −0,13 | −0,12 | −0,21 | −2,15 | −76 | 0,17 | 156 | 277 |
+| B | Salida por valoración | Traditional Value | M/B | EW | largo-corto | −0,08 | −0,08 | −0,19 | −1,98 | −0,12 | −0,11 | −0,23 | −2,36 | −75 | 0,15 | 174 | 318 |
+| B | Mensual | Traditional Value | M/B | VW | largo-corto | 0,16 | 0,13 | 0,17 | 1,60 | 0,05 | 0,04 | 0,07 | 0,62 | −63 | 0,42 | 240 | 228 |
+| B | Banda 20/40 | Traditional Value | M/B | VW | largo-corto | −0,01 | −0,01 | −0,03 | −0,31 | −0,04 | −0,04 | −0,06 | −0,62 | −65 | 0,12 | 344 | 317 |
+| B | Salida por valoración | Traditional Value | M/B | VW | largo-corto | −0,04 | −0,04 | −0,07 | −0,72 | −0,06 | −0,07 | −0,10 | −0,97 | −64 | 0,10 | 380 | 365 |
+| B | Mensual | Traditional Value | V/A | EW | largo-corto | 0,02 | 0,02 | −0,08 | −0,71 | −0,08 | −0,07 | −0,19 | −1,58 | −64 | 0,41 | 116 | 207 |
+| B | Banda 20/40 | Traditional Value | V/A | EW | largo-corto | −0,09 | −0,08 | −0,24 | −2,05 | −0,13 | −0,11 | −0,28 | −2,35 | −70 | 0,14 | 174 | 291 |
+| B | Salida por valoración | Traditional Value | V/A | EW | largo-corto | −0,09 | −0,08 | −0,26 | −2,32 | −0,12 | −0,11 | −0,29 | −2,59 | −68 | 0,13 | 188 | 329 |
+| B | Mensual | Traditional Value | V/A | VW | largo-corto | 0,03 | 0,02 | −0,05 | −0,48 | −0,04 | −0,03 | −0,12 | −1,06 | −60 | 0,26 | 262 | 253 |
+| B | Banda 20/40 | Traditional Value | V/A | VW | largo-corto | 0,01 | 0,01 | −0,06 | −0,64 | −0,01 | −0,01 | −0,09 | −0,88 | −41 | 0,09 | 335 | 342 |
+| B | Salida por valoración | Traditional Value | V/A | VW | largo-corto | −0,03 | −0,04 | −0,11 | −1,12 | −0,05 | −0,06 | −0,13 | −1,34 | −45 | 0,08 | 361 | 386 |
+| B | Mensual | Traditional Value | V/S | EW | largo-corto | 0,37 | 0,38 | 0,05 | 0,43 | 0,26 | 0,27 | −0,06 | −0,45 | −56 | 0,44 | 87 | 189 |
+| B | Banda 20/40 | Traditional Value | V/S | EW | largo-corto | 0,24 | 0,25 | −0,11 | −1,01 | 0,21 | 0,21 | −0,14 | −1,29 | −68 | 0,12 | 152 | 289 |
+| B | Salida por valoración | Traditional Value | V/S | EW | largo-corto | 0,16 | 0,18 | −0,19 | −1,65 | 0,13 | 0,15 | −0,21 | −1,89 | −69 | 0,11 | 191 | 298 |
+| B | Mensual | Traditional Value | V/S | VW | largo-corto | 0,39 | 0,41 | 0,13 | 0,99 | 0,30 | 0,32 | 0,05 | 0,35 | −62 | 0,34 | 211 | 298 |
+| B | Banda 20/40 | Traditional Value | V/S | VW | largo-corto | 0,25 | 0,31 | −0,04 | −0,35 | 0,22 | 0,28 | −0,06 | −0,54 | −53 | 0,09 | 287 | 398 |
+| B | Salida por valoración | Traditional Value | V/S | VW | largo-corto | 0,19 | 0,25 | −0,10 | −0,91 | 0,17 | 0,22 | −0,12 | −1,09 | −53 | 0,07 | 351 | 408 |
+
+## Núcleo: ML Value original, GBM del paper (referencia académica)
+
+| Fam. | Cartera | Señal | Múltiplo | Pesos | Lados | Media bruta | Sharpe br. | Alfa bruto | t | Media neta | Sharpe neto | Alfa neto | t | Caída máx. neta | Rotación | N largos | N cortos |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A | Mensual | GBM del paper | M/B | EW | largo-corto | 0,28 | 0,33 | 0,28 | 2,40 | 0,02 | 0,03 | 0,02 | 0,19 | −50 | 1,02 | 105 | 167 |
+| A | Mensual | GBM del paper | M/B | VW | largo-corto | 0,25 | 0,29 | 0,30 | 2,78 | 0,01 | 0,01 | 0,06 | 0,53 | −53 | 0,96 | 239 | 221 |
+| A | Mensual | GBM del paper | V/A | EW | largo-corto | 0,34 | 0,39 | 0,30 | 2,74 | 0,08 | 0,09 | 0,04 | 0,40 | −49 | 1,02 | 107 | 166 |
+| A | Mensual | GBM del paper | V/A | VW | largo-corto | 0,25 | 0,29 | 0,25 | 2,15 | −0,00 | −0,00 | −0,00 | −0,02 | −58 | 0,99 | 236 | 226 |
+| A | Mensual | GBM del paper | V/S | EW | largo-corto | 0,29 | 0,34 | 0,26 | 2,17 | 0,02 | 0,03 | −0,02 | −0,13 | −53 | 1,08 | 104 | 166 |
+| A | Mensual | GBM del paper | V/S | VW | largo-corto | 0,19 | 0,21 | 0,15 | 1,24 | −0,07 | −0,08 | −0,11 | −0,94 | −70 | 1,04 | 234 | 231 |
+
+## Otras carteras v3: cuatro modelos
+
+| Fam. | Cartera | Señal | Múltiplo | Pesos | Lados | Media bruta | Sharpe br. | Alfa bruto | t | Media neta | Sharpe neto | Alfa neto | t | Caída máx. neta | Rotación | N largos | N cortos |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | C+D | Mensual | IA, 4 modelos | combinado | EW | solo largo | 1,28 | 0,76 | 0,40 | 4,00 | 1,17 | 0,70 | 0,29 | 2,90 | −65 | 0,45 | 104 | – |
 | E | Solapada 3 meses | IA, 4 modelos | combinado | EW | largo-corto | 0,20 | 0,21 | 0,16 | 1,51 | 0,08 | 0,09 | 0,05 | 0,45 | −55 | 0,45 | 137 | 220 |
 | E | Solapada 3 meses | IA, 4 modelos | combinado | EW | solo largo | 1,19 | 0,72 | 0,31 | 3,70 | 1,13 | 0,69 | 0,26 | 3,01 | −64 | 0,23 | 137 | – |
 | E | Trimestral | IA, 4 modelos | combinado | EW | largo-corto | 0,19 | 0,20 | 0,15 | 1,49 | 0,07 | 0,07 | 0,03 | 0,28 | −55 | 0,47 | 103 | 173 |
 | E | Trimestral | IA, 4 modelos | combinado | EW | solo largo | 1,16 | 0,70 | 0,28 | 3,41 | 1,10 | 0,67 | 0,22 | 2,68 | −65 | 0,23 | 103 | – |
-| E | Banda 20/40 | IA, 4 modelos | combinado | EW | largo-corto | 0,15 | 0,18 | 0,10 | 0,98 | 0,08 | 0,09 | 0,03 | 0,25 | −65 | 0,29 | 168 | 246 |
 | E | Banda 20/40 | IA, 4 modelos | combinado | EW | solo largo | 1,16 | 0,79 | 0,26 | 3,52 | 1,12 | 0,77 | 0,23 | 3,08 | −57 | 0,13 | 168 | – |
-| E | Salida por valoración | IA, 4 modelos | combinado | EW | largo-corto | 0,12 | 0,14 | 0,03 | 0,35 | 0,06 | 0,07 | −0,03 | −0,29 | −65 | 0,23 | 194 | 277 |
 | E | Salida por valoración | IA, 4 modelos | combinado | EW | solo largo | 1,13 | 0,80 | 0,22 | 3,16 | 1,11 | 0,78 | 0,20 | 2,81 | −57 | 0,10 | 194 | – |
 | auxiliar | Auxiliar: mensual con N de valoración | IA, 4 modelos | combinado | EW | largo-corto | 0,31 | 0,44 | 0,27 | 3,19 | 0,13 | 0,19 | 0,10 | 1,18 | −40 | 0,69 | 194 | 277 |
 | auxiliar | Auxiliar: valoración con pesos restablecidos | IA, 4 modelos | combinado | EW | largo-corto | 0,33 | 0,45 | 0,31 | 3,45 | 0,26 | 0,35 | 0,23 | 2,57 | −37 | 0,31 | 194 | 277 |
 | E | Valoración con revisión anual | IA, 4 modelos | combinado | EW | largo-corto | 0,16 | 0,19 | 0,11 | 1,09 | 0,09 | 0,10 | 0,03 | 0,31 | −63 | 0,30 | 168 | 248 |
 | F | Valoración con filtro de confianza | IA, 4 modelos | combinado | EW | largo-corto | 0,15 | 0,19 | 0,05 | 0,56 | 0,10 | 0,12 | −0,01 | −0,06 | −59 | 0,22 | 173 | 245 |
-| C+D | Mensual | IA, 4 modelos | combinado | VW | largo-corto | 0,26 | 0,28 | 0,26 | 2,30 | 0,07 | 0,08 | 0,07 | 0,62 | −64 | 0,76 | 238 | 229 |
 | C+D | Mensual | IA, 4 modelos | combinado | VW | solo largo | 1,06 | 0,73 | 0,24 | 2,65 | 0,96 | 0,66 | 0,14 | 1,49 | −59 | 0,42 | 238 | – |
 | E | Solapada 3 meses | IA, 4 modelos | combinado | VW | largo-corto | 0,19 | 0,21 | 0,18 | 1,70 | 0,09 | 0,10 | 0,07 | 0,69 | −58 | 0,42 | 304 | 291 |
 | E | Solapada 3 meses | IA, 4 modelos | combinado | VW | solo largo | 1,00 | 0,72 | 0,20 | 2,48 | 0,94 | 0,68 | 0,14 | 1,77 | −57 | 0,23 | 304 | – |
 | E | Trimestral | IA, 4 modelos | combinado | VW | largo-corto | 0,22 | 0,24 | 0,19 | 1,77 | 0,11 | 0,13 | 0,08 | 0,77 | −58 | 0,43 | 237 | 228 |
 | E | Trimestral | IA, 4 modelos | combinado | VW | solo largo | 1,02 | 0,71 | 0,19 | 2,23 | 0,96 | 0,67 | 0,14 | 1,59 | −60 | 0,22 | 237 | – |
-| E | Banda 20/40 | IA, 4 modelos | combinado | VW | largo-corto | 0,22 | 0,28 | 0,20 | 2,00 | 0,16 | 0,21 | 0,14 | 1,37 | −56 | 0,24 | 328 | 313 |
 | E | Banda 20/40 | IA, 4 modelos | combinado | VW | solo largo | 1,01 | 0,78 | 0,18 | 2,33 | 0,98 | 0,76 | 0,14 | 1,92 | −50 | 0,12 | 328 | – |
-| E | Salida por valoración | IA, 4 modelos | combinado | VW | largo-corto | 0,18 | 0,25 | 0,13 | 1,37 | 0,13 | 0,18 | 0,08 | 0,86 | −57 | 0,19 | 369 | 352 |
 | E | Salida por valoración | IA, 4 modelos | combinado | VW | solo largo | 0,96 | 0,78 | 0,12 | 1,57 | 0,94 | 0,76 | 0,10 | 1,26 | −49 | 0,09 | 369 | – |
 | auxiliar | Auxiliar: mensual con N de valoración | IA, 4 modelos | combinado | VW | largo-corto | 0,23 | 0,29 | 0,20 | 1,83 | 0,07 | 0,09 | 0,05 | 0,41 | −60 | 0,63 | 369 | 352 |
 | auxiliar | Auxiliar: valoración con pesos restablecidos | IA, 4 modelos | combinado | VW | largo-corto | 0,18 | 0,24 | 0,13 | 1,34 | 0,12 | 0,16 | 0,07 | 0,72 | −56 | 0,24 | 369 | 352 |
 | E | Valoración con revisión anual | IA, 4 modelos | combinado | VW | largo-corto | 0,21 | 0,26 | 0,16 | 1,55 | 0,14 | 0,17 | 0,09 | 0,89 | −58 | 0,27 | 333 | 319 |
 | F | Valoración con filtro de confianza | IA, 4 modelos | combinado | VW | largo-corto | 0,17 | 0,23 | 0,09 | 0,92 | 0,12 | 0,17 | 0,04 | 0,42 | −54 | 0,19 | 329 | 307 |
 
-## Carteras v3: Traditional Value
+## Otras carteras v3: Traditional Value
 
 | Fam. | Cartera | Señal | Múltiplo | Pesos | Lados | Media bruta | Sharpe br. | Alfa bruto | t | Media neta | Sharpe neto | Alfa neto | t | Caída máx. neta | Rotación | N largos | N cortos |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| B | Mensual | Traditional Value | combinado | EW | largo-corto | 0,21 | 0,17 | 0,06 | 0,60 | 0,08 | 0,06 | −0,07 | −0,74 | −68 | 0,53 | 83 | 209 |
 | B | Mensual | Traditional Value | combinado | EW | solo largo | 1,27 | 0,72 | 0,34 | 3,71 | 1,19 | 0,67 | 0,26 | 2,88 | −67 | 0,31 | 83 | – |
 | B | Solapada 3 meses | Traditional Value | combinado | EW | largo-corto | 0,16 | 0,14 | −0,00 | −0,04 | 0,08 | 0,07 | −0,08 | −0,90 | −67 | 0,31 | 100 | 232 |
 | B | Solapada 3 meses | Traditional Value | combinado | EW | solo largo | 1,22 | 0,71 | 0,29 | 3,55 | 1,18 | 0,68 | 0,25 | 3,03 | −67 | 0,17 | 100 | – |
 | B | Trimestral | Traditional Value | combinado | EW | largo-corto | 0,10 | 0,09 | −0,06 | −0,60 | 0,02 | 0,02 | −0,15 | −1,41 | −70 | 0,33 | 83 | 208 |
 | B | Trimestral | Traditional Value | combinado | EW | solo largo | 1,17 | 0,68 | 0,22 | 2,40 | 1,12 | 0,65 | 0,18 | 1,94 | −68 | 0,17 | 83 | – |
-| B | Banda 20/40 | Traditional Value | combinado | EW | largo-corto | 0,02 | 0,02 | −0,21 | −2,19 | −0,02 | −0,02 | −0,26 | −2,59 | −77 | 0,16 | 145 | 286 |
 | B | Banda 20/40 | Traditional Value | combinado | EW | solo largo | 1,07 | 0,71 | 0,09 | 1,13 | 1,05 | 0,70 | 0,07 | 0,93 | −62 | 0,06 | 145 | – |
-| B | Salida por valoración | Traditional Value | combinado | EW | largo-corto | 0,02 | 0,01 | −0,20 | −2,00 | −0,02 | −0,02 | −0,24 | −2,35 | −77 | 0,14 | 159 | 313 |
 | B | Salida por valoración | Traditional Value | combinado | EW | solo largo | 1,06 | 0,73 | 0,10 | 1,26 | 1,05 | 0,72 | 0,09 | 1,10 | −59 | 0,05 | 159 | – |
 | B | Auxiliar: mensual con N de valoración | Traditional Value | combinado | EW | largo-corto | 0,20 | 0,22 | 0,04 | 0,47 | 0,08 | 0,09 | −0,08 | −0,98 | −55 | 0,44 | 159 | 313 |
 | B | Auxiliar: valoración con pesos restablecidos | Traditional Value | combinado | EW | largo-corto | 0,19 | 0,21 | 0,01 | 0,09 | 0,14 | 0,15 | −0,05 | −0,56 | −57 | 0,22 | 159 | 313 |
 | B | Valoración con revisión anual | Traditional Value | combinado | EW | largo-corto | 0,07 | 0,06 | −0,13 | −1,35 | 0,02 | 0,02 | −0,18 | −1,87 | −77 | 0,20 | 128 | 257 |
-| B | Mensual | Traditional Value | combinado | VW | largo-corto | 0,22 | 0,19 | 0,07 | 0,63 | 0,12 | 0,10 | −0,03 | −0,25 | −68 | 0,40 | 215 | 251 |
 | B | Mensual | Traditional Value | combinado | VW | solo largo | 1,12 | 0,68 | 0,24 | 2,54 | 1,05 | 0,64 | 0,17 | 1,85 | −66 | 0,26 | 215 | – |
 | B | Solapada 3 meses | Traditional Value | combinado | VW | largo-corto | 0,17 | 0,15 | 0,03 | 0,24 | 0,11 | 0,09 | −0,04 | −0,34 | −68 | 0,25 | 248 | 279 |
 | B | Solapada 3 meses | Traditional Value | combinado | VW | solo largo | 1,07 | 0,68 | 0,20 | 2,27 | 1,03 | 0,66 | 0,16 | 1,83 | −64 | 0,15 | 248 | – |
 | B | Trimestral | Traditional Value | combinado | VW | largo-corto | 0,18 | 0,15 | 0,03 | 0,25 | 0,11 | 0,09 | −0,04 | −0,32 | −68 | 0,26 | 215 | 250 |
 | B | Trimestral | Traditional Value | combinado | VW | solo largo | 1,07 | 0,66 | 0,18 | 1,92 | 1,03 | 0,64 | 0,14 | 1,51 | −67 | 0,15 | 215 | – |
-| B | Banda 20/40 | Traditional Value | combinado | VW | largo-corto | 0,09 | 0,09 | −0,11 | −0,96 | 0,05 | 0,06 | −0,14 | −1,23 | −66 | 0,12 | 299 | 332 |
 | B | Banda 20/40 | Traditional Value | combinado | VW | solo largo | 0,95 | 0,67 | 0,03 | 0,28 | 0,94 | 0,66 | 0,01 | 0,14 | −62 | 0,05 | 299 | – |
-| B | Salida por valoración | Traditional Value | combinado | VW | largo-corto | 0,04 | 0,05 | −0,14 | −1,20 | 0,02 | 0,02 | −0,17 | −1,44 | −67 | 0,10 | 325 | 363 |
 | B | Salida por valoración | Traditional Value | combinado | VW | solo largo | 0,92 | 0,67 | 0,01 | 0,08 | 0,91 | 0,66 | −0,00 | −0,05 | −59 | 0,04 | 325 | – |
 | B | Auxiliar: mensual con N de valoración | Traditional Value | combinado | VW | largo-corto | 0,18 | 0,17 | 0,01 | 0,11 | 0,10 | 0,09 | −0,07 | −0,67 | −58 | 0,33 | 325 | 363 |
 | B | Auxiliar: valoración con pesos restablecidos | Traditional Value | combinado | VW | largo-corto | 0,02 | 0,02 | −0,17 | −1,45 | −0,02 | −0,02 | −0,21 | −1,78 | −69 | 0,15 | 325 | 363 |

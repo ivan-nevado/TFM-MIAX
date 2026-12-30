@@ -33,7 +33,7 @@ Con seis modelos los resultados son casi iguales (`politicas.csv`), así que la 
 ## Por qué D no mejora a A (EW)
 D − A = −0,14 = número de posiciones (−0,01) + criterio de venta (**+0,13**, Holm 0,012) + pesos flexibles (**−0,26**, Holm 0,002).
 - **El criterio de venta ayuda** a igual número de empresas, sobre todo por ahorro de costes (bruto 0,31 frente a 0,27).
-- **Dejar fluctuar los pesos perjudica en EW**, no en VW (+0,01). Comprobado con un cálculo independiente (bruto: 0,31 con pesos restablecidos, 0,03 fluctuando). Se concentra en los noventa (−0,50) y en el lado largo. Analizado después en [`carteras_familias_A_G.md`](../../carteras_familias_A_G.md), sección 6: no es ruido de precios; el sesgo de supervivencia sigue sin medirse.
+- **Dejar fluctuar los pesos perjudica en EW**, no en VW (+0,01). Comprobado con un cálculo independiente (bruto: 0,31 con pesos restablecidos, 0,03 fluctuando). Se concentra en los noventa (−0,50) y en el lado largo. Analizado después en [`carteras_familias_A_G.md`](../../carteras_familias_A_G.md), sección 6: los datos no apoyan el ruido que se corrige en un mes; el sesgo de supervivencia sigue sin medirse.
 - **D_R (D con pesos restablecidos) da 0,23 neto en EW (t 2,57). Es una cartera auxiliar, no un contraste**: elegirla ahora sería selección retrospectiva. En VW da 0,07 (t 0,72).
 
 ## Qué ocurre con las posiciones retenidas (descriptivo, bruto, largo-corto)

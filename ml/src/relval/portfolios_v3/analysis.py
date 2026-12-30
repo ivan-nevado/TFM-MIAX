@@ -23,6 +23,7 @@ from relval.portfolios_v3.run import Book, Inputs, W, describe, log, stats, univ
 
 ROOT = Path(__file__).resolve().parents[4]
 V3 = ROOT / "docs/experiments/results/carteras_v3_20261230"
+AI = ROOT / "docs/experiments/results/carteras_valor_ia_20261230"
 FROZEN = ROOT / "docs/experiments/results/portfolios_design_20261212"
 SPEC = ROOT / "ml/configs/portfolios_v3/spec.yaml"
 LEGS = ("long", "short")
@@ -73,6 +74,24 @@ NAME_V3 = {
 }  # fmt: skip
 
 
+def role(r) -> str:
+    """Part each portfolio plays in the study (carteras_valor_ia_especificacion_20261230.md)."""
+    if r["family"] == "auxiliar" or str(r["portfolio"]).startswith("Auxiliar"):
+        return "auxiliar"
+    if r["source"] != "v3" or r.get("code") not in ("A", "C", "D") or r["legs"] != "largo-corto":
+        return "referencia" if r["family"] == "referencia" else "exploratoria"
+    kind = {
+        "IA, 4 modelos": "principal",
+        "Traditional Value": "benchmark financiero",
+        "GBM del paper": "referencia académica",
+    }.get(r["signal"], "exploratoria")
+    if kind == "exploratoria":
+        return kind
+    if kind == "principal" and r["multiple"] != "combinado":
+        kind = "desglose de la principal"
+    return f"{kind}, gestión {'de referencia' if r['code'] == 'A' else 'alternativa'}"
+
+
 def frozen_family(r) -> str:
     if r["role"] == "reference":
         return "B (referencias del paper)"
@@ -93,9 +112,16 @@ def readable(t: pd.DataFrame) -> str:
         return "–" if pd.isna(x) else f"{x:.{d}f}".replace("-", "−").replace(".", ",")
 
     old = t["source"].str.startswith("congelada")
+    core = t["role"].str.contains("gestión")
     blocks = [
-        ("Carteras v3: cuatro modelos (señal principal)", t["signal"] == "IA, 4 modelos"),
-        ("Carteras v3: Traditional Value", t["signal"] == "Traditional Value"),
+        ("Núcleo: IA (señal principal)", core & (t["signal"] == "IA, 4 modelos")),
+        ("Núcleo: Traditional Value (benchmark financiero)", core & (t["signal"] == "Traditional Value")),
+        (
+            "Núcleo: ML Value original, GBM del paper (referencia académica)",
+            core & (t["signal"] == "GBM del paper"),
+        ),
+        ("Otras carteras v3: cuatro modelos", ~core & (t["signal"] == "IA, 4 modelos")),
+        ("Otras carteras v3: Traditional Value", ~core & (t["signal"] == "Traditional Value")),
         ("Carteras v3: seis modelos (no causal)", t["signal"] == "IA, 6 modelos (no causal)"),
         ("Referencia: todas las empresas elegibles, sin costes", t["family"] == "referencia"),
     ]
@@ -108,7 +134,8 @@ def readable(t: pd.DataFrame) -> str:
         "Generada por `relval.portfolios_v3.analysis --part table`; no editar a mano. Exceso mensual en %, alfa FF6 en % mensual, "
         "Newey-West 3 retardos. Neto = 25 pb por dólar negociado, sin coste de préstamo. Rotación = dólares negociados al mes por "
         "dólar de capital. Los t no están corregidos por pruebas múltiples: las p corregidas están en "
-        "[`contrastes.csv`](../carteras_v3_20261230/contrastes.csv). Las 744 filas, con volatilidad, p, ratio de información y betas, "
+        "[`contrastes_60.csv`](contrastes_60.csv). "
+        f"Las {len(t)} filas, con el papel de cada cartera, volatilidad, p, ratio de información y betas, "
         "están en [`tabla_consolidada.csv`](tabla_consolidada.csv).",
     ]
     head = ["Fam.", "Cartera", "Señal", "Múltiplo", "Pesos", "Lados", "Media bruta", "Sharpe br.", "Alfa bruto", "t", "Media neta",
@@ -140,7 +167,16 @@ def part_table(inp: Inputs, out: Path) -> None:
     m, F = inp.market, inp.factors
     sig = {"four": inp.ensemble("four"), "six": inp.ensemble("six"), "tv": inp.traditional()}
     b, rows = Book(m), []
-    saved = pd.read_csv(V3 / "retornos_mensuales_netos.csv", index_col=0, parse_dates=True)
+    file = V3 / "retornos_mensuales_netos.csv"  # local only: monthly series are not published
+    saved = pd.read_csv(file, index_col=0, parse_dates=True) if file.exists() else None
+    log(
+        "no local monthly series: only the published alphas are checked"
+        if saved is None
+        else "monthly series found"
+    )
+    published = pd.read_csv(V3 / "politicas.csv").set_index(["signal", "policy", "weighting", "legs"])[
+        "alpha"
+    ]
     worst = 0.0
     label = {"four": "IA, 4 modelos", "six": "IA, 6 modelos (no causal)", "tv": "Traditional Value"}
     for key in sig:
@@ -150,8 +186,14 @@ def part_table(inp: Inputs, out: Path) -> None:
                     if (key == "tv" and name == "DK") or (legs == "long" and name not in "ABQCD"):
                         continue
                     df = b.run(key, sig[key], name, w, legs)
-                    worst = max(worst, float((df["ret"] - saved[f"{key}|{name}|{w}|{legs}"]).abs().max()))
+                    if saved is not None:
+                        gap = (df["ret"] - saved[f"{key}|{name}|{w}|{legs}"]).abs().max()
+                        worst = max(worst, float(gap))
                     d = describe(df, F)
+                    if abs(d["alpha"] - published[key, name, w, legs]) > 1e-5:
+                        raise AssertionError(
+                            f"alpha of {key} {name} {w} {legs} differs from the published one"
+                        )
                     rows.append({
                         "family": "B" if key == "tv" else FAMILY_V3[name], "source": "v3", "portfolio": NAME_V3[name],
                         "code": name, "signal": label[key], "multiple": "combinado", "weighting": w,
@@ -160,6 +202,23 @@ def part_table(inp: Inputs, out: Path) -> None:
                     })  # fmt: skip
     if worst > 1e-7:
         raise AssertionError(f"series differ from the committed ones: {worst}")
+    # one multiple at a time: AI, Traditional Value and the paper's model, same engine
+    from relval.portfolios_v3.incremental import ALL, MULTIPLES, POLICY, signals
+
+    ref = pd.read_csv(AI / "carteras.csv").set_index(["signal", "multiple", "policy", "weighting"])["alpha"]
+    kinds = {"IA": ("D", label["four"]), "TV": ("B", label["tv"]), "GBM": ("A", "GBM del paper")}
+    for (kind, k), s in signals(inp).items():
+        for w in W if k != ALL else ():
+            for name in POLICY if kind != "GBM" else "A":
+                df = b.run(f"{kind}|{k}", s, name, w)
+                d = describe(df, F)
+                if abs(d["alpha"] - ref[kind, k, POLICY[name], w]) > 1e-5:
+                    raise AssertionError(f"alpha of {kind} {k} {name} {w} differs from the published one")
+                rows.append({
+                    "family": kinds[kind][0], "source": "v3", "portfolio": NAME_V3[name], "code": name, "signal": kinds[kind][1],
+                    "multiple": MULTIPLES[k], "weighting": w, "legs": "largo-corto", "missing_returns": "mercado",
+                    "n_long": d["n_long"], "n_short": d["n_short"], "eff_n_long": d["eff_n_long"], **both(df, F),
+                })  # fmt: skip
     for w in W:
         u = universe_benchmark(m, b.state(engine.with_options("D", weighting=w), "four", sig["four"]), w)
         rows.append({"family": "referencia", "source": "v3", "portfolio": "Universo elegible", "weighting": w, "legs": "solo largo",
@@ -184,6 +243,7 @@ def part_table(inp: Inputs, out: Path) -> None:
             "missing_returns": r["treatment"], "n_long": g["n_long"].mean(), "n_short": g["n_short"].mean(), **both(df, F),
         })  # fmt: skip
     t = pd.DataFrame(rows)
+    t.insert(2, "role", t.apply(role, axis=1))
     old = pd.concat([pd.read_csv(FROZEN / f"tests_{c}.csv") for c in ("main", "exploratory")])
     old = old[(old["subset"] == "all months")].drop_duplicates("spec_id").set_index("spec_id")
     chk = t[t["source"].str.startswith("cong")].set_index("code")
@@ -207,6 +267,17 @@ def part_table(inp: Inputs, out: Path) -> None:
     c["p_holm_34"] = adjust(c["alpha_p"], "holm")
     c[["family", "test", "weighting", "alpha", "alpha_t", "alpha_p", "p_adjusted", "p_holm_34"]].round(5).to_csv(
         out / "contrastes_34_en_una_familia.csv", index=False)  # fmt: skip
+    new = pd.read_csv(AI / "contrastes.csv")
+    new["test"] = (
+        np.where(new["family"] == "III", "combinar multiplos: ", "IA - TV: ")
+        + new["test"]
+        + ", "
+        + new["policy"]
+    )
+    every = pd.concat([c.assign(block="v3 (34)"), new.assign(block="valor de la IA (26)")], ignore_index=True)
+    every["p_holm_60"] = adjust(every["alpha_p"], "holm")
+    every[["block", "family", "test", "weighting", "alpha", "alpha_t", "alpha_p", "p_adjusted", "p_holm_60"]].round(5).to_csv(
+        out / "contrastes_60.csv", index=False)  # fmt: skip
 
 
 # ---- ensemble ------------------------------------------------------------------------------------
