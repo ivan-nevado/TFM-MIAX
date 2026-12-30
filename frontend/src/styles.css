@@ -212,3 +212,13 @@ input:not([type=range]):not([type=checkbox]):focus-visible, select:focus-visible
 @media (max-width: 420px) { .presets { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
 @media print { .bar, .try, .bench-actions, .back { display: none; } #main { padding: 0; } .bench-cols { display: block; } }
+
+/* study */
+.study-head { margin: 34px 0 14px; scroll-margin-top: 84px; } .study-head h2 { font-size: 1.6rem; font-weight: 450; letter-spacing: -.02em; } .study-head p { color: var(--ink2); margin-top: 6px; max-width: 76ch; }
+.study-tag { display: inline-block; margin-left: 12px; vertical-align: middle; font: 600 .7rem var(--head); letter-spacing: .06em; color: var(--violet); border: 1px solid var(--violet); border-radius: 5px; padding: 1px 7px; position: relative; top: -2px; }
+.study-nav { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; } .study-nav button { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 9px 14px; font-size: .92rem; color: var(--ink2); display: inline-flex; gap: 10px; align-items: center; box-shadow: var(--lift); } .study-nav button:hover { border-color: var(--violet); color: var(--ink); } .study-nav b { color: var(--violet); font-family: var(--head); }
+.study-text p { margin-top: 6px; color: var(--ink2); } .study-after { margin-top: 14px; } .study-after p { color: var(--ink2); max-width: 80ch; }
+.hyps { display: grid; gap: 10px; } .hyps li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 18px; align-items: start; background: var(--soft); border-radius: 8px; padding: 13px 16px; } .hyps li p { color: var(--ink); } .hyps li small { display: block; margin-top: 3px; }
+.verdict-chip { display: inline-flex; align-items: center; white-space: nowrap; font-size: .8rem; font-weight: 550; border-radius: 999px; padding: 3px 11px; } .verdict-chip.yes { background: rgba(67,121,255,.13); color: var(--up); } .verdict-chip.no { background: rgba(246,164,236,.3); color: var(--down); }
+.stats.three { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 720px) { .hyps li { grid-template-columns: minmax(0, 1fr); } .stats.three { grid-template-columns: minmax(0, 1fr); } }

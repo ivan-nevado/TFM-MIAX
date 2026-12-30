@@ -11,9 +11,10 @@ import { Login } from "./views/Login.tsx";
 import { MarketView } from "./views/Market.tsx";
 import { ModelView } from "./views/Model.tsx";
 import { Start, latestModels } from "./views/Start.tsx";
+import { StudyView } from "./views/Study.tsx";
 import { Workbench } from "./views/Workbench.tsx";
 
-const TABS = [["valorar", "Valorar"], ["explorar", "Explorar"], ["mercado", "Mercado"], ["backtesting", "Backtesting"], ["modelo", "El modelo"]] as const;
+const TABS = [["valorar", "Valorar"], ["explorar", "Explorar"], ["mercado", "Mercado"], ["backtesting", "Backtesting"], ["modelo", "El modelo"], ["estudio", "Estudio"]] as const;
 
 export function App() {
   const { path, query } = useRoute();
@@ -44,9 +45,10 @@ function Inside({ tab, query }: { tab: string; query: URLSearchParams }) {
         <div className="who"><span title={userEmail()}>{userEmail()}</span><button type="button" className="text" onClick={() => void signOut().then(() => go("/"))}>Salir</button></div>
       </header>
       <main id="main">
-        {meta.error && <Problem text={meta.error} retry={meta.retry} />}
-        {!meta.data && meta.loading && <Loading text="Preparando los datos" />}
-        {meta.data && (
+        {tab === "estudio" && <StudyView />}
+        {tab !== "estudio" && meta.error && <Problem text={meta.error} retry={meta.retry} />}
+        {tab !== "estudio" && !meta.data && meta.loading && <Loading text="Preparando los datos" />}
+        {tab !== "estudio" && meta.data && (
           tab === "explorar" ? <Explore meta={meta.data} /> : tab === "mercado" ? <MarketView meta={meta.data} /> : tab === "backtesting" ? <BacktestView meta={meta.data} /> : tab === "modelo" ? <ModelView meta={meta.data} />
             : query.has("guardada") ? <FromSaved meta={meta.data} id={query.get("guardada")!} />
               : query.has("empresa") ? <FromBase meta={meta.data} id={query.get("empresa")!} m={query.get("mes")} />
