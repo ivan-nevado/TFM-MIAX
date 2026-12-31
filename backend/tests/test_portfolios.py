@@ -127,6 +127,107 @@ def test_the_capital_is_that_of_an_account_kept_in_dollars(store):
         assert np.prod(1 + s.net + s.rf) == pytest.approx(s.r.series["equity"][-1], rel=1e-10)
 
 
+def every_page(answer, store, q: dict) -> tuple[dict, list[dict]]:
+    size, portfolios.PAGE = portfolios.PAGE, 10**9
+    try:
+        first = answer(store, q)
+    finally:
+        portfolios.PAGE = size
+    return first, first["rows"]
+
+
+def books(store, spec: dict, a: int, b: int) -> dict[str, float]:
+    """Every total of a portfolio told in two ways, from the trades of each firm and from the engine's own series,
+    over the formation months ``a``..``b``: the largest difference of each pair."""
+    s = store.simulate(portfolios.clean(spec, store))
+    sl, r, gap = slice(a, b + 1), s.r, {}
+    cut = {"a": int(s.formed[a]), "b": int(s.formed[b])}
+    x = portfolios.summary(store, {**spec, **cut})
+    side = {leg: r.contribution(leg)[sl] for leg in s.legs}
+    turn = sum(np.abs(r.trade(leg)[sl]).sum(axis=1) for leg in s.legs)
+    ends = {"long": 1.0, "short": -1.0}
+    off = lambda u, v: float(np.max(np.abs(np.asarray(u) - np.asarray(v))))  # noqa: E731
+    gap["firms = side"] = max(off(side[leg].sum(axis=1), ends[leg] * r.series[leg][sl]) for leg in s.legs)
+    gap["sides = gross"] = off(sum(c.sum(axis=1) for c in side.values()), s.gross[sl])
+    gap["trades = turnover"] = off(turn, r.series["turnover"][sl])
+    gap["trades x rate = gross - net"] = off(turn * s.spec["cost"] / 1e4, (s.gross - s.net)[sl])
+    gap["weights = exposure"] = max(off(r.pos[leg][sl].sum(axis=1), r.series[f"expo_{leg}"][sl]) for leg in s.legs)  # fmt: skip
+    gap["returns compound to the capital"] = off(np.cumprod(1 + s.net + s.rf), r.series["equity"])
+    gap["net of each side = net"] = off(sum(np.array(v["net"]) for v in x["legs"].values()), s.net[sl])
+    d = x["dollars"]
+    gap["dollars"] = off(d["start"] + d["bills"] + sum(d["legs"].values()) - d["cost"], d["end"])
+    gap["capital"] = off(d["end"], d["start"] * np.prod(1 + (s.net + s.rf)[sl]))
+    c = x["contribution"]
+    gap["sectors = net"] = off(sum(sum(v) for v in c["sectors"].values()), s.net[sl].sum())
+    h, rows = every_page(portfolios.holdings, store, {"spec": spec, **cut})
+    gap["firms of the stretch = net"] = off(
+        sum(v["contribution"] for v in rows) - h["leaving"], s.net[sl].sum()
+    )
+    gap["same firms sold at once"] = off(h["leaving"], c["leaving"])
+    _, rows = every_page(portfolios.trades, store, {"spec": spec, **cut, "kind": "todo"})
+    gap["ledger = costs"] = off(sum(v["cost"] for v in rows), (s.gross - s.net)[sl].sum())
+    if a == 0 and b == len(s.formed) - 1:
+        _, rows = every_page(portfolios.investments, store, {"spec": spec})
+        gap["investments = net"] = off(sum(v["contribution"] for v in rows), s.net.sum())
+    p, rows = every_page(portfolios.positions, store, {"spec": spec, "month": cut["b"]})
+    total = p["totals"].values()
+    gap["month"] = off(sum(v["contribution"] - v["cost"] for v in total), p["net"])
+    gap["positions of the month"] = off(sum(v["contribution"] for v in rows), s.gross[b])
+    gap["capital of the month"] = off(p["capital"] * (1 + p["net"] + p["rf"]), r.series["equity"][b])
+    return gap
+
+
+@pytest.mark.parametrize("spec", [
+    SPEC, {"policy": "B"}, {"policy": "D", "weighting": "vw", "cost": 60}, {"legs": "long", "policy": "C"}, {"policy": "DK"}, {"signal": {"kind": "tv"}, "cost": 0},
+])  # fmt: skip
+def test_every_total_agrees_with_the_trades_behind_it(store, spec):
+    for a, b in ((0, T - 1), (20, 50), (33, 33)):
+        gaps = books(store, spec, a, b)
+        assert max(gaps.values()) < 1e-4, (
+            a,
+            b,
+            {k: v for k, v in gaps.items() if v >= 1e-4},
+        )  # rounding of rows
+
+
+def test_what_each_side_does_adds_up_to_the_portfolio(store):
+    x = portfolios.summary(store, SPEC)
+    long, short, both = x["legs"]["long"]["stats"], x["legs"]["short"]["stats"], x["stats"]
+    for k in ("mean", "alpha", "marketBeta"):
+        assert long[k] + short[k] == pytest.approx(both[k], abs=1e-9), k
+    assert x["legs"]["short"]["basket"]["marketBeta"] * x["legs"]["short"]["stats"]["marketBeta"] < 0
+    alone = portfolios.summary(store, {**SPEC, "legs": "long"})
+    assert list(alone["legs"]) == ["long"]
+    assert alone["legs"]["long"]["stats"]["cagr"] == pytest.approx(alone["stats"]["cagr"])
+
+
+def test_equal_money_on_both_sides_is_not_a_zero_beta():
+    """The two exposures cancel out in dollars and the portfolio still moves with the market."""
+    rng = np.random.default_rng(3)
+    F = rng.normal(0.005, 0.04, (240, 6))
+    calm, wild = 0.7 * F[:, 0], 1.4 * F[:, 0]
+    s = portfolios.stats(calm - wild + rng.normal(0, 0.01, 240), np.full(240, 0.002), F)
+    assert s["marketBeta"] == pytest.approx(-0.7, abs=0.05) and s["marketBetaT"] < -10
+
+
+def test_codes_are_read_as_they_are():
+    assert portfolios.ticker_of("K.N^L25", "") == ("K", 202512)
+    assert portfolios.ticker_of("AABA.OQ^J19", "") == ("AABA", 201910)
+    assert portfolios.ticker_of("BRKa.N", "BRK A") == ("BRK A", None)
+
+
+def test_a_company_that_is_twice_in_the_source_is_told():
+    blobs = files()
+    z = dict(np.load(io.BytesIO(blobs["market.npz"])))
+    for k in ("mv", "ret_next"):
+        z[k][:, 7] = z[k][:, 3]
+    b = io.BytesIO()
+    np.savez(b, **z)
+    s = portfolios.Store({**blobs, "market.npz": b.getvalue()}.__getitem__)
+    assert s.twins == {3: 7, 7: 3}
+    assert portfolios._names(s, 3)["twin"] == "F007" and portfolios._names(s, 4)["twin"] is None
+
+
 def test_benchmarks_are_what_they_say(store):
     for legs in ("ls", "long"):
         s, r = store.simulate(portfolios.clean({**SPEC, "legs": legs}, store)), portfolios.summary(store, {**SPEC, "legs": legs})  # fmt: skip
@@ -333,6 +434,20 @@ def differences(store, code: str, row) -> dict[str, float]:
 def test_official_portfolios_reproduce_the_study(private, code):
     gaps = differences(private, code, published()[code])
     assert max(gaps.values()) < 2e-5, gaps
+
+
+@real
+@pytest.mark.parametrize("code", ["four|all|A|ew|ls", "four|all|C|vw|ls", "four|all|DK|vw|long"])
+def test_official_portfolios_agree_with_their_trades(private, code):
+    for a, b in ((0, 358), (120, 239)):
+        gaps = books(private, spec_of(code), a, b)
+        assert max(gaps.values()) < 1e-3, (a, b, {k: v for k, v in gaps.items() if v >= 1e-3})
+
+
+@real
+def test_the_companies_that_are_twice_are_known(private):
+    pairs = {tuple(sorted((private.d["ids"][i], private.d["ids"][j]))) for i, j in private.twins.items()}
+    assert pairs == {("CBZ.N", "CBZ.N^K26"), ("RAMP.N", "RAMP.N^K26"), ("SUPN.OQ", "SUPN.OQ^K26"), ("CASK.OQ", "MGPI.OQ")}  # fmt: skip
 
 
 @real

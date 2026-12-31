@@ -41,6 +41,32 @@ def engine():
 
 
 # ---- data ----------------------------------------------------------------------------------------
+def ticker_of(ric: str, ticker: str) -> tuple[str, int | None]:
+    """The current ticker or, if the source has none, the last one, read from the LSEG code: ``K.N^L25`` was K until
+    the code was retired in December 2025. The history of tickers is not in the source."""
+    code, _, end = ric.partition("^")
+    if len(end) == 3 and "A" <= end[0] <= "L" and end[1:].isdigit():
+        yy = int(end[1:])
+        return ticker or code.split(".")[0], ((1900 if yy > 60 else 2000) + yy) * 100 + ord(end[0]) - 64
+    return ticker, None
+
+
+def twins(mv: np.ndarray, ret: np.ndarray) -> dict[int, int]:
+    """Two identifiers with the same market value and the same return in every month they share, a year at least:
+    one company twice in the source. The study holds both; the tool says so."""
+    out, seen = {}, set()
+    for t in range(0, len(mv), 6):
+        order = np.argsort(mv[t])
+        for i, j in zip(order[:-1], order[1:], strict=True):
+            if not (mv[t, j] > 0 and mv[t, j] - mv[t, i] <= 1e-9 * mv[t, j]) or (i, j) in seen:
+                continue
+            seen.add((i, j))
+            both = ~np.isnan(ret[:, i]) & ~np.isnan(ret[:, j])
+            if both.sum() >= 12 and np.abs(ret[both, i] - ret[both, j]).max() < 1e-9:
+                out[int(i)], out[int(j)] = int(j), int(i)
+    return out
+
+
 class Store:
     """Reads the export once and simulates on request. ``read(name)`` returns the bytes of a file."""
 
@@ -53,6 +79,8 @@ class Store:
         self.sectors = sorted(set(self.d["sector"]))
         self.sector = np.searchsorted(self.sectors, self.d["sector"])
         self.row = {str(k): i for i, k in enumerate(self.d["ids"])}
+        self.tickers, self.retired = zip(*(ticker_of(str(k), str(t)) for k, t in zip(self.d["ids"], self.d["tickers"], strict=True)), strict=True)  # fmt: skip
+        self.twins = twins(self.d["mv"], self.d["ret_next"])
 
     def _npz(self, name: str) -> dict:
         z = np.load(io.BytesIO(self.read(name)))
@@ -280,12 +308,12 @@ def stats(ex: np.ndarray, rf: np.ndarray, F: np.ndarray, funded: bool = True) ->
         fit = np.column_stack([np.ones(n), F]) @ b
         res = ex - fit
         se = abs(b[0] / t[0]) if t[0] else 0.0
-        market = np.cov(ex, F[:, 0])
+        beta, beta_t = (v[1] for v in ols_nw(ex, F[:, :1], 3))
         out |= {
             "alpha": float(b[0] * 12), "alphaT": float(t[0]), "alphaP": p_value(t[0]),
             "alphaLo": float((b[0] - 1.96 * se) * 12), "alphaHi": float((b[0] + 1.96 * se) * 12),
             "info": float(b[0] / res.std(ddof=0) / (n / (n - 7)) ** 0.5 * 12**0.5) if res.std() > 1e-9 else None,
-            "r2": float(1 - res.var() / ex.var()), "marketBeta": float(market[0, 1] / market[1, 1]),
+            "r2": float(1 - res.var() / ex.var()), "marketBeta": float(beta), "marketBetaT": float(beta_t),
             "betas": [{"factor": f, "beta": float(b[i + 1]), "t": float(t[i + 1])} for i, f in enumerate(FACTORS)],
         }  # fmt: skip
     return out
@@ -361,6 +389,27 @@ def partner(spec: dict) -> dict | None:
     return {**spec, "signal": {"kind": "tv", "models": [], "multiples": spec["signal"]["multiples"]}}
 
 
+def by_leg(s: Simulation, sl: slice) -> dict:
+    """What each side does on its own, after its own costs. ``stats``: the side as a separate account, its positions
+    plus the capital in Treasury bills; the excess returns of the two sides add up to that of the portfolio every
+    month, so means, alphas and betas add up, and volatilities and falls do not. ``basket``: what the shares
+    themselves returned, whoever holds them, before costs and with the weights of the side."""
+    F, rf, r, out = s.factors[sl], s.rf[sl], s.r, {}
+    for leg in s.legs:
+        gross, fee, x = r.contribution(leg)[sl].sum(axis=1), r.cost(leg)[sl].sum(axis=1), r.pos[leg][sl]
+        own = (x * r.ret[sl]).sum(axis=1) / x.sum(axis=1)
+        out[leg] = {"net": lst(gross - fee, 7), "stats": stats(gross - fee, rf, F), "basket": stats(own - rf, rf, F), "gross": float(gross.sum()), "cost": float(fee.sum())}  # fmt: skip
+    return out
+
+
+def dollars(s: Simulation, sl: slice) -> dict:
+    """Every dollar between the first and the last capital, per dollar at the start of the simulation:
+    start + bills + long + short - costs = end, exactly, with no term for compounding."""
+    start, r = s.start[sl], s.r
+    legs = {leg: float((start * r.contribution(leg)[sl].sum(axis=1)).sum()) for leg in s.legs}
+    return {"start": float(start[0]), "bills": float((start * s.rf[sl]).sum()), "legs": legs, "cost": float((start * (s.gross - s.net)[sl]).sum()), "end": float(r.series["equity"][sl][-1])}  # fmt: skip
+
+
 def references(s: Simulation, tv: Simulation | None, sl: slice) -> dict:
     """What the portfolio is measured against, over the risk-free rate: the same rules without AI, every
     eligible firm with the same weighting (before costs), the US market of Fama and French (CRSP, value
@@ -394,17 +443,18 @@ def summary(store: Store, q: dict) -> dict:
     tv = partner(spec)
     other = store.simulate(tv) if tv else None
     # contribution to the return: by firm, by sector and by leg
-    by_leg, by_sector, firms, flows, weights = {}, {}, [], {}, {}
+    sides, by_sector, firms, flows, weights, leaving = {}, {}, [], {}, {}, 0.0
     for leg in s.legs:
         x, c, fee = r.pos[leg][sl], r.contribution(leg)[sl], r.cost(leg)[sl]
         old = r.before[leg][sl]
-        by_leg[leg] = c.sum(axis=1)
+        sides[leg] = c.sum(axis=1)
         by_sector[leg] = [float((c - fee)[:, store.sector == k].sum()) for k in range(len(store.sectors))]
         weights[leg] = np.stack(
             [x[:, store.sector == k].sum(axis=1) for k in range(len(store.sectors))], axis=1
         )
         flows[leg] = {"in": ((x > 0) & (old == 0)).sum(axis=1).tolist(), "out": ((x == 0) & (old > 0)).sum(axis=1).tolist()}  # fmt: skip
         tot, months = (c - fee).sum(axis=0), (x > 0).sum(axis=0)
+        leaving += float(fee[:, months == 0].sum())  # sold in the first month of the stretch: they only cost
         for i in np.flatnonzero(months):
             firms.append((float(tot[i]), leg, int(i), int(months[i]), float(x[:, i].sum() / months[i])))
     firms.sort()
@@ -426,13 +476,14 @@ def summary(store: Store, q: dict) -> dict:
         "breakEvenBorrow": float(of["alpha"] / series("expo_short").mean()) if "short" in s.legs and "alpha" in of else None,
         "n": {leg: series(f"n_{leg}").astype(int).tolist() for leg in s.legs}, "flows": flows,
         "exposure": {leg: lst(series(f"expo_{leg}"), 4) for leg in s.legs},
+        "legs": by_leg(s, sl), "dollars": dollars(s, sl),
         "effective": {leg: float(series(f"eff_n_{leg}").mean()) for leg in s.legs}, "maxWeight": {leg: float(series(f"max_w_{leg}").max()) for leg in s.legs},
         "missing": {leg: float(series(f"missing_{leg}").mean()) for leg in s.legs},
         "falls": falls(net + rf, held), "rolling": rolling(net, rf, F), "decades": decades(net, rf, F, held, gross), "decadesTv": decades(other.net[sl], rf, F, held) if other else None,
         "byYear": [{"year": int(y), "months": int((years == y).sum()), "net": grow(net + rf, years == y), **{f"ref_{k}": grow(np.array(v["net"]) + rf, years == y) for k, v in refs.items()},
-                    **{leg: float(by_leg[leg][years == y].sum()) for leg in s.legs}, "cost": float((gross - net)[years == y].sum())} for y in np.unique(years)],
+                    **{leg: float(sides[leg][years == y].sum()) for leg in s.legs}, "cost": float((gross - net)[years == y].sum())} for y in np.unique(years)],
         "sectors": {leg: [lst(w, 3) for w in weights[leg]] for leg in s.legs}, "sectorsUniverse": lst([s.uw[sl][:, store.sector == k].sum(axis=1).mean() for k in range(len(store.sectors))], 4),
-        "contribution": {"legs": {leg: float(by_leg[leg].sum()) for leg in s.legs}, "sectors": by_sector, "cost": float((gross - net).sum()),
+        "contribution": {"legs": {leg: float(sides[leg].sum()) for leg in s.legs}, "leaving": leaving, "sectors": by_sector, "cost": float((gross - net).sum()),
                          "best": [row(f) for f in firms[::-1][:8] if f[0] > 0], "worst": [row(f) for f in firms[:8] if f[0] < 0], "top10": sum(f[0] for f in firms[::-1][:10]), "net": float(net.sum()), "firms": len(firms), "months": n},
     }  # fmt: skip
 
@@ -499,7 +550,8 @@ def _f(v, digits: int = 6):
 
 def _names(store: Store, i: int) -> dict:
     d = store.d
-    return {"id": str(d["ids"][i]), "name": str(d["names"][i]), "ticker": str(d["tickers"][i]), "sector": int(store.sector[i])}  # fmt: skip
+    return {"id": str(d["ids"][i]), "name": str(d["names"][i]), "ticker": store.tickers[i], "sector": int(store.sector[i]), "retired": store.retired[i],
+            "twin": str(d["ids"][store.twins[i]]) if i in store.twins else None}  # fmt: skip
 
 
 def valuation(s: Simulation, t: int, i: int) -> dict:
@@ -539,7 +591,7 @@ def positions(store: Store, q: dict) -> dict:
         contrib, fee = r.contribution(leg)[t], r.cost(leg)[t]
         new, out = (old == 0) & (x > 0), (old > 0) & (x == 0)
         totals[leg] = {"n": int((x > 0).sum()), "weight": float(x.sum()), "new": int(new.sum()), "out": int(out.sum()), "bought": float(trade[trade > 0].sum()),
-                       "sold": float(-trade[trade < 0].sum()), "contribution": float(contrib.sum()), "top10": float(np.sort(x)[-10:].sum()), "maxWeight": float(x.max())}  # fmt: skip
+                       "sold": float(-trade[trade < 0].sum()), "contribution": float(contrib.sum()), "cost": float(fee.sum()), "top10": float(np.sort(x)[-10:].sum()), "maxWeight": float(x.max())}  # fmt: skip
         pick = {"nuevas": new, "mantenidas": (x > 0) & ~new, "salidas": out}.get(status, x > 0)
         for i in np.flatnonzero(pick):
             kind = "entrada" if new[i] else "salida" if out[i] else "sin cambios" if not why[i] else "aumento" if trade[i] > 0 else "reducción"  # fmt: skip
@@ -563,13 +615,14 @@ def holdings(store: Store, q: dict) -> dict:
     the first and in the last portfolio of the stretch."""
     s = store.simulate(clean(q.get("spec") or {}, store))
     a, b = s.window(q)
-    sl, rows, ends, r = slice(a, b + 1), [], {}, s.r
+    sl, rows, ends, r, leaving = slice(a, b + 1), [], {}, s.r, 0.0
     for leg in s.legs:
         x, c, fee = r.pos[leg][sl], r.contribution(leg)[sl], r.cost(leg)[sl]
         n, new = (x > 0).sum(axis=0), ((x > 0) & (r.before[leg][sl] == 0)).sum(axis=0)
         first, last = x[0] > 0, x[-1] > 0
         ends[leg] = {"start": int(first.sum()), "end": int(last.sum()), "both": int((first & last).sum()), "firms": int((n > 0).sum()),
                      "bought": int(new.sum()), "sold": int(((x == 0) & (r.before[leg][sl] > 0)).sum()), "exposureStart": float(x[0].sum()), "exposureEnd": float(x[-1].sum())}  # fmt: skip
+        leaving += float(fee[:, n == 0].sum())
         for i in np.flatnonzero(n):
             on = np.flatnonzero(x[:, i] > 0)
             rows.append({**_names(store, i), "side": leg, "months": int(n[i]), "w": _f(x[:, i].sum() / n[i]), "maxW": _f(x[:, i].max()), "entries": int(new[i]),
@@ -586,7 +639,7 @@ def holdings(store: Store, q: dict) -> dict:
         gone = off < b
         x |= {"runs": [[int(s.formed[a + p]), int(s.formed[a + e - 1])] for p, e in held.reshape(-1, 2)], "before": bool(r.before[leg][a, i] > 0),
               "in": valuation(s, on, i), "out": valuation(s, off, i), "reason": str(why_out[off + 1] if gone else why_in[off] or stay[off]), "kind": "salida" if gone else "entrada" if why_in[off] else "sin cambios", "gone": gone}  # fmt: skip
-    return {"a": int(s.formed[a]), "b": int(s.formed[b]), "net": float(s.net[sl].sum()), "ends": ends, "counts": counts,
+    return {"a": int(s.formed[a]), "b": int(s.formed[b]), "net": float(s.net[sl].sum()), "leaving": leaving, "ends": ends, "counts": counts,
             "capital": [float(s.start[a]), float(s.start[b]), float(r.series["equity"][b])], **page}  # fmt: skip
 
 
@@ -608,7 +661,7 @@ def trades(store: Store, q: dict) -> dict:
     text, keep = str(q.get("text") or "").strip().lower(), np.ones(len(t), bool)
     if text:
         hit = np.array(
-            [text in f"{n} {k}".lower() for n, k in zip(store.d["names"], store.d["tickers"], strict=True)]
+            [text in f"{n} {k}".lower() for n, k in zip(store.d["names"], store.tickers, strict=True)]
         )
         keep &= hit[i]
     if q.get("sector") not in (None, ""):
