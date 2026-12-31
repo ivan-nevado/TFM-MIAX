@@ -5,8 +5,8 @@
 
 The Lambda package is the Linux wheels of WHEELS, backend/tool and the modules of the v3 portfolio engine,
 joined without unpacking anything. The data are not deployed here: `relval.serving.export`,
-`relval.serving.assemble` and `relval.serving.portfolios` write them. The portfolio simulator stays closed
-unless PORTFOLIOS is set to `group` or `on`, which needs the licence of the data to be confirmed."""
+`relval.serving.assemble` and `relval.serving.portfolios` write them. PORTFOLIOS (`off`, `group`, `on`: who may use the
+portfolio simulator) and SEC_CONTACT keep the value of the last deployment unless they are given."""
 
 from __future__ import annotations
 
@@ -37,6 +37,17 @@ def outputs() -> dict:
     return {
         o["OutputKey"]: o["OutputValue"] for o in cf.describe_stacks(StackName=STACK)["Stacks"][0]["Outputs"]
     }
+
+
+def kept(name: str, env: str, default: str) -> str:
+    """The value asked for now, or the one already deployed: another person's deployment must not undo it."""
+    if env in os.environ:
+        return os.environ[env]
+    try:
+        old = cf.describe_stacks(StackName=STACK)["Stacks"][0]["Parameters"]
+    except cf.exceptions.ClientError:
+        return default
+    return next((p["ParameterValue"] for p in old if p["ParameterKey"] == name), default)
 
 
 def sources() -> dict[str, Path]:
@@ -133,8 +144,8 @@ def main() -> None:
     params = {
         "ArtifactsBucket": BUCKET,
         "CodeKey": package(),
-        "SecContact": os.environ.get("SEC_CONTACT", ""),
-        "Portfolios": os.environ.get("PORTFOLIOS", "off"),
+        "SecContact": kept("SecContact", "SEC_CONTACT", ""),
+        "Portfolios": kept("Portfolios", "PORTFOLIOS", "off"),
     }
     try:
         params["SiteUrl"] = outputs()["Url"]
