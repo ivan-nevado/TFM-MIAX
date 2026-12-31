@@ -745,8 +745,41 @@ both copies count in the v3 portfolios (each can take a position):
 | Supernus | `SUPN.OQ`, `SUPN.OQ^K26` | 12. The accounts under `SUPN.OQ` are not the company's |
 
 Effect of leaving one copy of each out of the 124 portfolios, with the stored predictions: at most 0.19 points a year of alpha,
-0.16 of annualised return, 0.015 of Sharpe and 0.16 of t. None crosses |t| = 1.96. The published figures are not changed. The
-models were trained with both copies, and that is not measured. Remove them when the panel is rebuilt with the delisted firms.
+0.16 of annualised return, 0.015 of Sharpe and 0.16 of t. None crosses |t| = 1.96.
+
+*The copies in training, validation and test.* Blocks are drawn every month by row, so the copies of a company are separated by
+chance. Over the five seeds, when one copy is in the test block the other is in training 60% of the months, in validation 20%
+and in test 20%. In LiveRamp, MGP and CBIZ prices and accounts are identical, so in those 60% the model has already seen the
+answer. Median |log error| of the copy in the test block (three multiples, stored predictions, nothing retrained):
+
+| Model | Other copy in test | In validation | In training |
+|---|---|---|---|
+| Paper's GBM | 0.245 | 0.250 | 0.037 |
+| Tuned GBM (M6a) | 0.235 | 0.234 | 0.039 |
+| GBM L1 | 0.229 | 0.236 | 0.003 |
+| GBM + LASSO | 0.234 | 0.238 | 0.073 |
+| CatBoost | 0.228 | 0.230 | 0.076 |
+| Random forest | 0.232 | 0.229 | 0.090 |
+
+- *Published errors.* The six identifiers are 0.45% of the firm-months. Without them the median error rises by less than 0.001
+  (paper's GBM, P/B: 0.2816 to 0.2824) and R² moves by less than 0.001. The order of the models does not change.
+- *These firms' own valuations* look too accurate, so they enter the extreme quintiles less often than they should.
+- *Other firms.* A repeated company weighs double in training and in the choice of the number of trees and of M6a's
+  hyperparameters. It is 3 firms of about 1,170 a month, so we expect little, but only retraining would measure it.
+- *Splits by firm do not protect.* `firm_blocks` (E2) and protocol C assign blocks by identifier, and the copies have different ones.
+
+*Other identifiers with data of another company*, found in the same check (they are not copies):
+
+| Company | What is wrong | Effect |
+|---|---|---|
+| Viatris `VTRS.OQ` | Carries the market value of Virtus (`VRTS.N`) in its 132 months, 2009–2019: its multiples are far too low | Without it, at most 0.03 points a year of alpha in the 124 portfolios; none crosses 1.96 |
+| Herc `HRI.N`, Hertz `HTZ.OQ` | Both carry the value of the old Hertz from March 2012 to June 2016, with the accounts of each successor | No returns in those months, so in no portfolio. Only in training |
+| Supernus `SUPN.OQ` | Carries the accounts of Indivior (`INDV.OQ`) | 13 months in the sample |
+
+Without all of these the paper's GBM has R² 0.557 instead of 0.554 in P/B and the same median error to 0.001.
+
+**Decision (2026-12-31):** the published results and models stay frozen. All of it is corrected when the panel is rebuilt with the
+delisted firms (`docs/REPRODUCE.md`, section 6), before training.
 
 #### Status by family
 

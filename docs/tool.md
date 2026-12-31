@@ -98,6 +98,14 @@ https://d13igx7xdgs5.cloudfront.net (anyone can register with an e-mail address)
 - Simulator, SHAP: only the paper's GBM (one seed) has stored values. They describe the company, and only approximately the signal of
   an ensemble; the page says so.
 - The tuned GBM and GBM + LASSO were configured with months of the whole period. The simulator marks them.
+- Which model is where. Every page names it:
+
+| Pages | Model |
+|---|---|
+| Valorar, Explorar, Mercado, El modelo, "Una estrategia" | Tuned GBM (M6a), headline seed. Fixed: it is the only one with exported boosters |
+| Carteras, main portfolios | Mean of four models. The simulator and the comparison let the user choose any of the six, or Traditional Value |
+| Estudio, part A | Paper's GBM (its monthly boosters are stored). Parts B, C and D: M6a |
+| SHAP of the portfolios, family A | Paper's GBM |
 
 ## Commands
 

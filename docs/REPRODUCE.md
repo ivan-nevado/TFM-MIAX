@@ -133,7 +133,7 @@ The rules, models and the 60 tests of v3 stay as they are; only the universe cha
 
 1. **Last return of a delisted firm.** Use the delisting return if the vendor gives it, stored as the `ret` of the delisting month. If not, fix the replacement by reason of delisting (Shumway's −30% for failures is the usual choice; the acquisition price for mergers) and a 0% / −30% sensitivity.
 2. **A firm that disappears in v3.** Today a missing return of t+1 earns the market return and the position is closed after three months. That is harmless with survivors, but **with delisted firms it would hide their losses**. With rule 1 the loss enters as a return; the position must then close in the delisting month. This changes the engine: write a dated specification and a test for it.
-3. **Duplicates.** One id per firm, and no firm in both the listed and the delisted files. Units differ between those files (`DECISIONS.md`, B2 and B3).
+3. **Duplicates.** One id per firm, and no firm in both the listed and the delisted files. Before training, look for different ids with the same market value or the same assets, sales and equity in a month, and keep the one whose accounts are its own. Known cases: LiveRamp, MGP Ingredients, CBIZ, Supernus, Viatris, Herc and Hertz (`docs/experiments/README.md`, "Companies that are twice"). Units differ between those files (`DECISIONS.md`, B2 and B3).
 
 **Then, in a new root** (section 0, second setup), so nothing published is overwritten:
 
