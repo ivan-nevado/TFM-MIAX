@@ -73,7 +73,7 @@ def test_defaults_are_the_main_portfolio_and_small_changes_are_not(store):
 
 @pytest.mark.parametrize("bad", [
     {"policy": "Z"}, {"weighting": "x"}, {"signal": {"models": ["nope"]}}, {"signal": {"multiples": ["pe"]}}, {"sectors": [9]}, {"cost": -1},
-    {"policy": "DK", "signal": {"models": ["l1"]}}, {"policy": "DK", "signal": {"kind": "tv"}}, {"from": 200101, "to": 200106}, {"from": 202001},
+    {"policy": "DK", "signal": {"models": ["l1"]}}, {"policy": "DK", "signal": {"kind": "tv"}}, {"from": 200107, "to": 200106}, {"from": 202001},
 ])  # fmt: skip
 def test_impossible_requests_are_refused(store, bad):
     with pytest.raises(BadRequest):
@@ -104,7 +104,108 @@ def test_the_summary_adds_up(store):
     assert sum(c["legs"].values()) - c["cost"] == pytest.approx(c["net"])
     assert sum(sum(v) for v in c["sectors"].values()) == pytest.approx(c["net"])
     assert sum(sum(v) for v in r["causes"].values()) == pytest.approx(sum(r["turnover"]), abs=1e-2)
-    assert r["tv"] is not None and portfolios.summary(store, {"signal": {"kind": "tv"}})["tv"] is None
+    assert "tv" in r["refs"] and "tv" not in portfolios.summary(store, {"signal": {"kind": "tv"}})["refs"]
+
+
+def test_the_capital_is_that_of_an_account_kept_in_dollars(store):
+    """Buying, selling short, cash, margin loan and fees one by one, without the engine's formula."""
+    for spec in (SPEC, {"legs": "long", "weighting": "vw"}, {"policy": "D", "cost": 60}):
+        s = store.simulate(portfolios.clean(spec, store))
+        wealth, held = 1000.0, {leg: 0.0 for leg in s.legs}
+        for t in range(len(s.held)):
+            target = {leg: s.r.pos[leg][t] * wealth for leg in s.legs}
+            fee = s.spec["cost"] / 1e4 * sum(np.abs(target[leg] - held[leg]).sum() for leg in s.legs)
+            cash = wealth - target["long"].sum() + (target["short"].sum() if "short" in target else 0)
+            held = {leg: target[leg] * (1 + s.r.ret[t]) for leg in s.legs}
+            wealth = (
+                cash * (1 + s.rf[t])
+                + held["long"].sum()
+                - (held["short"].sum() if "short" in held else 0)
+                - fee
+            )
+        assert wealth / 1000 == pytest.approx(s.r.series["equity"][-1], rel=1e-10)
+        assert np.prod(1 + s.net + s.rf) == pytest.approx(s.r.series["equity"][-1], rel=1e-10)
+
+
+def test_benchmarks_are_what_they_say(store):
+    for legs in ("ls", "long"):
+        s, r = store.simulate(portfolios.clean({**SPEC, "legs": legs}, store)), portfolios.summary(store, {**SPEC, "legs": legs})  # fmt: skip
+        assert set(r["refs"]) == {"tv", "universe", "market", "hml", "bills"}
+        assert np.allclose(r["refs"]["market"]["net"], store.d["mkt_next"] - store.d["rf_next"], atol=1e-6)
+        same = store.simulate(portfolios.clean({**SPEC, "legs": legs, "signal": {"kind": "tv"}}, store))
+        assert np.allclose(r["refs"]["tv"]["net"], same.net, atol=1e-6)
+        for v in r["refs"].values():
+            assert v["diff"]["excess"] == pytest.approx(s.net.sum() - sum(v["net"]), abs=1e-4)
+
+
+def test_a_stretch_is_read_from_the_running_portfolio_and_a_new_one_starts_empty(store):
+    s, a, b = store.simulate(portfolios.clean(SPEC, store)), 24, 29
+    cut = {"a": int(s.formed[a]), "b": int(s.formed[b])}
+    r = portfolios.summary(store, {**SPEC, **cut})
+    assert np.allclose(r["net"], s.net[a : b + 1], atol=1e-7) and r["official"] == portfolios.official(
+        s.spec, store
+    )
+    assert r["startEquity"] == pytest.approx(s.r.series["equity"][a - 1])
+    assert r["stats"]["cagr"] is None and r["stats"]["sharpe"] is None and "alpha" not in r["stats"]
+    assert r["stats"]["total"] == pytest.approx(s.r.series["equity"][b] / s.r.series["equity"][a - 1] - 1)
+    c = r["contribution"]
+    assert (
+        sum(c["legs"].values()) - c["cost"]
+        == pytest.approx(c["net"])
+        == pytest.approx(s.net[a : b + 1].sum())
+    )
+    new = portfolios.summary(store, {**SPEC, "from": int(s.held[a]), "to": int(s.held[b])})
+    assert new["startEquity"] == 1 and new["official"] is None and new["held"] == r["held"]
+    assert (
+        r["flows"]["long"]["in"][0] < r["n"]["long"][0]
+        and new["flows"]["long"]["in"][0] == new["n"]["long"][0]
+    )
+    assert new["turnover"][0] == pytest.approx(2, abs=0.01)  # both legs are bought from cash
+
+
+@pytest.mark.parametrize("months", [1, 3, 6, 12, 36])
+def test_every_length_of_period_has_an_answer(store, months):
+    held = store.d["held"]
+    a = 30
+    window = {"a": int(store.d["formation"][a]), "b": int(store.d["formation"][min(a + months, T) - 1])}
+    start = {"from": int(held[a]), "to": int(held[min(a + months, T) - 1])}
+    for spec, cut in (
+        ({}, window),
+        (start, {}),
+        ({**start, "policy": "B"}, {}),
+        ({**start, "legs": "long"}, {}),
+    ):
+        r = portfolios.summary(store, {**spec, **cut})
+        json.dumps(r, allow_nan=False)
+        assert len(r["held"]) == months
+        for f in (portfolios.holdings, portfolios.trades, portfolios.investments, portfolios.explain):
+            json.dumps(f(store, {"spec": spec, **cut}), allow_nan=False)
+        json.dumps(
+            portfolios.compare(store, {"specs": [spec, {**spec, "policy": "C"}], **cut}), allow_nan=False
+        )
+
+
+def test_first_and_last_portfolio_of_a_stretch(store):
+    s, a, b = store.simulate(portfolios.clean(SPEC, store)), 20, 40
+    q = {"spec": SPEC, "a": int(s.formed[a]), "b": int(s.formed[b])}
+    whole, c = portfolios.holdings(store, q), None
+    c = whole["counts"]
+    for leg in s.legs:
+        e, x = whole["ends"][leg], s.r.pos[leg]
+        assert (e["start"], e["end"]) == ((x[a] > 0).sum(), (x[b] > 0).sum())
+        assert e["start"] + e["bought"] - e["sold"] == e["end"] + (s.r.before[leg][a] == 0)[x[a] > 0].sum() - ((x[a] == 0) & (s.r.before[leg][a] > 0)).sum()  # fmt: skip
+    assert whole["total"] == sum(c.values()) and portfolios.holdings(store, {**q, "status": "inicio"})["total"] == c["siguen"] + c["salieron"]  # fmt: skip
+    for row in whole["rows"]:
+        assert row["reason"] and sum(portfolios_months(s, *run) for run in row["runs"]) == row["months"]
+        assert row["gone"] == (row["end"] == 0)
+        entered = (
+            row["runs"][-1] == [q["b"], q["b"]] and s.r.before[row["side"]][b, store.row[row["id"]]] == 0
+        )
+        assert row["kind"] == ("salida" if row["gone"] else "entrada" if entered else "sin cambios")
+
+
+def portfolios_months(s, first: int, last: int) -> int:
+    return s.at(last) - s.at(first) + 1
 
 
 def test_positions_of_a_month_add_up_and_come_in_pages(store):
@@ -157,6 +258,9 @@ def test_firm_and_explanations(store):
     t = f["formed"].index(200301)
     assert f["weights"][p["side"]][t] == pytest.approx(p["w"], abs=1e-6)
     assert f["now"]["gap"] == p["gap"] and 200301 in f["months"]
+    cheap = sum(m["cheap"] for m in f["models"])
+    assert [cheap, len(f["models"])] == [p["models"][0], p["models"][2]] and f["reason"][p["side"]]
+    assert portfolios.positions(store, {"spec": {"signal": {"models": ["l1"]}}})["rows"][0]["models"] is None
     e = portfolios.explain(store, {"spec": SPEC, "multiple": "v2a"})
     assert len(e["groups"]["long"]["categories"]) == len(e["categories"]) == 3
     with pytest.raises(BadRequest):

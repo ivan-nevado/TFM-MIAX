@@ -6,6 +6,10 @@ inputs come from ``relval.serving.portfolios``: licensed data, in a private fold
 
 Months: a portfolio is *formed* at the close of a month with what was known then, and earns the return of
 the next one (*held*). Weights and contributions are fractions of the capital at the time of the trade.
+
+Two different questions about a period: ``from``/``to`` in the specification start a new simulation, with its
+first purchases, in that month; ``a``/``b`` in the request (months of formation) read a stretch of a portfolio
+that was already running, with the positions it carried.
 """
 
 from __future__ import annotations
@@ -98,8 +102,8 @@ def clean(q: dict, store: Store) -> dict:
         raise BadRequest("Gestión, ponderación o exposición desconocidas")
     a, b = int(q.get("from") or held[0]), int(q.get("to") or held[-1])
     a, b = max(a, int(held[0])), min(b, int(held[-1]))
-    if np.searchsorted(held, b, "right") - np.searchsorted(held, a) < 12:
-        raise BadRequest("El periodo debe tener al menos 12 meses, entre 1990 y 2019")
+    if np.searchsorted(held, b, "right") - np.searchsorted(held, a) < 1:
+        raise BadRequest("El periodo debe tener al menos un mes, entre 1990 y 2019")
     doubtful = bool(q.get("filter")) or policy == "DK"
     models = [m for m in known if m in chosen] if kind == "ia" else []
     if doubtful and len(models) < 2:
@@ -195,7 +199,7 @@ class Simulation:
         self.net, self.gross = r.series["ret"], r.series["gross"]
         self.start = np.concatenate([[1.0], r.series["equity"][:-1]])  # capital at the trades of each month
         self.universe, self.uw = inter.universe_returns(market, r.state, spec["weighting"])
-        self._why, self._inv = None, None
+        self._why, self._inv, self._models = None, None, None
 
     # ---- lazily, only when somebody looks at the positions
     @property
@@ -204,7 +208,7 @@ class Simulation:
             _, i = engine()
             name = lambda codes, table: np.array(table)[codes]  # noqa: E731
             self._why = {leg: (name(i.entry_reason(self.r, leg), i.ENTRY), name(i.exit_reason(self.r, leg), i.EXIT),
-                               name(i.change_reason(self.r, leg), i.CHANGE)) for leg in self.legs}  # fmt: skip
+                               name(i.change_reason(self.r, leg), i.CHANGE), name(i.keep_reason(self.r, leg), i.KEEP)) for leg in self.legs}  # fmt: skip
         return self._why
 
     @property
@@ -215,6 +219,28 @@ class Simulation:
             v["entry"], v["exit"] = np.array(i.ENTRY)[v["entry"]], np.array(i.EXIT)[v["exit"]]
             self._inv = v
         return self._inv
+
+    @property
+    def votes(self) -> tuple[np.ndarray, np.ndarray] | None:
+        """(models, T, N): each model on its own sees the firm undervalued / overvalued. None without several."""
+        names = self.spec["signal"]["models"]
+        if len(names) > 1 and self._models is None:
+            _, i = engine()
+            d, sl = self.store.d, self.sl
+            stacks = [np.stack([self.store.yhat(m)[j][sl] for m in names]) for j in self.which]
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                self._models = i.consensus(
+                    stacks, self.fund, [TARGETS[j] for j in self.which], d["usable"][sl]
+                )
+        return self._models
+
+    def window(self, q: dict) -> tuple[int, int]:
+        """First and last formation asked for; the whole simulation by default."""
+        a, b = self.at(int(q.get("a") or self.formed[0])), self.at(int(q.get("b") or self.formed[-1]))
+        if b < a:
+            raise BadRequest("El mes final es anterior al inicial")
+        return a, b
 
     def at(self, formed: int) -> int:
         t = int(np.searchsorted(self.formed, formed))
@@ -231,33 +257,35 @@ def p_value(t: float) -> float:
 def stats(ex: np.ndarray, rf: np.ndarray, F: np.ndarray, funded: bool = True) -> dict:
     """``ex``: monthly return over the risk-free rate. Growth, volatility and falls are those of the whole
     account (risk-free rate included); Sharpe, Sortino and alpha use ``ex``, as in the study. Newey-West
-    with 3 lags. ``funded=False`` for a difference between portfolios, which has no account behind."""
+    with 3 lags. ``funded=False`` for a difference between portfolios, which has no account behind.
+    Nothing is annualised under 12 months (volatility, under 6) and there is no alpha under 24."""
     n = len(ex)
     tot = ex + rf if funded else ex
     wealth = np.cumprod(1 + tot)
     top = np.maximum.accumulate(np.concatenate([[1.0], wealth]))[1:]
-    sd, down = ex.std(ddof=1), np.sqrt(np.mean(np.minimum(ex, 0) ** 2))
+    sd, down = ex.std(ddof=1) if n > 1 else 0.0, np.sqrt(np.mean(np.minimum(ex, 0) ** 2))
     fall, tail = float((wealth / top - 1).min()), np.sort(tot)[: max(1, int(np.ceil(n * 0.05)))]
-    cagr = float(wealth[-1] ** (12 / n) - 1) if wealth[-1] > 0 else -1.0
-    exw = np.cumprod(1 + ex)
+    exw, year, moves = np.cumprod(1 + ex), n >= 12, sd > 1e-12
+    cagr = (float(wealth[-1] ** (12 / n) - 1) if wealth[-1] > 0 else -1.0) if year else None
     out = {
-        "months": n, "cagr": cagr, "total": float(wealth[-1] - 1), "vol": float(tot.std(ddof=1) * 12**0.5),
-        "sharpe": float(ex.mean() / sd * 12**0.5) if sd > 0 else None, "sortino": float(ex.mean() / down * 12**0.5) if down > 0 else None,
-        "mean": float(ex.mean() * 12), "t": float(ols_nw(ex, np.empty((n, 0)), 3)[1][0]) if sd > 0 else 0.0,
-        "maxDrawdown": fall, "calmar": cagr / -fall if fall < 0 else None, "hit": float((tot > 0).mean()),
-        "best": float(tot.max()), "worst": float(tot.min()), "var95": float(np.quantile(tot, 0.05)), "cvar95": float(tail.mean()),
+        "months": n, "cagr": cagr, "total": float(wealth[-1] - 1), "excess": float(ex.sum()), "vol": float(tot.std(ddof=1) * 12**0.5) if n >= 6 else None,
+        "sharpe": float(ex.mean() / sd * 12**0.5) if year and moves else None, "sortino": float(ex.mean() / down * 12**0.5) if year and moves and down > 0 else None,
+        "mean": float(ex.mean() * 12) if year else None, "t": float(ols_nw(ex, np.empty((n, 0)), 3)[1][0]) if year and moves else None,
+        "maxDrawdown": fall, "calmar": cagr / -fall if year and fall < 0 else None, "hit": float((tot > 0).mean()),
+        "best": float(tot.max()), "worst": float(tot.min()), "var95": float(np.quantile(tot, 0.05)) if n >= 24 else None, "cvar95": float(tail.mean()) if n >= 24 else None,
         "excessDrawdown": float((exw / np.maximum(np.maximum.accumulate(exw), 1) - 1).min()),
     }  # fmt: skip
-    if n >= 24 and sd > 0:
+    if n >= 24 and moves:
         b, t = ols_nw(ex, F, 3)
         fit = np.column_stack([np.ones(n), F]) @ b
         res = ex - fit
         se = abs(b[0] / t[0]) if t[0] else 0.0
+        market = np.cov(ex, F[:, 0])
         out |= {
             "alpha": float(b[0] * 12), "alphaT": float(t[0]), "alphaP": p_value(t[0]),
             "alphaLo": float((b[0] - 1.96 * se) * 12), "alphaHi": float((b[0] + 1.96 * se) * 12),
-            "info": float(b[0] / res.std(ddof=0) / (n / (n - 7)) ** 0.5 * 12**0.5) if n > 7 else None,
-            "r2": float(1 - res.var() / ex.var()),
+            "info": float(b[0] / res.std(ddof=0) / (n / (n - 7)) ** 0.5 * 12**0.5) if res.std() > 1e-9 else None,
+            "r2": float(1 - res.var() / ex.var()), "marketBeta": float(market[0, 1] / market[1, 1]),
             "betas": [{"factor": f, "beta": float(b[i + 1]), "t": float(t[i + 1])} for i, f in enumerate(FACTORS)],
         }  # fmt: skip
     return out
@@ -311,17 +339,18 @@ def decades(ex, rf, F, held, gross=None) -> list[dict]:
     return out
 
 
-def rotation(series: dict) -> float:
+def rotation(turnover: np.ndarray, starts: bool) -> float | None:
     """Part of the book renewed in a year: half of the dollars traded per dollar of capital, both legs,
-    without the initial purchase. Same definition as ``tool.backtest``."""
-    return float(series["turnover"][1:].mean() * 6)
+    without the initial purchase (``starts``). Same definition as ``tool.backtest``."""
+    x = turnover[1:] if starts else turnover
+    return float(x.mean() * 6) if len(x) else None
 
 
 # ---- answers -------------------------------------------------------------------------------------
 def meta(store: Store) -> dict:
     d = store.d
     return {**{k: v for k, v in store.manifest.items() if k not in ("specSha256",)}, "sectors": store.sectors,
-            "held": d["held"].tolist(), "formed": d["formation"].tolist(), "factors": list(FACTORS),
+            "held": d["held"].tolist(), "formed": d["formation"].tolist(), "factors": list(FACTORS), "market": lst(d["factors"][:, 0] + d["rf_next"], 5),
             "categories": store.shap()["categories"].tolist() if store.manifest.get("shap") else []}  # fmt: skip
 
 
@@ -332,84 +361,103 @@ def partner(spec: dict) -> dict | None:
     return {**spec, "signal": {"kind": "tv", "models": [], "multiples": spec["signal"]["multiples"]}}
 
 
-def summary(store: Store, q: dict) -> dict:
-    spec = clean(q, store)
-    s = store.simulate(spec)
-    r, F, held = s.r, s.factors, s.held
-    market = F[:, 0]
-    causes = {c: [sum(r.series[f"{c}_{leg}"][t] for leg in s.legs) for t in range(len(held))] for c in ("entry", "exit", "reset", "exposure", "cap")}  # fmt: skip
-    tv = partner(spec)
-    b = store.simulate(tv) if tv else None
-    # contribution to the return: by firm, by sector and by leg
-    by_leg, by_sector, firms = {}, {}, []
-    for leg in s.legs:
-        c, fee = r.contribution(leg), r.cost(leg)
-        by_leg[leg] = c.sum(axis=1)
-        by_sector[leg] = [float((c - fee)[:, store.sector == k].sum()) for k in range(len(store.sectors))]
-        tot, months = (c - fee).sum(axis=0), (r.pos[leg] > 0).sum(axis=0)
-        for i in np.flatnonzero(months):
-            firms.append(
-                (float(tot[i]), leg, int(i), int(months[i]), float(r.pos[leg][:, i].sum() / months[i]))
-            )
-    firms.sort()
-
-    def row(f):
-        total, leg, i, n, w = f
-        return {**_names(store, i), "side": leg, "contribution": total, "months": n, "w": w}
-
-    winners = sum(f[0] for f in firms[::-1][:10])
-    weights = {leg: np.stack([r.pos[leg][:, store.sector == k].sum(axis=1) for k in range(len(store.sectors))], axis=1) for leg in s.legs}  # fmt: skip
-    years = held // 100
-    grow = lambda x, k: float(np.prod(1 + x[k]) - 1)  # noqa: E731
-    gross, turn = stats(s.gross, s.rf, F), r.series["turnover"]
-    net = stats(s.net, s.rf, F)
-    out = {
-        "spec": spec, "official": official(spec, store), "formed": s.formed.tolist(), "held": held.tolist(),
-        "net": lst(s.net, 7), "gross": lst(s.gross, 7), "rf": lst(s.rf, 7), "market": lst(market, 7), "universe": lst(s.universe, 7),
-        "tv": lst(b.net, 7) if b else None,
-        "stats": net, "statsGross": gross, "statsMarket": stats(market, s.rf, F), "statsUniverse": stats(s.universe, s.rf, F),
-        "statsTv": stats(b.net, s.rf, F) if b else None, "vsTv": stats(s.net - b.net, s.rf, F, False) if b else None,
-        "vsUniverse": stats(s.net - s.universe, s.rf, F, False) if spec["legs"] == "long" else None,
-        "rotation": rotation(r.series), "rotationTv": rotation(b.r.series) if b else None, "turnover": lst(turn, 4), "causes": {k: lst(v, 4) for k, v in causes.items()},
-        "costYear": float((s.gross - s.net).mean() * 12),
-        "breakEvenCost": float(gross["alpha"] / 12 / turn.mean() * 1e4) if gross.get("alpha") else None,
-        "breakEvenBorrow": float(net["alpha"] / r.series["expo_short"].mean()) if "short" in s.legs and "alpha" in net else None,
-        "n": {leg: r.series[f"n_{leg}"].astype(int).tolist() for leg in s.legs},
-        "exposure": {leg: lst(r.series[f"expo_{leg}"], 4) for leg in s.legs},
-        "effective": {leg: float(r.series[f"eff_n_{leg}"].mean()) for leg in s.legs}, "maxWeight": {leg: float(r.series[f"max_w_{leg}"].max()) for leg in s.legs},
-        "missing": {leg: float(r.series[f"missing_{leg}"].mean()) for leg in s.legs},
-        "falls": falls(s.net + s.rf, held), "rolling": rolling(s.net, s.rf, F), "decades": decades(s.net, s.rf, F, held, s.gross),
-        "decadesTv": decades(b.net, s.rf, F, held) if b else None,
-        "byYear": [{"year": int(y), "net": grow(s.net + s.rf, years == y), "market": grow(market + s.rf, years == y), "tv": grow(b.net + s.rf, years == y) if b else None,
-                    **{leg: float(by_leg[leg][years == y].sum()) for leg in s.legs}, "cost": float((s.gross - s.net)[years == y].sum())} for y in np.unique(years)],
-        "sectors": {leg: [lst(w, 3) for w in weights[leg]] for leg in s.legs}, "sectorsUniverse": lst([s.uw[:, store.sector == k].sum(axis=1).mean() for k in range(len(store.sectors))], 4),
-        "contribution": {"legs": {leg: float(by_leg[leg].sum()) for leg in s.legs}, "sectors": by_sector, "cost": float((s.gross - s.net).sum()),
-                         "best": [row(f) for f in firms[::-1][:8]], "worst": [row(f) for f in firms[:8]], "top10": winners, "net": float(s.net.sum()), "firms": len(firms)},
-    }  # fmt: skip
+def references(s: Simulation, tv: Simulation | None, sl: slice) -> dict:
+    """What the portfolio is measured against, over the risk-free rate: the same rules without AI, every
+    eligible firm with the same weighting (before costs), the US market of Fama and French (CRSP, value
+    weighted, total return), their long-short value factor (HML, before costs) and Treasury bills. The
+    page says which are comparable with each kind of portfolio."""
+    F, rf = s.factors[sl], s.rf[sl]
+    series = {"tv": tv.net[sl] if tv else None, "universe": s.universe[sl], "market": F[:, 0], "hml": F[:, 2], "bills": np.zeros(len(rf))}  # fmt: skip
+    out = {}
+    for k, x in series.items():
+        if x is not None:
+            own = stats(x, rf, F)
+            if k in ("market", "hml", "bills"):  # zero by construction: they are regressors, or nothing
+                own = {
+                    c: v
+                    for c, v in own.items()
+                    if not c.startswith("alpha") and c not in ("betas", "info", "r2")
+                }
+            out[k] = {"net": lst(x, 7), "stats": own, "diff": stats(s.net[sl] - x, rf, F, False)}
     return out
 
 
+def summary(store: Store, q: dict) -> dict:
+    """The whole simulation or, with ``a`` and ``b``, a stretch of it: every number is of those months."""
+    spec = clean(q, store)
+    s = store.simulate(spec)
+    a, b = s.window(q)
+    sl, r, starts = slice(a, b + 1), s.r, a == 0
+    F, held, rf, net, gross = s.factors[sl], s.held[sl], s.rf[sl], s.net[sl], s.gross[sl]
+    n = len(held)
+    causes = {c: sum(r.series[f"{c}_{leg}"][sl] for leg in s.legs) for c in ("entry", "exit", "reset", "exposure", "cap")}  # fmt: skip
+    tv = partner(spec)
+    other = store.simulate(tv) if tv else None
+    # contribution to the return: by firm, by sector and by leg
+    by_leg, by_sector, firms, flows, weights = {}, {}, [], {}, {}
+    for leg in s.legs:
+        x, c, fee = r.pos[leg][sl], r.contribution(leg)[sl], r.cost(leg)[sl]
+        old = r.before[leg][sl]
+        by_leg[leg] = c.sum(axis=1)
+        by_sector[leg] = [float((c - fee)[:, store.sector == k].sum()) for k in range(len(store.sectors))]
+        weights[leg] = np.stack(
+            [x[:, store.sector == k].sum(axis=1) for k in range(len(store.sectors))], axis=1
+        )
+        flows[leg] = {"in": ((x > 0) & (old == 0)).sum(axis=1).tolist(), "out": ((x == 0) & (old > 0)).sum(axis=1).tolist()}  # fmt: skip
+        tot, months = (c - fee).sum(axis=0), (x > 0).sum(axis=0)
+        for i in np.flatnonzero(months):
+            firms.append((float(tot[i]), leg, int(i), int(months[i]), float(x[:, i].sum() / months[i])))
+    firms.sort()
+
+    def row(f):
+        total, leg, i, k, w = f
+        return {**_names(store, i), "side": leg, "contribution": total, "months": k, "w": w}
+
+    refs = references(s, other, sl)
+    years = held // 100
+    grow = lambda x, k: float(np.prod(1 + x[k]) - 1)  # noqa: E731
+    of, before, turn = stats(net, rf, F), stats(gross, rf, F), r.series["turnover"][sl]
+    series = lambda c: r.series[c][sl]  # noqa: E731
+    return {
+        "spec": spec, "official": official(spec, store), "formed": s.formed[sl].tolist(), "held": held.tolist(), "simulated": [int(s.held[0]), int(s.held[-1])],
+        "startEquity": float(s.start[a]), "net": lst(net, 7), "gross": lst(gross, 7), "rf": lst(rf, 7), "stats": of, "statsGross": before, "refs": refs, "premia": lst(F.mean(axis=0) * 12, 5),
+        "rotation": rotation(turn, starts), "rotationTv": rotation(other.r.series["turnover"][sl], starts) if other else None, "turnover": lst(turn, 4), "causes": {k: lst(v, 4) for k, v in causes.items()},
+        "breakEvenCost": float(before["alpha"] / 12 / turn.mean() * 1e4) if before.get("alpha") else None,
+        "breakEvenBorrow": float(of["alpha"] / series("expo_short").mean()) if "short" in s.legs and "alpha" in of else None,
+        "n": {leg: series(f"n_{leg}").astype(int).tolist() for leg in s.legs}, "flows": flows,
+        "exposure": {leg: lst(series(f"expo_{leg}"), 4) for leg in s.legs},
+        "effective": {leg: float(series(f"eff_n_{leg}").mean()) for leg in s.legs}, "maxWeight": {leg: float(series(f"max_w_{leg}").max()) for leg in s.legs},
+        "missing": {leg: float(series(f"missing_{leg}").mean()) for leg in s.legs},
+        "falls": falls(net + rf, held), "rolling": rolling(net, rf, F), "decades": decades(net, rf, F, held, gross), "decadesTv": decades(other.net[sl], rf, F, held) if other else None,
+        "byYear": [{"year": int(y), "months": int((years == y).sum()), "net": grow(net + rf, years == y), **{f"ref_{k}": grow(np.array(v["net"]) + rf, years == y) for k, v in refs.items()},
+                    **{leg: float(by_leg[leg][years == y].sum()) for leg in s.legs}, "cost": float((gross - net)[years == y].sum())} for y in np.unique(years)],
+        "sectors": {leg: [lst(w, 3) for w in weights[leg]] for leg in s.legs}, "sectorsUniverse": lst([s.uw[sl][:, store.sector == k].sum(axis=1).mean() for k in range(len(store.sectors))], 4),
+        "contribution": {"legs": {leg: float(by_leg[leg].sum()) for leg in s.legs}, "sectors": by_sector, "cost": float((gross - net).sum()),
+                         "best": [row(f) for f in firms[::-1][:8] if f[0] > 0], "worst": [row(f) for f in firms[:8] if f[0] < 0], "top10": sum(f[0] for f in firms[::-1][:10]), "net": float(net.sum()), "firms": len(firms), "months": n},
+    }  # fmt: skip
+
+
 def compare(store: Store, q: dict) -> dict:
-    """Several portfolios over the months they share. The first is the reference of the differences."""
+    """Several portfolios over the months they share, or over the stretch ``a``-``b`` of them. The first is
+    the reference of the differences."""
     specs = [clean(x, store) for x in (q.get("specs") or [])]
     if not 1 <= len(specs) <= 6:
         raise BadRequest("Elige entre una y seis carteras")
-    a, b = max(x["from"] for x in specs), min(x["to"] for x in specs)
-    runs, rows = [], []
-    for x in specs:
-        s = store.simulate(x)
-        k = (s.held >= a) & (s.held <= b)
-        if k.sum() < 12:
-            raise BadRequest("Las carteras elegidas coinciden menos de 12 meses")
-        runs.append((s, k))
-    F, rf, held = (runs[0][0].factors[runs[0][1]], runs[0][0].rf[runs[0][1]], runs[0][0].held[runs[0][1]])
-    base = runs[0][0].net[runs[0][1]]
-    for x, (s, k) in zip(specs, runs, strict=True):
-        net, turn = s.net[k], s.r.series["turnover"][k]
-        d = stats(net - base, rf, F, False) if s is not runs[0][0] else None
+    runs = [store.simulate(x) for x in specs]
+    a, b = max(int(s.formed[0]) for s in runs), min(int(s.formed[-1]) for s in runs)
+    a, b = max(a, int(q.get("a") or a)), min(b, int(q.get("b") or b))
+    if b < a:
+        raise BadRequest("Las carteras elegidas no coinciden en ningún mes")
+    cut = [slice(s.at(a), s.at(b) + 1) for s in runs]
+    first, sl = runs[0], cut[0]
+    F, rf, held, base = first.factors[sl], first.rf[sl], first.held[sl], first.net[sl]
+    rows = []
+    for x, s, k in zip(specs, runs, cut, strict=True):
+        net, gross, turn = s.net[k], s.gross[k], s.r.series["turnover"][k]
+        d = stats(net - base, rf, F, False) if s is not first else None
         rows.append({
-            "spec": x, "official": official(x, store), "net": lst(net, 7), "stats": stats(net, rf, F), "grossAlpha": stats(s.gross[k], rf, F).get("alpha"),
-            "rotation": float(turn[1:].mean() * 6), "costYear": float((s.gross[k] - net).mean() * 12), "names": {leg: float(s.r.series[f"n_{leg}"][k].mean()) for leg in s.legs},
+            "spec": x, "official": official(x, store), "net": lst(net, 7), "stats": stats(net, rf, F), "grossAlpha": stats(gross, rf, F).get("alpha"),
+            "rotation": rotation(turn, k.start == 0), "turnover": lst(turn, 4), "cost": lst(gross - net, 6), "rolling": rolling(net, rf, F), "names": {leg: float(s.r.series[f"n_{leg}"][k].mean()) for leg in s.legs},
             "decades": decades(net, rf, F, held), "diff": d and {c: d.get(c) for c in ("mean", "t", "alpha", "alphaT", "alphaP", "alphaLo", "alphaHi")},
         })  # fmt: skip
     # Holm over the differences on screen: it does not know how many were tried before
@@ -418,10 +466,14 @@ def compare(store: Store, q: dict) -> dict:
     for j, (p, i) in enumerate(tested):
         worst = max(worst, min(1.0, p * (len(tested) - j)))
         rows[i]["diff"]["pHolm"] = worst
-    nets = np.stack([s.net[k] for s, k in runs])
-    with np.errstate(invalid="ignore", divide="ignore"):
-        corr = np.corrcoef(nets) if len(nets) > 1 else np.ones((1, 1))
-    return {"held": held.tolist(), "rf": lst(rf, 7), "market": lst(F[:, 0], 7), "statsMarket": stats(F[:, 0], rf, F), "rows": rows, "corr": [lst(c, 3) for c in np.atleast_2d(corr)]}  # fmt: skip
+    nets = np.stack([s.net[k] for s, k in zip(runs, cut, strict=True)])
+    if len(held) >= 12 and len(nets) > 1:
+        with np.errstate(invalid="ignore", divide="ignore"):
+            corr = [lst(c, 3) for c in np.corrcoef(nets)]
+    else:
+        corr = []
+    refs = {k: {"net": v["net"], "stats": v["stats"]} for k, v in references(first, None, sl).items()}
+    return {"formed": first.formed[sl].tolist(), "held": held.tolist(), "rf": lst(rf, 7), "refs": refs, "rows": rows, "corr": corr}  # fmt: skip
 
 
 def _page(rows: list[dict], q: dict, default: str) -> dict:
@@ -462,6 +514,7 @@ def valuation(s: Simulation, t: int, i: int) -> dict:
     q = int(s.r.state.quintile[t, i])
     return {"observed": obs, "estimated": est, "gap": gap, "score": _f(s.r.signal.score[t, i], 4), "quintile": q or None,
             "agree": [int(s.r.signal.cheap[t, i]), int(s.r.signal.dear[t, i]), int(s.r.signal.n[t, i])],
+            "models": None if s.votes is None else [int(s.votes[0][:, t, i].sum()), int(s.votes[1][:, t, i].sum()), len(s.votes[0])],
             "doubt": None if s.r.signal.doubt is None else _f(s.r.signal.doubt[t, i], 3), "cap": _f(s.r.market.mv[t, i], 1)}  # fmt: skip
 
 
@@ -473,7 +526,7 @@ def positions(store: Store, q: dict) -> dict:
     _, inter = engine()
     for leg in s.legs:
         x, old, trade = r.pos[leg][t], r.before[leg][t], r.trade(leg)[t]
-        why_in, why_out, why = (w[t] for w in s.reasons[leg])
+        why_in, why_out, why, stay = (w[t] for w in s.reasons[leg])
         age = np.zeros(len(x), int)
         since, k = np.zeros(len(x)), t
         alive = x > 0
@@ -493,47 +546,58 @@ def positions(store: Store, q: dict) -> dict:
             v = valuation(s, t, i)
             rows.append({
                 **_names(store, i), "side": leg, "w": _f(x[i]), "before": _f(old[i]), "change": _f(trade[i]), "kind": kind,
-                "reason": str(why_in[i] or why_out[i] or why[i]), "months": int(age[i]), "since": _f(np.expm1(since[i])) if age[i] > 1 else None,
+                "reason": str(why_in[i] or why_out[i] or why[i]), "stay": str(stay[i]), "months": int(age[i]), "since": _f(np.expm1(since[i])) if age[i] > 1 else None,
                 "ret": _f(r.ret[t, i]) if x[i] > 0 else None, "noReturn": bool(np.isnan(r.market.ret_next[t, i])), "contribution": _f(contrib[i], 7) if x[i] > 0 else None, "cost": _f(fee[i], 7),
-                **v, **{f"gap{j}": v["gap"][j] for j in range(3)},
+                **v, **{f"gap{j}": v["gap"][j] for j in range(3)}, "votes": v["models"] and v["models"][0 if leg == "long" else 1],
             })  # fmt: skip
     return {"formed": int(s.formed[t]), "held": int(s.held[t]), "capital": float(s.start[t]), "net": float(s.net[t]), "rf": float(s.rf[t]), "market": float(s.factors[t, 0]),
             "totals": totals, "sectors": {leg: lst([r.pos[leg][t, store.sector == k].sum() for k in range(len(store.sectors))], 4) for leg in s.legs},
             **_page(rows, q, "w")}  # fmt: skip
 
 
+SITUATION = ("siguen", "entraron", "salieron", "pasaron")
+
+
 def holdings(store: Store, q: dict) -> dict:
-    """Every firm held in a stretch of the simulation: how long, how much and what it gave."""
+    """Every firm held in a stretch of the simulation: when, how much, what it gave, and whether it was in
+    the first and in the last portfolio of the stretch."""
     s = store.simulate(clean(q.get("spec") or {}, store))
-    a = s.at(int(q.get("a") or s.formed[0]))
-    b = s.at(int(q.get("b") or s.formed[-1]))
-    if b < a:
-        raise BadRequest("El mes final es anterior al inicial")
-    sl, rows = slice(a, b + 1), []
+    a, b = s.window(q)
+    sl, rows, ends, r = slice(a, b + 1), [], {}, s.r
     for leg in s.legs:
-        x, c, fee = s.r.pos[leg][sl], s.r.contribution(leg)[sl], s.r.cost(leg)[sl]
-        n, new = (x > 0).sum(axis=0), ((x > 0) & (s.r.before[leg][sl] == 0)).sum(axis=0)
+        x, c, fee = r.pos[leg][sl], r.contribution(leg)[sl], r.cost(leg)[sl]
+        n, new = (x > 0).sum(axis=0), ((x > 0) & (r.before[leg][sl] == 0)).sum(axis=0)
+        first, last = x[0] > 0, x[-1] > 0
+        ends[leg] = {"start": int(first.sum()), "end": int(last.sum()), "both": int((first & last).sum()), "firms": int((n > 0).sum()),
+                     "bought": int(new.sum()), "sold": int(((x == 0) & (r.before[leg][sl] > 0)).sum()), "exposureStart": float(x[0].sum()), "exposureEnd": float(x[-1].sum())}  # fmt: skip
         for i in np.flatnonzero(n):
             on = np.flatnonzero(x[:, i] > 0)
             rows.append({**_names(store, i), "side": leg, "months": int(n[i]), "w": _f(x[:, i].sum() / n[i]), "maxW": _f(x[:, i].max()), "entries": int(new[i]),
-                         "first": int(s.formed[a + on[0]]), "last": int(s.formed[a + on[-1]]), "contribution": _f(c[:, i].sum(), 7), "cost": _f(fee[:, i].sum(), 7),
-                         "stock": _f(np.prod(1 + s.r.ret[sl][on, i]) - 1)})  # fmt: skip
-    return {
-        "a": int(s.formed[a]),
-        "b": int(s.formed[b]),
-        "net": float(s.net[sl].sum()),
-        **_page(rows, q, "contribution"),
-    }
+                         "first": int(s.formed[a + on[0]]), "last": int(s.formed[a + on[-1]]), "start": _f(x[0, i]), "end": _f(x[-1, i]), "situation": SITUATION[(0 if last[i] else 2) if first[i] else (1 if last[i] else 3)],
+                         "contribution": _f((c[:, i] - fee[:, i]).sum(), 7), "cost": _f(fee[:, i].sum(), 7), "stock": _f(np.prod(1 + r.ret[sl][on, i]) - 1)})  # fmt: skip
+    counts = {k: sum(x["situation"] == k for x in rows) for k in SITUATION}
+    pick = {"inicio": ("siguen", "salieron"), "final": ("siguen", "entraron"), **{k: (k,) for k in SITUATION}}.get(q.get("status"), SITUATION)  # fmt: skip
+    page = _page([x for x in rows if x["situation"] in pick], q, "contribution")
+    for x in page["rows"]:  # what the table adds of each firm on screen
+        i, leg = store.row[x["id"]], x["side"]
+        held = np.flatnonzero(np.diff(np.pad((r.pos[leg][sl, i] > 0).astype(np.int8), 1)))
+        on, off = a + int(held[0]), a + int(held[-1]) - 1
+        why_in, why_out, _, stay = (w[:, i] for w in s.reasons[leg])
+        gone = off < b
+        x |= {"runs": [[int(s.formed[a + p]), int(s.formed[a + e - 1])] for p, e in held.reshape(-1, 2)], "before": bool(r.before[leg][a, i] > 0),
+              "in": valuation(s, on, i), "out": valuation(s, off, i), "reason": str(why_out[off + 1] if gone else why_in[off] or stay[off]), "kind": "salida" if gone else "entrada" if why_in[off] else "sin cambios", "gone": gone}  # fmt: skip
+    return {"a": int(s.formed[a]), "b": int(s.formed[b]), "net": float(s.net[sl].sum()), "ends": ends, "counts": counts,
+            "capital": [float(s.start[a]), float(s.start[b]), float(r.series["equity"][b])], **page}  # fmt: skip
 
 
 def trades(store: Store, q: dict) -> dict:
     """Entries, exits and changes of weight, month by month."""
     s = store.simulate(clean(q.get("spec") or {}, store))
-    a, b = s.at(int(q.get("a") or s.formed[0])), s.at(int(q.get("b") or s.formed[-1]))
+    a, b = s.window(q)
     kind, r, cols = q.get("kind") or "entradas y salidas", s.r, []
     for leg in s.legs:
         x, old, trade = r.pos[leg][a : b + 1], r.before[leg][a : b + 1], r.trade(leg)[a : b + 1]
-        why_in, why_out, why = (w[a : b + 1] for w in s.reasons[leg])
+        why_in, why_out, why, _ = (w[a : b + 1] for w in s.reasons[leg])
         new, out = (old == 0) & (x > 0), (old > 0) & (x == 0)
         sel = {"entradas": new, "salidas": out, "cambios": why != "", "todo": new | out | (why != "")}.get(
             kind, new | out
@@ -580,7 +644,7 @@ def investments(store: Store, q: dict) -> dict:
     """Complete investments, from purchase to sale, and how long they last."""
     s = store.simulate(clean(q.get("spec") or {}, store))
     v = s.investments
-    a, b = s.at(int(q.get("a") or s.formed[0])), s.at(int(q.get("b") or s.formed[-1]))
+    a, b = s.window(q)
     status = q.get("status") or "todas"
     in_window = (v["start"] <= b) & (v["end"] > a)
     k = in_window & {"abiertas": v["open"], "cerradas": ~v["open"]}.get(status, np.ones(len(v["open"]), bool))
@@ -628,7 +692,7 @@ def explain(store: Store, q: dict) -> dict:
         raise BadRequest("Esta base no tiene valores SHAP")
     s = store.simulate(clean(q.get("spec") or {}, store))
     j = MULTIPLES.index(q.get("multiple") or s.spec["signal"]["multiples"][0])
-    a, b = s.at(int(q.get("a") or s.formed[0])), s.at(int(q.get("b") or s.formed[-1]))
+    a, b = s.window(q)
     A, B = s.a + a, s.a + b
     phi, y = _phi(store, j, A, B), store.d["y"][j][A : B + 1]
     ok = store.d["usable"][A : B + 1] & ~np.isnan(y) & ~np.isnan(phi).any(axis=0)
@@ -656,11 +720,12 @@ def firm(store: Store, q: dict) -> dict:
     if i is None:
         raise BadRequest("Empresa desconocida")
     t = s.at(int(q.get("month") or s.formed[-1]))
-    T, r = len(s.formed), s.r
+    a, b = s.window(q)
+    T, r, sl = len(s.formed), s.r, slice(a, b + 1)
     side = {leg: r.pos[leg][:, i] for leg in s.legs}
     events = []
     for leg in s.legs:
-        why_in, why_out, _ = (w[:, i] for w in s.reasons[leg])
+        why_in, why_out, _, _ = (w[:, i] for w in s.reasons[leg])
         events += [{"formed": int(s.formed[k]), "side": leg, "kind": "entrada" if why_in[k] else "salida", "reason": str(why_in[k] or why_out[k])}
                    for k in range(T) if why_in[k] or why_out[k]]  # fmt: skip
     v = s.investments
@@ -679,10 +744,21 @@ def firm(store: Store, q: dict) -> dict:
                 continue
             why.append({"estimate": _f(np.exp(phi[:, i].sum()), 3), "average": _f(np.exp(phi[:, ok].sum(axis=0).mean()), 3),
                         "categories": lst(phi[:-1, i] - phi[:-1, ok].mean(axis=1), 5), "base": _f(phi[-1, i] - phi[-1, ok].mean(), 5)})  # fmt: skip
-    fee = sum(r.cost(leg)[:, i].sum() for leg in s.legs)
+    gain = {leg: r.contribution(leg)[:, i] - r.cost(leg)[:, i] for leg in s.legs}
+    said, models = s.votes, []
+    for k, m in enumerate(s.spec["signal"]["models"]):
+        e = [None] * 3
+        for j in s.which:
+            e[j] = _f(np.exp(store.yhat(m)[j][s.a + t, i]), 3)
+        models.append({"id": m, "estimated": e, "cheap": None if said is None else bool(said[0][k, t, i]), "dear": None if said is None else bool(said[1][k, t, i])})  # fmt: skip
+    stay = {
+        leg: str(s.reasons[leg][0][t, i] or s.reasons[leg][3][t, i] or s.reasons[leg][1][t, i])
+        for leg in s.legs
+    }
     return {**_names(store, i), "month": int(s.formed[t]), "formed": s.formed.tolist(), "weights": {leg: lst(w, 6) for leg, w in side.items()}, "observed": obs, "estimated": est,
             "score": lst(r.signal.score[:, i], 3), "events": sorted(events, key=lambda e: e["formed"]), "now": valuation(s, t, i), "why": why,
-            "categories": store.shap()["categories"].tolist() if why else [], "contribution": float(sum(r.contribution(leg)[:, i].sum() for leg in s.legs) - fee),
+            "categories": store.shap()["categories"].tolist() if why else [], "contribution": float(sum(g.sum() for g in gain.values())), "contributionWindow": float(sum(g[sl].sum() for g in gain.values())),
+            "capital": float(s.start[t]), "models": models, "reason": stay,
             "investments": [{"side": s.legs[v["leg"][k]], "start": int(s.formed[v["start"][k]]), "end": int(s.formed[v["end"][k]]) if v["end"][k] < T else None, "months": int(v["months"][k]),
                              "contribution": _f(v["contribution"][k] - v["cost"][k], 7), "stock": _f(v["stock"][k]), "entry": str(v["entry"][k]), "exit": str(v["exit"][k])} for k in mine],
             "months": store.d["formation"][~np.isnan(store.d["fund_M"][:, i])].tolist()}  # fmt: skip
