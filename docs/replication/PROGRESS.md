@@ -129,6 +129,7 @@ Everything in this section was computed locally from stored predictions. Nothing
 | 2026-12-12 | 2020–2025 prepared: panel, protocol A and C configs, protocol C code, timing of one C fit per model | `ml/configs/oos/`, `ml/src/relval/models/temporal.py` |
 | 2026-12-12 | Guide to repeating everything on another panel | `docs/REPRODUCE.md` |
 | 2026-12-30 | Portfolios v3: seven families, low-turnover management, 34 tests fixed beforehand, then 26 of AI against Traditional Value by multiple | `docs/experiments/README.md` ("Portfolios: the seven families A–G"), `ml/src/relval/portfolios_v3/` |
+| 2026-12-31 | Portfolio simulator in the web tool: the v3 engine on demand, position by position. The 124 v3 portfolios match the published tables within rounding (5e-6). Not deployed | `docs/tool.md`, `backend/tool/portfolios.py`, `ml/src/relval/portfolios_v3/interactive.py` |
 
 **How the portfolios are built.**
 - **Specifications.** Every portfolio is a declarative specification in a YAML catalog: `main.yaml` holds the formal tests and `exploratory.yaml` the rest. Each specification is identified by a `spec_id`, which is a hash of the specification.

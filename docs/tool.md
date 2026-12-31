@@ -7,7 +7,10 @@ https://d13igx7xdgs5.cloudfront.net (anyone can register with an e-mail address)
 | Valorar | Values a firm of the base in any month, a company listed today with its last 10-K (SEC), or typed / pasted accounts. Shows the multiple, its usual error, the exact split over the 97 inputs, lets the user move any input, account or business decision and see the answer at once, and finds the smallest set of decisions that would take the model to a given value |
 | Explorar | Ranks every firm of a month by how cheap the model sees it, with filters |
 | Mercado | How often, how much and why multiples change: for the whole market and by sector, industry, size, profitability, growth and debt |
-| Backtesting | Builds portfolios on the valuation error (signal, side, size, weights, holding period, costs, universe) and combines several |
+| Backtesting → Simulador | Runs any portfolio of the study (families A–G) or a variant of it on 1990–2019: models, multiples, management, weights, long-short or long-only, costs, capital, period, sectors. Growth against the market and the same rules without AI, risk, factors, costs, composition, every position and trade of every month with its reason, and the SHAP of the paper's GBM |
+| Backtesting → Comparar | Up to six portfolios over the same months: measures, differences with an interval, decades, correlation |
+| Backtesting → Evidencia | What the study tested and what survived the corrections. Published aggregates only, so it is open to everyone |
+| Backtesting → Una estrategia, Combinar varias | Free strategies on the tuned GBM with filters on the accounts. Exploratory, outside the portfolio study |
 | El modelo | Error by year, size and sector, against other methods, and limits |
 
 ## How it is built
@@ -17,13 +20,20 @@ https://d13igx7xdgs5.cloudfront.net (anyone can register with an e-mail address)
   checked against Python by `frontend/test/engine.test.ts`. A slider needs no server.
 - **Which model values a firm.** A firm of the base: the model of its month that never saw it (its test block), so the number
   equals the stored out-of-sample prediction. Any other company: the mean of the five models of December 2019.
-- **API** (`backend/tool`): one Lambda with numpy only. Backtests are matrix operations on the stored predictions.
+- **API** (`backend/tool`): one Lambda. "Una estrategia" is matrix operations on the stored predictions, with numpy only.
+- **Portfolio simulator** (`backend/tool/portfolios.py`). It runs the engine of the study itself (`relval.portfolios_v3.engine`,
+  unchanged) on request; `portfolios_v3/interactive.py` reads its positions to tell trades, reasons, contributions and
+  investments. No result is stored: the private export holds only the engine's inputs, and exporting reruns the 82 published
+  policies and stops if one differs. The browser draws; it computes no measure.
 - **Infrastructure** (`infra/tool.yaml`, CloudFormation stack `relval-tool`): CloudFront, a private bucket, API Gateway with a
   Cognito JWT authorizer, Lambda, DynamoDB for what users save. It is separate from the Terraform environments, whose
   always-on design (load balancer, Fargate) would cost about 20 USD a month idle; this costs cents.
 - **Licensed data.** Registration is open to any confirmed e-mail address (`AllowAdminCreateUserOnly` in `infra/tool.yaml`
   closes it again); every API call needs a valid token; responses are aggregates, one page of 25 firms
   or one firm. The static files hold no data.
+- **The simulator is closed on AWS.** It shows positions and returns by firm, so `Portfolios` in `infra/tool.yaml` is `off` until
+  the licence is confirmed (`docs/replication/BLOCKERS.md`, section 8). `group` opens it to the Cognito group `portfolios`, `on`
+  to every signed-in user. While closed the API answers 403 and the page opens on "Una estrategia", as before.
 
 ## Things to know
 
@@ -43,6 +53,16 @@ https://d13igx7xdgs5.cloudfront.net (anyone can register with an e-mail address)
 - The SEC serves accounts to a generic client but its ticker index only to one that gives a contact address: set `SEC_CONTACT`
   when deploying to turn on the ticker search. Without it the user types the CIK.
 
+- Simulator: a portfolio is formed at the close of a month and earns the return of the next one. A shorter period starts from
+  scratch, with its first purchases. "Cartera del estudio" appears only with exactly the rules, costs and months of the study;
+  anything else is "Simulación tuya", with the list of what changes and its significance marked as exploratory.
+- Simulator, measures: growth, volatility and falls are those of the whole account, with the interest of the cash; Sharpe, Sortino
+  and alpha use the return over the risk-free rate, Newey-West with 3 lags, as in the study. The study's drawdown is on the
+  excess return, so it is another number (`excessDrawdown` in the API). Rotation of 100% is renewing the portfolio once a year.
+- Simulator, SHAP: only the paper's GBM (one seed) has stored values. They describe the company, and only approximately the signal of
+  an ensemble; the page says so.
+- The tuned GBM and GBM + LASSO were configured with months of the whole period. The simulator marks them.
+
 ## Commands
 
 ```bash
@@ -54,4 +74,17 @@ python scripts/deploy_tool.py invite someone@example.com
 aws cloudformation delete-stack --stack-name relval-tool            # removes it (users and saved items are kept)
 ```
 
-Local, without sign-in: `cd backend && TOOL_DATA=../reports/app_export python -m tool.app`, and `pnpm dev` in `frontend`.
+For the simulator, also `python -m relval.serving.portfolios <folder>` (about two minutes, reads the stored predictions), upload the
+folder to `<bucket>/app/v1/portfolios/` and deploy with `PORTFOLIOS=group` or `on`. Only after the licence is confirmed.
+
+Local, without sign-in and without AWS, from the predictions and boosters on this machine (nothing is trained):
+
+```bash
+python -m relval.serving.local      reports/app_local              # once, ~20 min; resumes. The paper's GBM instead of the tuned one
+python -m relval.serving.portfolios reports/app_local/portfolios   # once, ~2 min
+cd backend && TOOL_DATA=../reports/app_local python -m tool.app    # API, port 8787
+cd frontend && pnpm dev                                            # http://localhost:5173/app/backtesting
+```
+
+`reports/` is git-ignored: these folders hold licensed data and must not be committed. With the export of the tuned GBM, use
+`TOOL_DATA=../reports/app_export` and put the `portfolios` folder inside it.
