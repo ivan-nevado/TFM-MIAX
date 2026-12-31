@@ -75,6 +75,7 @@ dialog { border: 0; border-radius: 8px; padding: 0; width: min(440px, calc(100vw
 .panel { background: var(--card); border: 1px solid var(--line); box-shadow: var(--lift); border-radius: var(--r); padding: 22px; margin-bottom: var(--gap); min-width: 0; }
 .panel > header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px 20px; margin-bottom: 16px; flex-wrap: wrap; } .panel > header > div:first-child { flex: 1 1 260px; } .panel > header p { color: var(--ink2); font-size: .94rem; margin-top: 5px; max-width: 70ch; }
 .cards-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 0 var(--gap); }
+.model-tag { display: inline-flex; align-items: center; gap: 5px; font-size: .84rem; color: var(--ink2); background: rgba(83,58,253,.07); border-radius: 999px; padding: 3px 11px; margin-top: 10px; white-space: nowrap; } .model-tag b { font-weight: 550; color: var(--ink); }
 .page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 22px; } .page-head p { color: var(--ink2); margin-top: 6px; }
 .main-col { min-width: 0; } .month-pick { margin: 0; } .month-pick span { display: flex; gap: 8px; } .month-pick select { min-width: 128px; }
 .split { display: grid; grid-template-columns: 310px minmax(0, 1fr); gap: 28px; align-items: start; } .split > .main-col:only-child { grid-column: 1 / -1; }

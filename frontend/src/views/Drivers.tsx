@@ -137,7 +137,7 @@ export function Drivers({ t, setT }: { t: number; setT: (t: number) => void }) {
   const e = EXAMPLE;
   return (
     <>
-      <Head id="estudio-a" letter="A" question="¿Por qué cambian los múltiplos de valoración?" lead="Cuando un múltiplo sube o baja, puede ser porque las empresas son distintas o porque a unas empresas iguales se les asigna otro valor. Aquí separamos las dos cosas." />
+      <Head id="estudio-a" model="paper" letter="A" question="¿Por qué cambian los múltiplos de valoración?" lead="Cuando un múltiplo sube o baja, puede ser porque las empresas son distintas o porque a unas empresas iguales se les asigna otro valor. Aquí separamos las dos cosas." />
       <Panel title="La idea, con un ejemplo" note="Números inventados para entender el cálculo. Los reales están más abajo.">
         <div className="idea">
           <div>
@@ -169,7 +169,7 @@ export function Drivers({ t, setT }: { t: number; setT: (t: number) => void }) {
           <Block title="No mide sobrevaloración"><p>Que el efecto valoración sea positivo significa que se paga más que antes por características parecidas, no que se pague demasiado. Ninguna de las dos fechas es el precio «correcto».</p></Block>
         </div>
       </Panel>
-      <Panel title="Qué esperábamos y qué ha pasado" note="Predicciones escritas antes de ver los resultados, con fechas fijas. No cambian con el periodo elegido arriba.">
+      <Panel title="Qué esperábamos y qué ha pasado" note="Predicciones escritas antes de ver los resultados, con fechas fijas y el GBM ajustado (M6a). No cambian con el periodo elegido arriba.">
         <Hyps items={[
           { text: "En la burbuja de finales de los 90, la subida viene sobre todo del efecto valoración.", verdict: "yes", detail: "Entre 1998 y 2000, comparado con junio de 1990, ocurre en más de 9 de cada 10 meses en el P/VC y el EV/Activos, y en 86 de cada 100 en el EV/Ventas." },
           { text: "Desde 2010 vuelve a pasar: más de la mitad de la subida es efecto valoración.", verdict: "yes", detail: "Entre 2015 y 2019, comparado con junio de 2010, en casi todos los meses (del 95 % al 100 %). En 2019 la subida no se concentra en una característica: es sobre todo el nivel general. Depende del mes: junio de 2010 fue un mínimo relativo de la bolsa. Con el modelo del explorador, si se parte de enero a abril, en el P/VC y el EV/Ventas los dos efectos pesan parecido." },

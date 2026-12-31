@@ -8,7 +8,7 @@ import { applied, whole, type Period } from "../lib/period.ts";
 import { ALL, PRESETS, departures, pack, recall, remember, revive, specName, unpack, type PMeta, type Result, type Spec } from "../lib/portfolios.ts";
 import { PeriodBar } from "../ui/Period.tsx";
 import { PALETTE } from "../ui/finance.ts";
-import { Loading, Panel, Problem, toast } from "../ui/parts.tsx";
+import { ModelTag, Loading, Panel, Problem, toast } from "../ui/parts.tsx";
 import { Strategies } from "./Backtest.tsx";
 import { Catalog, type CatalogActions } from "./Catalog.tsx";
 import { Compare, startList, type Entry } from "./Compare.tsx";
@@ -46,7 +46,7 @@ export function CarterasView({ meta }: { meta: Meta }) {
   const closed = !pm.data && !pm.loading ? pm.error ?? "" : undefined;
   return (
     <>
-      <header className="page-head section-head"><div><h1>Carteras</h1><p>{here.what}</p></div></header>
+      <header className="page-head section-head"><div><h1>Carteras</h1><p>{here.what}</p>{(tab === "one" || tab === "mix") && <ModelTag id={meta.model} />}</div></header>
       <nav className="subtabs section-tabs" aria-label="Carteras">
         {TABS.map((x) => <button key={x.v} type="button" aria-pressed={tab === x.v} onClick={() => open(x.v)}>{x.t}</button>)}
         <span className="more-tools">Reglas libres:{MORE.map((x) => <button key={x.v} type="button" aria-pressed={tab === x.v} onClick={() => open(x.v)}>{x.t}</button>)}</span>

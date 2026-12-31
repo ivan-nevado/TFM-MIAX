@@ -1,5 +1,6 @@
 // Pieces shared by the four parts of the study.
 import type { ReactNode } from "react";
+import { ModelTag } from "../ui/parts.tsx";
 
 export interface Hyp { text: string; verdict: "yes" | "no"; detail: string }
 
@@ -16,11 +17,12 @@ export function Hyps({ items }: { items: Hyp[] }) {
   );
 }
 
-export function Head({ id, letter, question, lead }: { id: string; letter: string; question: string; lead: string }) {
+export function Head({ id, letter, question, lead, model }: { id: string; letter: string; question: string; lead: string; model?: string }) {
   return (
     <header className="study-head" id={id}>
       <h2>{question}<span className="study-tag" aria-label={`Parte ${letter}`}>{letter}</span></h2>
       <p>{lead}</p>
+      {model && <ModelTag id={model} />}
     </header>
   );
 }

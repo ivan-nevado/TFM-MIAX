@@ -36,6 +36,11 @@ export function Mark({ size = 28, onViolet }: { size?: number; onViolet?: boolea
 export function Tip({ text, children }: { text: string; children?: ReactNode }) {
   return <span className="help" tabIndex={0} role="note" aria-label={text}>{children ?? "?"}<span className="bubble">{text}</span></span>;
 }
+/** Which model is behind the numbers on screen. The article's GBM is also what an offline copy values with. */
+export function ModelTag({ id }: { id?: string }) {
+  const paper = id === "paper";
+  return <span className="model-tag">Modelo: <b>{paper ? "GBM del artículo" : "GBM ajustado (M6a)"}</b><Tip text={paper ? "El modelo de Geertsema y Lu (2023) con sus mismos ajustes. Se usa en la replicación, en los valores SHAP y en la parte A del estudio." : "El mismo método del artículo con los ajustes elegidos en validación. Se usa para valorar, explorar y ver el mercado. Las carteras principales usan otra señal: la media de cuatro modelos."} /></span>;
+}
 export function Seg<T extends string | number>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { v: T; t: string }[]; label: string }) {
   return (
     <div className="seg" role="group" aria-label={label}>

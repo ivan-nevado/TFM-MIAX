@@ -25,7 +25,7 @@ export function StudyView() {
       <section className="bt-verdict">
         <div>
           <h2>Cuatro preguntas sobre cómo se valoran las empresas</h2>
-          <p>Hemos usado el modelo de esta herramienta sobre más de 420.000 valoraciones de empresas de Estados Unidos, de 1990 a 2019. Antes de mirar cada resultado dejamos escrito qué esperábamos. Aquí están todas las respuestas, también las que no salieron como pensábamos. Los gráficos muestran el múltiplo elegido, ahora el {M.name}. En la parte A también puedes elegir el periodo.</p>
+          <p>Hemos usado dos modelos, el del artículo en la parte A y el ajustado en las demás, sobre más de 420.000 valoraciones de empresas de Estados Unidos, de 1990 a 2019. Antes de mirar cada resultado dejamos escrito qué esperábamos. Aquí están todas las respuestas, también las que no salieron como pensábamos. Los gráficos muestran el múltiplo elegido, ahora el {M.name}. En la parte A también puedes elegir el periodo.</p>
         </div>
       </section>
       <nav className="study-nav" aria-label="Partes del estudio">
@@ -37,7 +37,7 @@ export function StudyView() {
       <Drivers t={t} setT={setT} />
 
       {/* B ----------------------------------------------------------------------------------- */}
-      <Head id="estudio-b" letter="B" question="Si el modelo ve una empresa barata o cara, ¿se corrige?" lead="Cuando una empresa cotiza por debajo o por encima de lo que el modelo espera, ¿esa diferencia desaparece con el tiempo? Y si desaparece, ¿es porque se mueve el precio o porque cambian las cuentas?" />
+      <Head id="estudio-b" model="tuned" letter="B" question="Si el modelo ve una empresa barata o cara, ¿se corrige?" lead="Cuando una empresa cotiza por debajo o por encima de lo que el modelo espera, ¿esa diferencia desaparece con el tiempo? Y si desaparece, ¿es porque se mueve el precio o porque cambian las cuentas?" />
       <Panel title="Cómo lo hemos mirado">
         <div className="prose">
           <Block title="La idea"><p>Cada mes ordenamos las empresas de la más barata a la más cara frente al múltiplo que el modelo les daba, y las repartimos en cinco grupos del mismo tamaño. Después miramos qué había pasado un año más tarde con cada grupo: si la diferencia se había cerrado y cuánto de eso se debía a que el precio se movía o a que las cuentas cambiaban.</p></Block>
@@ -74,7 +74,7 @@ export function StudyView() {
       </Panel>
 
       {/* C ----------------------------------------------------------------------------------- */}
-      <Head id="estudio-c" letter="C" question="¿Qué pasa en la valoración si una empresa paga su deuda con su caja?" lead="Es una prueba al modelo, no a las empresas: ¿reacciona como lo haría la teoría financiera ante un cambio que, en principio, no debería cambiar el valor para el accionista?" />
+      <Head id="estudio-c" model="tuned" letter="C" question="¿Qué pasa en la valoración si una empresa paga su deuda con su caja?" lead="Es una prueba al modelo, no a las empresas: ¿reacciona como lo haría la teoría financiera ante un cambio que, en principio, no debería cambiar el valor para el accionista?" />
       <Panel title="Cómo lo hemos mirado">
         <div className="prose">
           <Block title="La idea"><p>Tomamos unas 330 empresas de épocas distintas con deuda y caja suficiente, les hacemos pagar toda la deuda que pueden con su caja, rehacemos todas sus cuentas con coherencia (menos caja, menos deuda, menos intereses) y volvemos a valorarlas. Lo comparamos con cambiar solo una ratio de deuda, como se puede hacer en la pestaña Valorar.</p></Block>
@@ -108,7 +108,7 @@ export function StudyView() {
       </Panel>
 
       {/* D ----------------------------------------------------------------------------------- */}
-      <Head id="estudio-d" letter="D" question="¿En qué empresas se equivoca más el modelo?" lead="Saber cuánto falla en promedio no basta. ¿Hay tipos de empresa donde el modelo es menos fiable, y mejora de verdad al OLS?" />
+      <Head id="estudio-d" model="tuned" letter="D" question="¿En qué empresas se equivoca más el modelo?" lead="Saber cuánto falla en promedio no basta. ¿Hay tipos de empresa donde el modelo es menos fiable, y mejora de verdad al OLS?" />
       <Panel title="Cómo lo hemos mirado">
         <div className="prose">
           <Block title="La idea"><p>Medimos cuánto se desvía el modelo del múltiplo real en grupos de empresas (por sector, tamaño, beneficios, época, inversión en I+D, endeudamiento…) y lo comparamos con un modelo OLS (regresión lineal) de diez variables, el que usaría un analista con una hoja de cálculo.</p></Block>

@@ -3,7 +3,7 @@ import { MULTIPLES, SECTOR_ES, VARIABLES } from "../engine/catalog.ts";
 import { api, useLoad, type Meta, type Screen } from "../lib/api.ts";
 import { month, mult, num, spct, unit, usd } from "../lib/format.ts";
 import { Rows, useWidth } from "../ui/charts.tsx";
-import { Loading, Panel, Problem, Seg, Tip, download, go } from "../ui/parts.tsx";
+import { ModelTag, Loading, Panel, Problem, Seg, Tip, download, go } from "../ui/parts.tsx";
 import { EVERYTHING, Filters, countFilters, toQuery, type Universe } from "./Filters.tsx";
 
 const EXTRA = ["salesgrowth_an", "roe_wr", "opmad_wr"];
@@ -41,7 +41,7 @@ export function Explore({ meta }: { meta: Meta }) {
       </aside>
       <div className="main-col">
         <header className="page-head">
-          <div><h1>Explorar</h1><p>Todas las empresas de un mes, de la más barata a la más cara según el modelo.</p></div>
+          <div><h1>Explorar</h1><p>Todas las empresas de un mes, de la más barata a la más cara según el modelo.</p><ModelTag id={meta.model} /></div>
           <div className="inline">
             <label className="month-pick">Mes
               <span><select aria-label="Mes" value={m % 100} onChange={(e) => { const x = Math.floor(m / 100) * 100 + +e.target.value; setM(meta.months.includes(x) ? x : last); setPage(0); }}>{Array.from({ length: 12 }, (_, i) => i + 1).filter((k) => meta.months.includes(Math.floor(m / 100) * 100 + k)).map((k) => <option key={k} value={k}>{month(200000 + k, true).split(" ")[0]}</option>)}</select>
