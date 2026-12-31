@@ -1,36 +1,11 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { MULTIPLES } from "../engine/catalog.ts";
 import { pct, spct } from "../lib/format.ts";
-import { Columns, Legend, LineChart, Rows } from "../ui/charts.tsx";
+import { Columns, Rows } from "../ui/charts.tsx";
 import { Panel, Seg, Stat } from "../ui/parts.tsx";
+import { Drivers } from "./Drivers.tsx";
 import { STUDY as S } from "./studyData.ts";
-
-type Verdict = "yes" | "no";
-interface Hyp { text: string; verdict: Verdict; detail: string }
-
-function Hyps({ items }: { items: Hyp[] }) {
-  return (
-    <ul className="hyps">
-      {items.map((h) => (
-        <li key={h.text}>
-          <div><p>{h.text}</p><small>{h.detail}</small></div>
-          <span className={`verdict-chip ${h.verdict}`}>{h.verdict === "yes" ? "Se cumple" : "No se cumple"}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Head({ id, letter, question, lead }: { id: string; letter: string; question: string; lead: string }) {
-  return (
-    <header className="study-head" id={id}>
-      <h2>{question}<span className="study-tag" aria-label={`Parte ${letter}`}>{letter}</span></h2>
-      <p>{lead}</p>
-    </header>
-  );
-}
-
-const Block = ({ title, children }: { title: string; children: ReactNode }) => <div><h3>{title}</h3><div className="study-text">{children}</div></div>;
+import { Block, Head, Hyps } from "./studyParts.tsx";
 
 const view = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 const up = (v: number) => Math.exp(v) - 1; // a change in logs, read as a change in the multiple
@@ -38,13 +13,7 @@ const QS = ["Más barata", "2", "3", "4", "Más cara"];
 
 export function StudyView() {
   const [t, setT] = useState(0);
-  const [ref, setRef] = useState<"1990" | "2010">("2010");
   const M = MULTIPLES[t];
-  const a = S.A[ref];
-  const lines = [
-    { name: "El mercado paga más por lo mismo", color: "var(--violet)", values: [...a.repricing[t]] },
-    { name: "Las empresas son distintas", color: "var(--cyan)", values: [...a.composition[t]] },
-  ];
   const q = S.B.quintiles[t].map(up);
   const sh = S.B.shares[t];
   return (
@@ -56,40 +25,16 @@ export function StudyView() {
       <section className="bt-verdict">
         <div>
           <h2>Cuatro preguntas sobre cómo se valoran las empresas</h2>
-          <p>Hemos usado el modelo de esta herramienta sobre más de 420.000 valoraciones de empresas de Estados Unidos, de 1990 a 2019. Antes de mirar cada resultado dejamos escrito qué esperábamos. Aquí están todas las respuestas, también las que no salieron como pensábamos. Con el {M.long.toLowerCase()} seleccionado arriba se ven los gráficos; el resto del texto vale para los tres múltiplos.</p>
+          <p>Hemos usado el modelo de esta herramienta sobre más de 420.000 valoraciones de empresas de Estados Unidos, de 1990 a 2019. Antes de mirar cada resultado dejamos escrito qué esperábamos. Aquí están todas las respuestas, también las que no salieron como pensábamos. Los gráficos muestran el múltiplo elegido, ahora el {M.name}. En la parte A también puedes elegir el periodo.</p>
         </div>
       </section>
       <nav className="study-nav" aria-label="Partes del estudio">
-        {[["a", "A", "Por qué suben los múltiplos"], ["b", "B", "Si se corrigen los errores"], ["c", "C", "Pagar deuda con caja"], ["d", "D", "Dónde falla más"]].map(([id, l, n]) => (
+        {[["a", "A", "Por qué cambian los múltiplos"], ["b", "B", "Si se corrigen los errores"], ["c", "C", "Pagar deuda con caja"], ["d", "D", "Dónde falla más"]].map(([id, l, n]) => (
           <button key={id} type="button" onClick={() => view(`estudio-${id}`)}><b>{l}</b>{n}</button>
         ))}
       </nav>
 
-      {/* A ----------------------------------------------------------------------------------- */}
-      <Head id="estudio-a" letter="A" question="¿Por qué suben los múltiplos?" lead="Si hoy se paga más por cada dólar de ventas o de activos que hace veinte años, ¿es porque las empresas son mejores o porque el mercado paga más por lo mismo?" />
-      <Panel title="Cómo lo hemos mirado">
-        <div className="prose">
-          <Block title="La idea"><p>Comparamos dos meses. Primero valoramos las empresas de hoy con lo que pagaba el mercado entonces, y las de entonces con lo que paga hoy. Así separamos dos efectos: el de que las empresas hayan cambiado (más crecimiento, más márgenes) y el de que el mercado pague más por unas cuentas parecidas.</p></Block>
-          <Block title="Qué esperábamos"><p>Que en las dos grandes subidas, la de finales de los años 90 y la de 2010 a 2019, pesara más el segundo efecto: no se pagaba más porque las empresas fueran distintas, sino porque el mercado estaba dispuesto a pagar más.</p></Block>
-        </div>
-      </Panel>
-      <Panel title="Qué esperábamos y qué ha pasado">
-        <Hyps items={[
-          { text: "En la burbuja de finales de los 90 el aumento viene sobre todo de que el mercado paga más, no de que las empresas fueran distintas.", verdict: "yes", detail: "Entre 1998 y 2000 ocurre en más de 9 de cada 10 meses en el P/VC y el EV/Activos, y en 86 de cada 100 en el EV/Ventas." },
-          { text: "Entre 2010 y 2019 vuelve a pasar: más de la mitad del aumento es pagar más.", verdict: "yes", detail: "En 2015–2019, en casi todos los meses (del 95 % al 100 %)." },
-          { text: "El mercado paga más hoy que en 1990, que en 2000 y que en 2010 por empresas con las mismas características.", verdict: "yes", detail: "En 2018 y 2019 se cumple frente a las tres fechas en prácticamente todos los meses." },
-        ]} />
-      </Panel>
-      <Panel title="Qué hemos visto" note={`Cambio del ${M.name} desde el mes de partida, separado en lo que se debe a cada efecto.`}
-        action={<div className="inline"><Seg label="Desde" value={ref} onChange={setRef} options={[{ v: "1990", t: "Desde 1990" }, { v: "2010", t: "Desde 2010" }]} /><Legend series={lines} /></div>}>
-        <LineChart x={[...a.months]} series={lines} format={(v) => spct(v, 0)} height={260} zero label="Composición y precio pagado" />
-        <div className="study-after">
-          <p>En 2019, entre el {pct(Math.min(...S.A.share2019), 0)} y el {pct(Math.max(...S.A.share2019), 0)} del aumento desde 2010 es que el mercado paga más, según el múltiplo (con el {M.name}, el {pct(S.A.share2019[t], 0)}). Y el cambio no se reparte entre características: <b>es una subida general del nivel</b>. De hecho, en 2019 el modelo paga <i>menos</i> que en 2010 por cada unidad de crecimiento y de rentabilidad, y aun así los múltiplos son más altos, porque el nivel de base ha subido más.</p>
-        </div>
-      </Panel>
-      <Panel title="Qué significa">
-        <div className="prose"><Block title="Lo que sí podemos decir"><p>Buena parte de la subida de los múltiplos no se explica por empresas mejores: es el mercado pagando más. Por eso un múltiplo alto, por sí solo, no dice que una empresa sea cara frente a las demás de su época.</p></Block><Block title="Lo que no"><p>No sabemos por qué paga más el mercado (tipos de interés, optimismo, otra cosa). El estudio mide cuánto, no el motivo.</p></Block></div>
-      </Panel>
+      <Drivers t={t} setT={setT} />
 
       {/* B ----------------------------------------------------------------------------------- */}
       <Head id="estudio-b" letter="B" question="Si el modelo ve una empresa barata o cara, ¿se corrige?" lead="Cuando una empresa cotiza por debajo o por encima de lo que el modelo espera, ¿esa diferencia desaparece con el tiempo? Y si desaparece, ¿es porque se mueve el precio o porque cambian las cuentas?" />
@@ -121,7 +66,7 @@ export function StudyView() {
         <Rows max={1} format={(v) => pct(v, 0)} bars={[
           { label: "Sube el precio", value: sh[0], color: "var(--violet)" },
           { label: "Empeoran sus cuentas", value: sh[1], color: "var(--cyan)" },
-          { label: "El mercado paga distinto por lo mismo", value: Math.max(0, sh[2]), color: "var(--pink)" },
+          { label: "Efecto valoración", value: Math.max(0, sh[2]), color: "var(--pink)" },
         ]} />
       </Panel>
       <Panel title="Qué significa">

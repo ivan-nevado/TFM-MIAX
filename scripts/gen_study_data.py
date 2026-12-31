@@ -10,26 +10,7 @@ R = Path("docs/experiments/results")
 T = ["lnm2b", "lnv2a", "lnv2s"]
 out: dict = {}
 
-# A: monthly composition and repricing against two reference months
-a = pd.read_csv(R / "ab_completo_20261229/A_todos_los_meses.csv", parse_dates=["date", "anchor"])
-out["A"] = {}
-for ref, start in [(1990, "1990-06-30"), (2010, "2010-06-30")]:
-    s = a[(a.a == ref) & (a.date >= start)]
-    months = sorted(s.date.unique())
-    out["A"][str(ref)] = {
-        "months": [int(pd.Timestamp(m).strftime("%Y%m")) for m in months],
-        "composition": [
-            [round(float(v), 4) for v in s[s.target == t].sort_values("date").composition] for t in T
-        ],
-        "repricing": [
-            [round(float(v), 4) for v in s[s.target == t].sort_values("date").repricing] for t in T
-        ],
-    }
-y19 = a[(a.a == 2010) & (a.date >= "2019-01-01") & (a.total > 0)]
-out["A"]["share2019"] = [
-    round(float((y19[y19.target == t].repricing / y19[y19.target == t].total).clip(upper=1.5).mean()), 3)
-    for t in T
-]
+# A (why the multiples change) has its own data for any two months: scripts/gen_cross_months.py
 
 # B: quintiles at 12 months, horizons, split of the correction for the cheapest quintile
 b = pd.read_csv(R / "ab_completo_20261229/B_quintiles.csv")
@@ -91,7 +72,7 @@ p.write_text(
     encoding="utf-8",
     newline="\n",
 )
-print("wrote", p, p.stat().st_size, "bytes", out["A"]["share2019"], out["B"]["shares"])
+print("wrote", p, p.stat().st_size, "bytes", out["B"]["shares"])
 
 # Portfolios: the published evidence (docs/experiments/README.md, "Portfolios: the seven families A–G"), next to
 # the simulator. Percent per month becomes a yearly fraction, the unit of the tool.

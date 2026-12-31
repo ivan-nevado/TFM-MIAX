@@ -164,6 +164,37 @@ export function Columns({ bars, format, height = 200, label, color = "var(--viol
   );
 }
 
+/** From one level to another through its parts: whole bars at both ends, floating ones in between. */
+export function Waterfall({ start, steps, end, format, change, height = 280, label }: { start: Bar & { value: number }; steps: (Bar & { value: number })[]; end: Bar & { value: number }; format: (v: number) => string; change: (v: number) => string; height?: number; label: string }) {
+  const [ref, w] = useWidth<HTMLDivElement>();
+  let level = start.value;
+  const bars = [{ ...start, from: 0, to: start.value, text: format(start.value) }, ...steps.map((s) => { const from = level; level += s.value; return { ...s, from, to: level, text: change(s.value) }; }), { ...end, from: 0, to: end.value, text: format(end.value) }];
+  const hi = Math.max(...bars.map((b) => Math.max(b.from, b.to))) || 1, top = 26, bottom = 44, Y = (v: number) => top + (1 - v / hi) * (height - top - bottom);
+  const step = w / bars.length, bw = Math.min(84, step * 0.62);
+  return (
+    <div ref={ref} className="chart" style={{ height }}>
+      {w > 0 && (
+        <svg width={w} height={height} role="img" aria-label={label}>
+          {bars.map((b, i) => {
+            const x = i * step + step / 2, y = Y(Math.max(b.from, b.to)), h = Math.max(2, Math.abs(Y(b.from) - Y(b.to)));
+            return (
+              <g key={b.label}>
+                <title>{`${b.label}: ${b.text}${b.note ? ` · ${b.note}` : ""}`}</title>
+                {i < bars.length - 1 && <line x1={x + bw / 2} x2={x + step - bw / 2} y1={Y(b.to)} y2={Y(b.to)} className="link" />}
+                <rect x={x - bw / 2} y={y} width={bw} height={h} rx={2} fill={b.color} />
+                <text x={x} y={y - 8} textAnchor="middle" className="value big">{b.text}</text>
+                <text x={x} y={height - 24} textAnchor="middle" className="f-name">{b.label}</text>
+                {b.note && <text x={x} y={height - 7} textAnchor="middle" className="tick">{b.note}</text>}
+              </g>
+            );
+          })}
+          <line x1={0} x2={w} y1={Y(0)} y2={Y(0)} className="axis" />
+        </svg>
+      )}
+    </div>
+  );
+}
+
 /** Horizontal bars for long names. */
 export function Rows({ bars, format, max, color = "var(--violet)" }: { bars: Bar[]; format: (v: number) => string; max?: number; color?: string }) {
   const m = max ?? Math.max(...bars.map((b) => Math.abs(b.value ?? 0)), 1e-9);
