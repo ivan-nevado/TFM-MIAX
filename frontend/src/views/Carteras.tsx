@@ -21,10 +21,10 @@ import { SaveDialog } from "./Workbench.tsx";
 export type SavedPortfolio = Saved<{ spec: Spec; capital: number; period?: Period }>;
 type Tab = "catalogo" | "simulador" | "composicion" | "operaciones" | "comparar" | "evidencia" | "one" | "mix";
 const TABS: { v: Tab; t: string; what: string }[] = [
-  { v: "catalogo", t: "Catálogo", what: "Las siete familias del estudio y todas sus carteras, listas para abrir o comparar." },
-  { v: "simulador", t: "Simulador", what: "Cómo habría ido la cartera. Cada mes se decide solo con lo que se sabía entonces." },
+  { v: "catalogo", t: "Catálogo", what: "Las siete familias del estudio, sus estrategias de referencia y todas sus configuraciones." },
+  { v: "simulador", t: "Simulador", what: "Cómo habría ido la cartera, mes a mes, con las reglas del estudio o con las tuyas." },
   { v: "composicion", t: "Composición", what: "Qué empresas tenía, cuánto pesaban, por qué estaban y qué aportaron." },
-  { v: "operaciones", t: "Operaciones", what: "Cada compra y cada venta, con la regla que la provocó." },
+  { v: "operaciones", t: "Operaciones", what: "Cada entrada, salida y ajuste, con la regla que lo provocó y su coste." },
   { v: "comparar", t: "Comparador", what: "Varias carteras a la vez, en los mismos meses y con las mismas medidas." },
   { v: "evidencia", t: "Evidencia", what: "Qué ha probado el estudio de las carteras y qué no." },
 ];
@@ -122,7 +122,7 @@ function Line({ pm, spec, tab, mine, onLoad, open, onSave, onSaved, onCompare }:
     <section className="which">
       <div>
         <p className="tags">{own ? <span className="verdict-chip no">Simulación tuya</span> : <span className="verdict-chip yes">Cartera del estudio</span>}<strong>{specName(spec, pm)}</strong></p>
-        <p className="quiet">{own ? `Se aparta del estudio en: ${departures(spec, pm).join(", ")}.` : `${role!.charAt(0).toUpperCase()}${role!.slice(1)}. ${WEIGHTS[spec.weighting]}, ${LEGS[spec.legs].toLowerCase()}.`}</p>
+        <p className="quiet">{own ? `Se aparta del estudio en: ${departures(spec, pm).join(", ")}.` : `${role!.charAt(0).toUpperCase()}${role!.slice(1)}. ${WEIGHTS[spec.weighting]}, ${LEGS[spec.legs]}.`}</p>
       </div>
       <div className="inline">
         <button type="button" className="ghost" onClick={() => open("catalogo")}>Elegir otra</button>

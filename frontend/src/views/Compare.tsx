@@ -4,7 +4,7 @@ import { MULTIPLES } from "../engine/catalog.ts";
 import { api, useLoad } from "../lib/api.ts";
 import { month, num, pct, spct } from "../lib/format.ts";
 import { applied, type Period } from "../lib/period.ts";
-import { ALL, MODEL, POLICY, POLICY_ORDER, REF, base, revive, specName, type Compared, type Comparison, type Multiple, type PMeta, type Policy, type RefKey, type Spec } from "../lib/portfolios.ts";
+import { ALL, MODEL, POLICY, POLICY_ORDER, REF, TERMS, base, revive, specName, type Compared, type Comparison, type Multiple, type PMeta, type Policy, type RefKey, type Spec } from "../lib/portfolios.ts";
 import { Columns, Dots, Heat, Intervals, Legend, LineChart } from "../ui/charts.tsx";
 import { PALETTE, falling, plus, trailing, wealth } from "../ui/finance.ts";
 import { Loading, Panel, Problem, Seg, Tip, download } from "../ui/parts.tsx";
@@ -43,8 +43,8 @@ export function Compare({ pm, list, setList, period, mine, onOpen, onCatalog }: 
           ))}</ul>
           {list.length < MAX && <Adder pm={pm} like={s0} onAdd={add} mine={mine} />}
           <div className="common">
-            <div><span className="label">Exposición de todas</span><Seg label="Exposición" value={shared((s) => s.legs) as Spec["legs"]} onChange={(legs) => every({ legs })} options={[{ v: "ls", t: "Compra y corto" }, { v: "long", t: "Solo compra" }]} /></div>
-            <div><span className="label">Reparto del dinero</span><Seg label="Reparto" value={shared((s) => s.weighting) as Spec["weighting"]} onChange={(weighting) => every({ weighting })} options={[{ v: "ew", t: "Igual" }, { v: "vw", t: "Por capitalización" }]} /></div>
+            <div><span className="label">Exposición de todas</span><Seg label="Exposición" value={shared((s) => s.legs) as Spec["legs"]} onChange={(legs) => every({ legs })} options={[{ v: "ls", t: "Long-Short" }, { v: "long", t: "Long-Only" }]} /></div>
+            <div><span className="label">Ponderación <Tip text={TERMS.weighting} /></span><Seg label="Ponderación" value={shared((s) => s.weighting) as Spec["weighting"]} onChange={(weighting) => every({ weighting })} options={[{ v: "ew", t: "Equiponderada (EW)" }, { v: "vw", t: "Por capitalización (VW)" }]} /></div>
             <div><label htmlFor="cost">Coste, en % <Tip text="Por cada dólar comprado o vendido. El estudio usa un 0,25 %." /></label><CostInput value={s0.cost} onChange={(cost) => every({ cost })} /></div>
           </div>
         </Panel>
@@ -68,7 +68,7 @@ function Adder({ pm, like, onAdd, mine }: { pm: PMeta; like: Spec; onAdd: (s: Sp
   const common = { cost: like.cost, weighting: like.weighting, legs: like.legs };
   return (
     <div className="adder">
-      <div><label htmlFor="ad-w">Señal</label><select id="ad-w" value={who} onChange={(e) => setWho(e.target.value)}><option value="four">IA, 4 modelos</option><option value="six">IA, 6 modelos</option><option value="tv">Valor tradicional</option>{pm.models.map((m) => <option key={m.id} value={m.id}>{MODEL[m.id]?.name ?? m.name}{m.pointInTime ? "" : " (con ajustes posteriores)"}</option>)}</select></div>
+      <div><label htmlFor="ad-w">Señal</label><select id="ad-w" value={who} onChange={(e) => setWho(e.target.value)}><option value="four">IA, 4 modelos</option><option value="six">IA, 6 modelos</option><option value="tv">Valor tradicional</option>{pm.models.map((m) => <option key={m.id} value={m.id}>{MODEL[m.id]?.name ?? m.name}{m.pointInTime ? "" : " (ajustado con todo el periodo)"}</option>)}</select></div>
       <div><label htmlFor="ad-m">Múltiplos</label><select id="ad-m" value={what} onChange={(e) => setWhat(e.target.value)}><option value="all">Los tres</option>{ALL.map((k, i) => <option key={k} value={k}>Solo {MULTIPLES[i].name}</option>)}</select></div>
       <div><label htmlFor="ad-p">Gestión</label><select id="ad-p" value={policy} onChange={(e) => setPolicy(e.target.value as Policy)}>{POLICY_ORDER.map((p) => <option key={p} value={p}>{POLICY[p].name}</option>)}</select></div>
       <button type="button" className="ghost" onClick={() => onAdd({ ...base(pm), ...common, signal, policy })}>Añadir</button>
@@ -77,7 +77,7 @@ function Adder({ pm, like, onAdd, mine }: { pm: PMeta; like: Spec; onAdd: (s: Sp
   );
 }
 
-const MEASURES = [["capital", "Capital"], ["rentabilidad", "Rentabilidad"], ["riesgo", "Riesgo"], ["caida", "Caída"], ["alfa", "Alfa"], ["costes", "Costes"], ["rotacion", "Rotación"]] as const;
+const MEASURES = [["capital", "Capital"], ["rentabilidad", "Rentabilidad"], ["riesgo", "Riesgo"], ["caida", "Drawdown"], ["alfa", "Alfa"], ["costes", "Costes"], ["rotacion", "Rotación anual"]] as const;
 type Measure = (typeof MEASURES)[number][0];
 const running = (v: number[]) => { let s = 0; return v.map((x) => (s += x)); };
 
@@ -95,7 +95,7 @@ function Over({ d, names, color }: { d: Comparison; names: string[]; color: (i: 
     alfa: `Alfa anual con los ${roll.long} meses anteriores, descontados los seis factores y los costes.`, costes: "Costes pagados desde el principio, en tanto por ciento del capital de cada mes.", rotacion: "Parte de la cartera que se renueva al año, media de los 12 meses anteriores.",
   };
   return (
-    <Panel title={{ capital: "Evolución del capital", rentabilidad: "Rentabilidad", riesgo: "Riesgo", caida: "Caída desde el máximo", alfa: "Alfa a lo largo del tiempo", costes: "Costes acumulados", rotacion: "Rotación" }[m]} note={note[m]} action={m === "capital" ? <Seg label="Escala" value={log ? 1 : 0} onChange={(v) => setLog(v === 1)} options={[{ v: 1, t: "Proporcional" }, { v: 0, t: "Lineal" }]} /> : undefined}>
+    <Panel title={{ capital: "Evolución del capital", rentabilidad: "Rentabilidad", riesgo: "Volatilidad", caida: "Drawdown", alfa: "Alfa a lo largo del tiempo", costes: "Costes acumulados", rotacion: "Rotación anual" }[m]} note={note[m]} action={m === "capital" ? <Seg label="Escala" value={log ? 1 : 0} onChange={(v) => setLog(v === 1)} options={[{ v: 1, t: "Proporcional" }, { v: 0, t: "Lineal" }]} /> : undefined}>
       <div className="seg-scroll measure"><Seg label="Qué comparar" value={m} onChange={setM} options={MEASURES.map(([v, t]) => ({ v, t }))} /></div>
       {against && <div className="compare-with"><span>Añadir</span>{(["market", "universe", "hml", "bills"] as RefKey[]).map((k) => <button key={k} type="button" className="chip" title={REF[k].what} aria-pressed={on.includes(k)} onClick={() => setOn(on.includes(k) ? on.filter((v) => v !== k) : [...on, k])}>{REF[k].short}</button>)}</div>}
       <Legend series={lines.map((l) => ({ name: l.name, color: l.color }))} />
@@ -113,8 +113,8 @@ function Answer({ d, list, names }: { d: Comparison; list: Entry[]; names: strin
   const [sort, setSort] = useState<{ k: number; asc: boolean } | null>(null);
   const color = (i: number) => PALETTE[list[i].c], year = d.held.length >= 12, refs = (["universe", "market", "hml", "bills"] as RefKey[]).filter((k) => d.refs[k]);
   const cols: { t: string; f: (r: Compared) => number | null | undefined; s: (v: number) => string; help?: string }[] = [
-    { t: "Total", f: (r) => r.stats.total, s: (v) => spct(v, 0) }, { t: "Anual", f: (r) => r.stats.cagr, s: spct }, { t: "Volatilidad", f: (r) => r.stats.vol, s: pct }, { t: "Sharpe", f: (r) => r.stats.sharpe, s: (v) => num(v, 2) }, { t: "Sortino", f: (r) => r.stats.sortino, s: (v) => num(v, 2) }, { t: "Peor caída", f: (r) => r.stats.maxDrawdown, s: pct },
-    { t: "Alfa antes de costes", f: (r) => r.grossAlpha, s: spct }, { t: "Alfa", f: (r) => r.stats.alpha, s: spct, help: "Descontados los seis factores y los costes." }, { t: "t", f: (r) => r.stats.alphaT, s: (v) => num(v, 2) }, { t: "Rotación", f: (r) => r.rotation, s: (v) => pct(v, 0) }, { t: "Empresas", f: (r) => r.names.long, s: (v) => num(v), help: "Compradas, de media cada mes." },
+    { t: "Total", f: (r) => r.stats.total, s: (v) => spct(v, 0) }, { t: "Rentabilidad anualizada", f: (r) => r.stats.cagr, s: spct, help: TERMS.cagr }, { t: "Volatilidad", f: (r) => r.stats.vol, s: pct, help: TERMS.vol }, { t: "Sharpe", f: (r) => r.stats.sharpe, s: (v) => num(v, 2), help: TERMS.sharpe }, { t: "Sortino", f: (r) => r.stats.sortino, s: (v) => num(v, 2), help: TERMS.sortino }, { t: "Máx. drawdown", f: (r) => r.stats.maxDrawdown, s: pct, help: TERMS.drawdown }, { t: "Beta de mercado", f: (r) => r.stats.marketBeta, s: (v) => num(v, 2), help: TERMS.beta },
+    { t: "Alfa antes de costes", f: (r) => r.grossAlpha, s: spct }, { t: "Alfa anual", f: (r) => r.stats.alpha, s: spct, help: TERMS.alpha }, { t: "Estadístico t", f: (r) => r.stats.alphaT, s: (v) => num(v, 2), help: TERMS.t }, { t: "Rotación anual", f: (r) => r.rotation, s: (v) => pct(v, 0), help: TERMS.rotation }, { t: "Empresas", f: (r) => r.names.long, s: (v) => num(v), help: "Posiciones largas, de media cada mes." },
   ];
   const order = d.rows.map((_, i) => i);
   if (sort) order.sort((a, b) => ((cols[sort.k].f(d.rows[a]) ?? -Infinity) - (cols[sort.k].f(d.rows[b]) ?? -Infinity)) * (sort.asc ? 1 : -1));
@@ -126,7 +126,7 @@ function Answer({ d, list, names }: { d: Comparison; list: Entry[]; names: strin
       <Panel title="Las mismas medidas para todas" note={`De ${month(d.held[0], true)} a ${month(d.held[d.held.length - 1], true)}, después de costes. Pulsa una columna para ordenar.${year ? "" : " Con menos de 12 meses no se dan cifras anuales."}`} action={<button type="button" className="ghost" onClick={csv}>Exportar</button>}>
         <div className="scroll"><table className="data tight"><thead><tr><th scope="col">Cartera</th>{cols.map((c, k) => <th key={c.t} scope="col" className="n" aria-sort={sort?.k === k ? (sort.asc ? "ascending" : "descending") : undefined}><button type="button" onClick={() => setSort((o) => ({ k, asc: o?.k === k ? !o.asc : false }))}>{c.t}{sort?.k === k ? (sort.asc ? " ↑" : " ↓") : ""}</button>{c.help && <Tip text={c.help} />}</th>)}</tr></thead>
           <tbody>{order.map((i) => <tr key={i}><td><i className="key" style={{ background: color(i) }} />{names[i]}</td>{cols.map((c) => { const v = c.f(d.rows[i]); return <td key={c.t} className="n">{v == null ? "–" : c.s(v)}</td>; })}</tr>)}
-            {refs.map((k) => { const v = d.refs[k]!.stats; return <tr key={k} className="ref"><td><i className="key" style={{ background: "#9fb0c8" }} />{REF[k].name}<Tip text={REF[k].what} /></td>{[spct(v.total, 0), spct(v.cagr), pct(v.vol), num(v.sharpe ?? NaN, 2), num(v.sortino ?? NaN, 2), pct(v.maxDrawdown), "", "", "", "", ""].map((t, i) => <td key={i} className="n">{t}</td>)}</tr>; })}</tbody></table></div>
+            {refs.map((k) => { const v = d.refs[k]!.stats; return <tr key={k} className="ref"><td><i className="key" style={{ background: "#9fb0c8" }} />{REF[k].name}<Tip text={REF[k].what} /></td>{[spct(v.total, 0), spct(v.cagr), pct(v.vol), num(v.sharpe ?? NaN, 2), num(v.sortino ?? NaN, 2), pct(v.maxDrawdown), num(v.marketBeta ?? NaN, 2), "", "", "", "", ""].map((t, i) => <td key={i} className="n">{t}</td>)}</tr>; })}</tbody></table></div>
       </Panel>
       {d.rows.length > 1 && diffs.length > 0 && (
         <div className="cards-2">

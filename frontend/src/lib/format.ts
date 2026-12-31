@@ -1,7 +1,7 @@
 import type { Unit } from "../engine/catalog.ts";
 
 const nf = (d: number) => new Intl.NumberFormat("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: "always" as never });
-const F = [nf(0), nf(1), nf(2)];
+const F = [nf(0), nf(1), nf(2), nf(3)];
 export const num = (v: number, d = 0) => (Number.isFinite(v) ? F[d].format(v).replace(/^-(?=[0,]+$)/, "").replace("-", "−") : "–");
 export const pct = (v: number | null | undefined, d = 1) => (v == null || !Number.isFinite(v) ? "–" : `${num(v * 100, d)} %`);
 export const signed = (s: string, v: number) => (v > 0 ? `+${s}` : s);

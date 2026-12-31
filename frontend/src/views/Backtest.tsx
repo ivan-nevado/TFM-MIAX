@@ -13,7 +13,7 @@ export interface Strategy {
 }
 const base = (meta: Meta): Strategy => ({ signal: { m2b: 1, v2a: 1, v2s: 1 }, side: "ls", pick: "group", quantiles: 5, top: 50, weighting: "equal", hold: 1, neutral: false, breakpoints: "all", cost: 25, from: meta.months[0], to: meta.months[meta.months.length - 1], universe: EVERYTHING });
 const query = (s: Strategy) => { const { universe, pick, top, ...r } = s; return { ...r, ...(pick === "top" ? { top } : {}), ...toQuery(universe) }; };
-const SIDE = { ls: "Comprar baratas y vender caras", long: "Solo comprar baratas", short: "Solo vender caras" };
+const SIDE = { ls: "Long-Short: compra baratas y vende caras", long: "Long-Only: solo compra baratas", short: "Short-Only: solo vende caras" };
 
 const PRESETS: { name: string; what: string; set: (s: Strategy) => Strategy }[] = [
   { name: "La del artículo", what: "Compra el 20 % más barato y vende el 20 % más caro, según capitalización", set: (s) => ({ ...s, signal: { m2b: 1, v2a: 0, v2s: 0 }, weighting: "value", breakpoints: "nyse" }) },
@@ -81,8 +81,8 @@ function Config({ meta, s, set }: { meta: Meta; s: Strategy; set: (p: Partial<St
           ? <select aria-label="Tamaño del grupo" value={s.quantiles} onChange={(e) => set({ quantiles: +e.target.value })}>{[3, 4, 5, 10, 20].map((q) => <option key={q} value={q}>{q === 3 ? "El tercio extremo" : `El ${num(100 / q)} % extremo`}</option>)}</select>
           : <div className="weight"><label htmlFor="top">Por lado</label><input id="top" type="range" min={10} max={200} step={10} value={s.top} onChange={(e) => set({ top: +e.target.value })} /><b>{s.top}</b></div>}
         {s.pick === "group" && <label className="check"><input type="checkbox" checked={s.breakpoints === "nyse"} onChange={(e) => set({ breakpoints: e.target.checked ? "nyse" : "all" })} /><span>Cortar los grupos con las empresas de la NYSE <Tip text="Como en los trabajos académicos: así las muchas empresas pequeñas del NASDAQ no deciden dónde empieza cada grupo." /></span></label>}
-        <label htmlFor="wt">Cómo se reparte el dinero</label>
-        <select id="wt" value={s.weighting} onChange={(e) => set({ weighting: e.target.value as Strategy["weighting"] })}><option value="equal">Lo mismo en cada empresa</option><option value="value">Según su capitalización</option><option value="signal">Más cuanto más clara la señal</option></select>
+        <label htmlFor="wt">Ponderación</label>
+        <select id="wt" value={s.weighting} onChange={(e) => set({ weighting: e.target.value as Strategy["weighting"] })}><option value="equal">Equiponderada (EW)</option><option value="value">Por capitalización (VW)</option><option value="signal">Más cuanto más clara la señal</option></select>
       </div>
       <div className="f-block">
         <h3>Tiempo y costes</h3>
@@ -108,11 +108,11 @@ function verdict(d: Backtest, side: Strategy["side"]): { title: string; text: st
 function Kpis({ a, extra }: { a: Stats; extra?: React.ReactNode }) {
   return (
     <div className={a.alpha == null ? "stats five" : "stats"}>
-      <Stat label="Rentabilidad anual" value={spct(a.cagr)} tone={a.cagr >= 0 ? "up" : "down"} help="Rentabilidad anual compuesta: a qué ritmo habría crecido el dinero." />
+      <Stat label="Rentabilidad anualizada" value={spct(a.cagr)} tone={a.cagr >= 0 ? "up" : "down"} help="Rentabilidad anual compuesta: a qué ritmo habría crecido el dinero." />
       <Stat label="Volatilidad anual" value={pct(a.vol)} help="Cuánto oscila de un año a otro. La bolsa suele rondar el 15 %." />
-      <Stat label="Ratio de Sharpe" value={a.sharpe == null ? "–" : num(a.sharpe, 2)} help="Rentabilidad por unidad de riesgo. Por encima de 0,5 es bueno; por encima de 1, excepcional." />
-      <Stat label="Peor caída" value={pct(a.maxDrawdown)} help="Mayor pérdida desde un máximo hasta el mínimo siguiente." />
-      {a.alpha != null && <Stat label="Alfa anual" value={spct(a.alpha)} tone={a.alpha >= 0 ? "up" : "down"} note={`t = ${num(a.alphaT!, 2)}`} help="Lo que queda tras descontar seis factores conocidos: mercado, tamaño, valor, rentabilidad, inversión y momento. Con t por encima de 2 es difícil que sea azar." />}
+      <Stat label="Ratio de Sharpe" value={a.sharpe == null ? "–" : num(a.sharpe, 2)} help="Rentabilidad por unidad de volatilidad. No descuenta los factores de riesgo: para eso está el alfa." />
+      <Stat label="Máx. drawdown" value={pct(a.maxDrawdown)} help="Mayor pérdida desde un máximo hasta el mínimo siguiente." />
+      {a.alpha != null && <Stat label="Alfa anual" value={spct(a.alpha)} tone={a.alpha >= 0 ? "up" : "down"} note={`t = ${num(a.alphaT!, 2)}`} help="Lo que queda tras descontar seis factores conocidos: mercado, tamaño, valor, rentabilidad, inversión y momento. El estadístico t la compara con su error: por debajo de 1,96 no se distingue de cero." />}
       {extra}
     </div>
   );
@@ -146,8 +146,8 @@ function Results({ meta, d, s, onSave }: { meta: Meta; d: Backtest; s: Strategy;
       <Panel title="Año a año"><Columns bars={d.byYear.map((y) => ({ label: String(y.year), value: y.net, color: y.net >= 0 ? "var(--blue)" : "var(--pink)" }))} format={(x) => pct(x, 0)} label="Rentabilidad por año" height={220} /></Panel>
       <div className="cards-2">
         <Panel title="Sectores" note="Peso medio en la cartera, frente a su peso entre las empresas filtradas."><Sectors meta={meta} d={d} side={show} /></Panel>
-        <Panel title="A qué riesgos se expone" note="Sensibilidad a cada factor. Cerca de cero, la estrategia no depende de él.">
-          {d.stats.betas ? <table className="data"><thead><tr><th scope="col">Factor</th><th scope="col" className="n">Sensibilidad</th><th scope="col" className="n">t</th></tr></thead><tbody>{d.stats.betas.map((b, i) => <tr key={b.factor}><td>{["Mercado", "Tamaño (pequeñas)", "Valor (baratas por precio contable)", "Rentabilidad (rentables)", "Inversión (prudentes)", "Momento (ganadoras recientes)"][i]}</td><td className="n">{num(b.beta, 2)}</td><td className="n">{Math.abs(b.t) >= 1.96 ? <b>{num(b.t, 1)}</b> : num(b.t, 1)}</td></tr>)}</tbody></table> : <p className="quiet">Hacen falta al menos 24 meses.</p>}
+        <Panel title="A qué riesgos se expone" note="Beta con cada factor. Cerca de cero, la estrategia apenas se mueve con él en este periodo.">
+          {d.stats.betas ? <table className="data"><thead><tr><th scope="col">Factor</th><th scope="col" className="n">Beta</th><th scope="col" className="n">Estadístico t</th></tr></thead><tbody>{d.stats.betas.map((b, i) => <tr key={b.factor}><td>{["Mercado", "Tamaño (pequeñas)", "Valor (baratas por precio contable)", "Rentabilidad (rentables)", "Inversión (prudentes)", "Momento (ganadoras recientes)"][i]}</td><td className="n">{num(b.beta, 2)}</td><td className="n">{Math.abs(b.t) >= 1.96 ? <b>{num(b.t, 1)}</b> : num(b.t, 1)}</td></tr>)}</tbody></table> : <p className="quiet">Hacen falta al menos 24 meses.</p>}
         </Panel>
       </div>
       <Panel title="La cartera al final" note={`Mayores posiciones en ${month(d.book.month, true)}. Pulsa una para ver por qué el modelo la valora así.`} action={s.side === "ls" ? <Seg label="Lado" value={side} onChange={setSide} options={[{ v: "long", t: "Compradas" }, { v: "short", t: "Vendidas" }]} /> : undefined}>

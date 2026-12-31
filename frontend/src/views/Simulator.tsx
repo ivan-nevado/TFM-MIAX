@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { MULTIPLES, SECTOR_ES } from "../engine/catalog.ts";
 import { month, num, parse, pct, spct } from "../lib/format.ts";
-import { ALL, COMPARABLE, DRIFTING, MODEL, POLICY, POLICY_ORDER, REF, base, recall, remember, signalName, type PMeta, type Policy, type Result, type Spec } from "../lib/portfolios.ts";
+import { ALL, COMPARABLE, DRIFTING, MODEL, POLICY, POLICY_ORDER, REF, TERMS, base, betaText, recall, remember, signalName, type PMeta, type Policy, type Result, type Spec } from "../lib/portfolios.ts";
 import { Loading, Panel, Problem, Seg, Stat, Tip, download } from "../ui/parts.tsx";
 import { CostInput } from "./Filters.tsx";
 import { Costs, Overview, Returns, Risk, inPeriod } from "./SimulatorResults.tsx";
@@ -61,7 +61,7 @@ function Config({ pm, s, set, capital, setCapital }: { pm: PMeta; s: Spec; set: 
           <>
             {pm.models.map((m) => (
               <label key={m.id} className="check model"><input type="checkbox" checked={sig.models.includes(m.id)} disabled={sig.models.length === 1 && sig.models[0] === m.id} onChange={() => set({ signal: { ...sig, models: flip(sig.models, m.id) } })} />
-                <span>{MODEL[m.id]?.name ?? m.name} <Tip text={`${MODEL[m.id]?.what ?? ""}${m.pointInTime ? "" : " No se podía haber elegido así en su momento: sus resultados pueden salir mejor de lo debido."}`} />{!m.pointInTime && <small>con ajustes posteriores</small>}</span></label>
+                <span>{MODEL[m.id]?.name ?? m.name} <Tip text={`${MODEL[m.id]?.what ?? ""}${m.pointInTime ? "" : " Sus ajustes se eligieron mirando años posteriores a muchos de los meses simulados: sus resultados pueden salir mejor de lo debido."}`} />{!m.pointInTime && <small>ajustado con todo el periodo</small>}</span></label>
             ))}
             <p className="quiet">Con varios, la valoración es la media de todos.</p>
           </>
@@ -77,15 +77,16 @@ function Config({ pm, s, set, capital, setCapital }: { pm: PMeta; s: Spec; set: 
         {s.policy === "B" && <><label htmlFor="mon">Meses que se mantiene cada tramo</label><select id="mon" value={s.months} onChange={(e) => set({ months: +e.target.value })}>{[2, 3, 4, 6, 9, 12, 18, 24].map((n) => <option key={n} value={n}>{n} meses{n === 3 ? " (la del estudio)" : ""}</option>)}</select></>}
         {DRIFTING.includes(s.policy) && <label className="check"><input type="checkbox" checked={s.reset} onChange={(e) => set({ reset: e.target.checked })} /><span>Volver a igualar los pesos cada mes <Tip text="Sin marcar, cada posición pesa más o menos según suba o baje su precio, y se opera menos." /></span></label>}
         <span className="label">Exposición</span>
-        <Seg label="Exposición" value={s.legs} onChange={(legs) => set({ legs })} options={[{ v: "ls", t: "Compra y corto" }, { v: "long", t: "Solo compra" }]} />
-        <label htmlFor="wei">Cómo se reparte el dinero</label>
-        <select id="wei" value={s.weighting} onChange={(e) => set({ weighting: e.target.value as Spec["weighting"] })}><option value="ew">Lo mismo en cada empresa</option><option value="vw">Según su capitalización</option></select>
+        <Seg label="Exposición" value={s.legs} onChange={(legs) => set({ legs })} options={[{ v: "ls", t: "Long-Short" }, { v: "long", t: "Long-Only" }]} />
+        <p className="quiet">{s.legs === "ls" ? "Compra las baratas y vende en corto las caras, por el mismo importe." : "Solo compra las baratas."}</p>
+        <label htmlFor="wei">Ponderación <Tip text={TERMS.weighting} /></label>
+        <select id="wei" value={s.weighting} onChange={(e) => set({ weighting: e.target.value as Spec["weighting"] })}><option value="ew">Equiponderada (EW)</option><option value="vw">Ponderada por capitalización (VW)</option></select>
       </div>
       <div className="f-block">
         <h3>Dinero y costes</h3>
         <label htmlFor="cap">Capital inicial, en dólares</label>
         <CapitalInput value={capital} onChange={setCapital} />
-        <label htmlFor="cost">Coste por dólar operado, en % <Tip text="Comisión y horquilla de cada compra y de cada venta. El estudio usa un 0,25 %." /></label>
+        <label htmlFor="cost">Coste por dólar negociado, en % <Tip text="Comisión y horquilla de cada compra y de cada venta. El estudio usa un 0,25 %." /></label>
         <CostInput value={s.cost} onChange={(cost) => set({ cost })} />
       </div>
       <details className="f-block more">
@@ -113,16 +114,16 @@ function CapitalInput({ value, onChange }: { value: number; onChange: (v: number
 function Verdict({ d, pm, capital }: { d: Result; pm: PMeta; capital: number }) {
   const a = d.stats, from = capital * d.startEquity, to = from * (1 + a.total), n = d.held.length, fresh = d.held[0] === d.simulated[0];
   const refs = [...COMPARABLE[d.spec.legs], "market" as const].filter((k, i, v) => d.refs[k] && v.indexOf(k) === i);
-  const csv = () => download("cartera.csv", [["Mes", "Cartera, después de costes", "Cartera, antes de costes", ...refs.map((k) => REF[k].name), "Rotación", "Empresas compradas", "Empresas en corto"],
-    ...d.held.map((m, i) => [String(m), d.net[i] + d.rf[i], d.gross[i] + d.rf[i], ...refs.map((k) => d.refs[k]!.net[i] + d.rf[i]), d.turnover[i], d.n.long?.[i] ?? null, d.n.short?.[i] ?? null])]);
+  const csv = () => download("cartera.csv", [["Mes", "Cartera, después de costes", "Cartera, antes de costes", ...refs.map((k) => REF[k].name), "Negociado sobre el capital", "Posiciones largas", "Posiciones cortas", "Exposición larga", "Exposición corta"],
+    ...d.held.map((m, i) => [String(m), d.net[i] + d.rf[i], d.gross[i] + d.rf[i], ...refs.map((k) => d.refs[k]!.net[i] + d.rf[i]), d.turnover[i], d.n.long?.[i] ?? null, d.n.short?.[i] ?? null, d.exposure.long?.[i] ?? null, d.exposure.short?.[i] ?? null])]);
   const when = n === 1 ? `en ${month(d.held[0], true)}` : `de ${month(d.held[0], true)} a ${month(d.held[n - 1], true)}`;
   return (
     <section className="bt-verdict">
       <div>
         <h2>{fresh ? `${num(from)} $ se habrían convertido en ${num(to)} $` : `La cartera habría pasado de ${num(from)} $ a ${num(to)} $`}</h2>
         <p>{signalName(d.spec.signal, pm)}, gestión {POLICY[d.spec.policy].name.charAt(0).toLowerCase() + POLICY[d.spec.policy].name.slice(1)}, {when}: {a.cagr == null ? `un ${spct(a.total)} en total` : `un ${spct(a.cagr)} al año`}, después de costes. {d.spec.legs === "ls"
-          ? `Compra y vende en corto el mismo importe${a.marketBeta == null ? "" : ` y apenas se mueve con el mercado (sensibilidad ${num(a.marketBeta, 2)})`}, así que se mide contra las letras del Tesoro y otras carteras de compra y corto, no contra la bolsa.`
-          : "Tiene todo el dinero en acciones, así que se mide contra el universo que podía comprar y contra el mercado."}</p>
+          ? `Tiene el mismo importe largo que corto, y el capital en letras del Tesoro. Eso no la hace neutral al mercado. ${betaText(a.marketBeta, a.marketBetaT)}${a.marketBeta == null ? "" : "."}`
+          : `Tiene todo el dinero en acciones, así que se mide contra el universo que podía comprar y contra el mercado. ${betaText(a.marketBeta, a.marketBetaT)}${a.marketBeta == null ? "" : "."}`}</p>
       </div>
       <div className="bench-actions"><button type="button" className="on-violet" onClick={csv}>Exportar</button></div>
     </section>
@@ -137,17 +138,17 @@ function Kpis({ d }: { d: Result }) {
   return (
     <>
       <div className="stats three ways">
-        <Stat label="Rentabilidad absoluta" value={year ? `${spct(a.cagr)} al año` : spct(a.total)} tone={(a.cagr ?? a.total) >= 0 ? "up" : "down"} note={`${year ? `${spct(a.total, 0)} en total. ` : ""}Incluye las letras del Tesoro, que dieron un ${pct(d.refs.bills!.stats[year ? "cagr" : "total"])}${year ? " al año" : ""}.`} help="A qué ritmo crece todo el dinero, después de costes." />
+        <Stat label="Rentabilidad absoluta" value={year ? `${spct(a.cagr)} al año` : spct(a.total)} tone={(a.cagr ?? a.total) >= 0 ? "up" : "down"} note={`${year ? `${spct(a.total, 0)} en total. ` : ""}Incluye las letras del Tesoro, que dieron un ${pct(d.refs.bills!.stats[year ? "cagr" : "total"])}${year ? " al año" : ""}.`} help={TERMS.cagr} />
         <Stat label="Exceso de rentabilidad" value={`${spct(excess)}${year ? " al año" : ""}`} tone={excess >= 0 ? "up" : "down"} note={`Sobre las letras del Tesoro. Frente a ${d.spec.legs === "long" ? "todo el universo elegible" : d.refs.tv ? "las mismas reglas sin IA" : "el factor valor"}, ${spct(over)}.`} help="Lo que gana por encima de no arriesgar. Es una media de los meses, sin componer, así que no se resta de la rentabilidad anual." />
-        <Stat label="Alfa ajustado al riesgo" value={a.alpha == null ? "–" : `${spct(a.alpha)} al año`} tone={a.alpha == null ? undefined : a.alpha >= 0 ? "up" : "down"} note={a.alpha == null ? "Hacen falta al menos 24 meses." : `${sure ? "Distinto de cero" : "No se distingue de cero"}: t = ${num(a.alphaT!, 2)}, intervalo de ${spct(a.alphaLo)} a ${spct(a.alphaHi)}. ${d.official && d.held[0] === d.simulated[0] && d.held[d.held.length - 1] === d.simulated[1] ? "Cifra del estudio, sin corregir por el número de pruebas." : "Exploratorio."}`} help="Lo que queda del exceso tras descontar seis riesgos conocidos: mercado, tamaño, valor, rentabilidad, inversión y momento." />
+        <Stat label="Alfa ajustado al riesgo" value={a.alpha == null ? "–" : `${spct(a.alpha)} al año`} tone={a.alpha == null ? undefined : a.alpha >= 0 ? "up" : "down"} note={a.alpha == null ? "Hacen falta al menos 24 meses." : `${sure ? "Distinto de cero" : "No se distingue de cero"}: estadístico t = ${num(a.alphaT!, 2)}, intervalo del 95 % de ${spct(a.alphaLo)} a ${spct(a.alphaHi)}. ${d.official && d.held[0] === d.simulated[0] && d.held[d.held.length - 1] === d.simulated[1] ? "Cifra del estudio, sin corregir por el número de pruebas." : "Exploratorio."}`} help="Lo que queda del exceso tras descontar los seis factores de Fama y French: mercado, tamaño, valor, rentabilidad, inversión y momento. Estadístico t de Newey-West con 3 retardos." />
       </div>
       <div className="stats six">
-        <Stat label="Volatilidad anual" value={pct(a.vol)} note={a.vol == null ? "Hacen falta 6 meses" : `${who}, ${pct(b.vol)}`} help="Cuánto oscila la rentabilidad de un año a otro." />
-        <Stat label="Ratio de Sharpe" value={a.sharpe == null ? "–" : num(a.sharpe, 2)} note={a.sharpe == null ? "Hacen falta 12 meses" : `${who}, ${num(b.sharpe ?? NaN, 2)}`} help="Exceso sobre las letras del Tesoro por cada unidad de riesgo." />
-        <Stat label="Ratio de Sortino" value={a.sortino == null ? "–" : num(a.sortino, 2)} note={a.sortino == null ? "Hacen falta 12 meses" : `${who}, ${num(b.sortino ?? NaN, 2)}`} help="Como el de Sharpe, pero solo cuenta como riesgo los meses malos." />
-        <Stat label="Peor caída" value={pct(a.maxDrawdown)} note={`${who}, ${pct(b.maxDrawdown)}`} help="Mayor pérdida desde un máximo hasta el mínimo siguiente." />
-        <Stat label={year ? "Rotación anual" : "Rotación"} value={pct(year ? d.rotation : traded, 0)} note={`Los costes restan un ${pct(year ? (cost * 12) / d.held.length : cost)}${inPeriod(d)}`} help="Qué parte de la cartera se renueva, sin contar la primera compra. Un 100 % es cambiarla entera una vez." />
-        <Stat label="Empresas por mes" value={names.join(" / ")} note={d.n.short ? "compradas / en corto" : "compradas"} />
+        <Stat label="Volatilidad anual" value={pct(a.vol)} note={a.vol == null ? "Hacen falta 6 meses" : `${who}, ${pct(b.vol)}`} help={TERMS.vol} />
+        <Stat label="Ratio de Sharpe" value={a.sharpe == null ? "–" : num(a.sharpe, 2)} note={a.sharpe == null ? "Hacen falta 12 meses" : `${who}, ${num(b.sharpe ?? NaN, 2)}`} help={TERMS.sharpe} />
+        <Stat label="Ratio de Sortino" value={a.sortino == null ? "–" : num(a.sortino, 2)} note={a.sortino == null ? "Hacen falta 12 meses" : `${who}, ${num(b.sortino ?? NaN, 2)}`} help={TERMS.sortino} />
+        <Stat label="Máx. drawdown" value={pct(a.maxDrawdown)} note={`${who}, ${pct(b.maxDrawdown)}`} help={TERMS.drawdown} />
+        <Stat label={year ? "Rotación anual" : "Rotación"} value={pct(year ? d.rotation : traded, 0)} note={`Los costes restan un ${pct(year ? (cost * 12) / d.held.length : cost)}${inPeriod(d)}`} help={`${TERMS.rotation} No cuenta la primera compra.`} />
+        <Stat label="Empresas por mes" value={names.join(" / ")} note={d.n.short ? "largas / cortas" : "largas"} />
       </div>
     </>
   );

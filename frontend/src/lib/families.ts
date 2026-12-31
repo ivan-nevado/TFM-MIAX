@@ -2,7 +2,7 @@
 // portfolios of each one. The list is the published table itself: nothing is added or combined here.
 import { PORTFOLIOS } from "../views/portfolioData.ts";
 import { MULTIPLES } from "../engine/catalog.ts";
-import { ALL, POLICY, base, type Multiple, type PMeta, type Policy, type Spec, type StudyPortfolio } from "./portfolios.ts";
+import { ALL, POLICY, base, type Multiple, type Benchmark, type PMeta, type Policy, type Spec, type StudyPortfolio } from "./portfolios.ts";
 
 export type FamilyId = "A" | "B" | "C" | "D" | "E" | "F" | "G";
 export type Kind = "strategy" | "management" | "analysis";
@@ -39,8 +39,45 @@ export const inFamily = (id: FamilyId) => VARIANTS.filter((v) => v.home === id |
 
 export const WHO: Record<Variant["who"], string> = { four: "IA, 4 modelos", six: "IA, 6 modelos", tv: "Valor tradicional", gbm: "GBM del artículo" };
 export const WHAT: Record<Variant["what"], string> = { all: "Los tres múltiplos", m2b: MULTIPLES[0].name, v2a: MULTIPLES[1].name, v2s: MULTIPLES[2].name };
-export const WEIGHTS = { ew: "Mismo peso", vw: "Por capitalización" }, LEGS = { ls: "Compra y corto", long: "Solo compra" };
+
+export type RoleKey = "principal" | "alternativa" | "academica" | "benchmark" | "desglose" | "exploratoria" | "auxiliar";
+export const ROLES: Record<RoleKey, { name: string; what: string }> = {
+  principal: { name: "Principal", what: "Señal principal del estudio con la gestión de referencia, la mensual." },
+  alternativa: { name: "Principal, gestión alternativa", what: "Señal principal del estudio con una de las dos gestiones alternativas fijadas por el equipo." },
+  academica: { name: "Referencia académica", what: "Reproduce la estrategia del artículo de Geertsema y Lu (2023), múltiplo a múltiplo." },
+  benchmark: { name: "Benchmark financiero", what: "Valor tradicional, sin IA: lo que la IA tiene que superar." },
+  desglose: { name: "Desglose por múltiplo", what: "La señal principal con un solo múltiplo, para saber qué aporta cada uno." },
+  exploratoria: { name: "Exploratoria", what: "Otra combinación de reglas del estudio, sin un papel principal en él." },
+  auxiliar: { name: "Auxiliar", what: "Sirve para separar mecanismos; no es una propuesta de inversión." },
+};
+/** The role written in the study's table (docs/experiments/README.md, "Roles"), never the result. */
+export function roleOf(v: Variant): RoleKey {
+  const r = v.study.role;
+  return r === "principal, gestión de referencia" ? "principal" : r.startsWith("principal") ? "alternativa" : r.startsWith("referencia académica") ? "academica" : r.startsWith("benchmark") ? "benchmark" : r.startsWith("desglose") ? "desglose" : r === "auxiliar" ? "auxiliar" : "exploratoria";
+}
+/** Portfolios with a place of their own in the study: its main signal under the three managements chosen by the team, and
+ *  the academic and financial yardsticks under the reference one. */
+export const isReference = (v: Variant) => { const r = roleOf(v); return r === "principal" || r === "alternativa" || r === "academica" || (r === "benchmark" && v.study.role.endsWith("gestión de referencia")); };
+/** What each family puts first, by role: pairs of the same strategy, equal and value weighted. The filter has no reference
+ *  portfolio: what the study fixed in writing is its long-short test against the same rules without it. */
+export function headline(id: FamilyId): Variant[] {
+  const list = inFamily(id), refs = list.filter(isReference);
+  return refs.length ? refs : list.filter((v) => v.policy === "DK" && v.who === "four" && v.legs === "ls");
+}
+export const BENCH: Record<Benchmark, { name: string; short: string; what: string }> = {
+  tv: { name: "Mismas reglas sin IA", short: "Sin IA", what: "La cartera de Valor tradicional con los mismos múltiplos, gestión, ponderación, exposición y costes." },
+  D: { name: "Mismas reglas sin el filtro", short: "Sin filtro", what: "La gestión por valoración sin descartar empresas: es la comparación que el estudio fijó por escrito para el filtro." },
+  universe: { name: "Universo elegible", short: "Universo", what: "Todas las empresas que podía comprar, con la misma ponderación. Sin costes." },
+  market: { name: "Mercado EE. UU. (Fama-French)", short: "Mercado", what: "Factor de mercado de Fama y French más la letra a un mes. Sin costes. No es el S&P 500." },
+  hml: { name: "Factor valor (HML) + letras", short: "HML", what: "El factor valor de Fama y French, también Long-Short, más la letra a un mes. Sin costes." },
+  bills: { name: "Letras del Tesoro a 1 mes", short: "Letras", what: "Lo que rinde el dinero sin riesgo." },
+};
+export const BENCH_RULE = "Se fija por las reglas, no por el resultado. Long-Only: el universo elegible con la misma ponderación. Long-Short con IA: las mismas reglas sin IA. Valor tradicional Long-Short: el factor valor (HML). Con filtro: las mismas reglas sin él.";
+
+export const WEIGHTS = { ew: "Equiponderada (EW)", vw: "Ponderada por capitalización (VW)" }, WEIGHT = { ew: "EW", vw: "VW" }, LEGS = { ls: "Long-Short", long: "Long-Only" };
 export const variantName = (v: Variant) => `${WHO[v.who]} · ${v.what === "all" ? "tres múltiplos" : WHAT[v.what]} · ${POLICY[v.policy].short}`;
+/** With weighting and exposure: what tells it apart from the other three with the same signal and management. */
+export const fullName = (v: Variant) => `${variantName(v)} · ${LEGS[v.legs]} · ${WEIGHT[v.w]}`;
 
 /** The exact specification of a portfolio of the study, ready to simulate. */
 export function specOf(v: Variant, pm: PMeta): Spec {
