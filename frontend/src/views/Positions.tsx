@@ -3,14 +3,14 @@ import { useMemo, useState, type ReactNode } from "react";
 import { CATEGORY, MULTIPLES, SECTOR_ES } from "../engine/catalog.ts";
 import { api, useLoad } from "../lib/api.ts";
 import { month, mult, num, pct, spct, usd } from "../lib/format.ts";
-import { ALL, LEG, REASONS, reason, type Explained, type FirmDetail, type FirmRow, type Holding2, type Investment, type InvestmentRow, type Leg, type Life, type Multiple, type PMeta, type Paged, type Position, type Positions, type Result, type Spec, type Trade } from "../lib/portfolios.ts";
-import { Columns, Legend, LineChart, Rows, type Series } from "../ui/charts.tsx";
+import { ALL, LEG, MODEL, REASONS, confidence, reason, type Explained, type FirmDetail, type FirmRow, type Holding2, type Holdings, type Investment, type InvestmentRow, type Leg, type Life, type Multiple, type PMeta, type Paged, type Position, type Positions, type Result, type Spec, type Trade } from "../lib/portfolios.ts";
+import { Columns, Flow, Lanes, Legend, LineChart, Rows, type Series } from "../ui/charts.tsx";
 import { TONE } from "../ui/finance.ts";
-import { Dialog, Loading, Panel, Problem, Range2, Seg, Tip, download, go } from "../ui/parts.tsx";
-import { Mid, Side } from "./SimulatorResults.tsx";
+import { Dialog, Loading, Panel, Problem, Seg, Tip, download, go } from "../ui/parts.tsx";
+import { Mid, Sectors, Side, inPeriod, perYear } from "./SimulatorResults.tsx";
 
 /** What the reader is looking at; it travels in the address so that coming back returns to the same place. */
-export interface Look { month?: number; a?: number; b?: number; span?: boolean; firm?: string; ops?: "trades" | "lives" }
+export interface Look { month?: number; firm?: string; ops?: "trades" | "lives"; book?: "tramo" | "mes" | "sectores" | "razones" }
 interface Props { d: Result; pm: PMeta; capital: number; look: Look; setLook: (p: Partial<Look>) => void }
 interface Query { text: string; sector: string; side: string; status: string; sort: string; asc: boolean; page: number }
 
@@ -41,13 +41,26 @@ const Pager = ({ r, set }: { r: Paged<unknown>; set: Ask[1] }) => (r.total <= 25
 const Name = ({ r, pm }: { r: FirmRow; pm: PMeta }) => <td><button type="button" className="text">{r.name}</button><small>{r.ticker && `${r.ticker} · `}{SECTOR_ES[pm.sectors[r.sector]] ?? pm.sectors[r.sector]}</small></td>;
 const ask = (q: Query) => ({ text: q.text, sector: q.sector === "" ? null : +q.sector, side: q.side, status: q.status, sort: q.sort, asc: q.asc, page: q.page });
 
-// ---- the book: one month or a stretch -------------------------------------------------------------
-export function Explorer(p: Props) {
-  const { d, look, setLook } = p;
+/** Every answer covers the period on screen. */
+const cut = (d: Result) => ({ a: d.formed[0], b: d.formed[d.formed.length - 1] });
+const total = (d: Result, k: "in" | "out") => d.formed.map((_, i) => (d.flows.long?.[k][i] ?? 0) + (d.flows.short?.[k][i] ?? 0));
+
+/** Entries and exits of every month: the way into any of them. */
+function Activity({ d, mark, onPick, title, note }: { d: Result; mark?: number; onPick: (m: number) => void; title: string; note?: string }) {
+  return <div className="activity"><div className="inline spread"><h3 className="sub">{title}</h3><Legend series={[{ name: "Entran", color: "var(--violet)" }, { name: "Salen", color: "#d64fb6" }]} /></div><Flow months={d.formed} up={total(d, "in")} down={total(d, "out")} mark={mark} onPick={(i) => onPick(d.formed[i])} names={["Entran", "Salen"]} />{note && <p className="quiet">{note}</p>}</div>;
+}
+
+// ---- the book: the period, one month, sectors and reasons ------------------------------------------
+const BOOKS = [["tramo", "En el periodo"], ["mes", "Mes a mes"], ["sectores", "Sectores y concentración"], ["razones", "Por qué las elige"]] as const;
+export function Book(p: Props) {
+  const { d, pm, look, setLook } = p, view = look.book ?? "tramo";
   return (
     <>
-      <div className="inline sub-head"><Seg label="Qué ver" value={look.span ? 1 : 0} onChange={(v) => setLook({ span: v === 1 })} options={[{ v: 0, t: "Un mes" }, { v: 1, t: "Un periodo" }]} /></div>
-      {look.span ? <Stretch {...p} /> : <OneMonth {...p} m={look.month ?? d.formed[d.formed.length - 1]} />}
+      <nav className="subtabs" aria-label="Composición de la cartera">{BOOKS.map(([k, t]) => <button key={k} type="button" aria-pressed={view === k} onClick={() => setLook({ book: k })}>{t}</button>)}</nav>
+      {view === "tramo" && <Stretch {...p} />}
+      {view === "mes" && <OneMonth {...p} m={look.month ?? d.formed[d.formed.length - 1]} />}
+      {view === "sectores" && <Sectors d={d} pm={pm} onFirm={(firm) => setLook({ firm })} />}
+      {view === "razones" && <Explanation d={d} pm={pm} />}
     </>
   );
 }
@@ -61,7 +74,6 @@ function MonthPick({ formed, m, onChange }: { formed: number[]; m: number; onCha
       <select aria-label="Mes" value={m % 100} onChange={(e) => onChange(near(y, +e.target.value))}>{formed.filter((x) => Math.floor(x / 100) === y).map((x) => <option key={x} value={x % 100}>{month(x, true).split(" ")[0]}</option>)}</select>
       <select aria-label="Año" value={y} onChange={(e) => onChange(near(+e.target.value, m % 100))}>{years.map((x) => <option key={x}>{x}</option>)}</select>
       <button type="button" className="ghost" aria-label="Mes siguiente" disabled={i >= formed.length - 1} onClick={() => onChange(formed[i + 1])}>›</button>
-      <input type="range" aria-label="Recorrer los meses" min={0} max={formed.length - 1} value={i} onChange={(e) => onChange(formed[+e.target.value])} />
     </div>
   );
 }
@@ -72,19 +84,20 @@ function OneMonth({ d, pm, capital, m, setLook }: Props & { m: number }) {
   const shown = which.includes(pick) ? pick : which[0], j = ALL.indexOf(shown), two = d.spec.legs === "ls";
   const body = { spec: d.spec, month: m, ...ask(q) };
   const r = useLoad(JSON.stringify(body), (signal) => api<Positions>("/portfolios/positions", { body, signal }), 160);
+  const voted = d.spec.signal.models.length > 1;
   const x = r.data, money = x ? x.capital * capital : capital, legs = (["long", "short"] as Leg[]).filter((l) => x?.totals[l]);
   const both = (f: (l: Leg) => string) => legs.map(f).join(" / ");
-  const csv = () => x && download(`cartera-${m}.csv`, [["Empresa", "Ticker", "Sector", "Lado", "Peso", "Peso anterior", "Operado", `${MULTIPLES[j].name} observado`, `${MULTIPLES[j].name} estimado`, "Señal", "Rentabilidad", "Contribución", "Meses", "Motivo"], ...x.rows.map((p) => [p.name, p.ticker, SECTOR_ES[pm.sectors[p.sector]] ?? "", LEG[p.side], p.w, p.before, p.change, p.observed[j], p.estimated[j], p.gap[j], p.ret, p.contribution, p.months, reason(p.reason, p.side, p.kind)])]);
+  const csv = () => x && download(`cartera-${m}.csv`, [["Empresa", "Ticker", "Sector", "Lado", "Peso", "Peso anterior", "Operado", `${MULTIPLES[j].name} observado`, `${MULTIPLES[j].name} estimado`, "Señal", "Rentabilidad", "Contribución", "Meses", "Modelos de acuerdo", "Confianza", "Motivo"], ...x.rows.map((p) => [p.name, p.ticker, SECTOR_ES[pm.sectors[p.sector]] ?? "", LEG[p.side], p.w, p.before, p.change, p.observed[j], p.estimated[j], p.gap[j], p.ret, p.contribution, p.months, p.models ? `${p.votes} de ${p.models[2]}` : "", confidence(p.doubt) ?? "", why(p)])]);
   return (
     <Panel title={`La cartera formada al cierre de ${month(m, true)}`} note={x ? `Decidida con lo que se sabía ese día. La rentabilidad es la de ${month(x.held, true)}, el mes siguiente.` : undefined} action={<button type="button" className="ghost" disabled={!x} title="Las 25 posiciones de esta página" onClick={csv}>Exportar la página</button>}>
-      <MonthPick formed={d.formed} m={m} onChange={(v) => { setLook({ month: v }); set({}); }} />
+      {d.formed.length > 1 && <><MonthPick formed={d.formed} m={m} onChange={(v) => { setLook({ month: v }); set({}); }} /><Activity d={d} mark={d.formed.indexOf(m)} onPick={(v) => { setLook({ month: v }); set({}); }} title="Pulsa un mes para abrir su cartera" /></>}
       {r.error && <Problem text={r.error} retry={r.retry} />}
       {!x && r.loading && <Loading text="Abriendo la cartera de ese mes" />}
       {x && (
         <div className={r.loading ? "stale" : ""}>
           <div className="facts flat">
-            <div><span>Capital ese día</span><strong>{num(money)} $</strong><small>rindió {spct(x.net + x.rf, 2)}; la bolsa, {spct(x.market + x.rf, 2)}</small></div>
-            <div><span>Empresas</span><strong>{both((l) => num(x.totals[l]!.n))}</strong><small>{two ? "compradas / en corto" : "compradas"}</small></div>
+            <div><span>Capital ese día</span><strong>{num(money)} $</strong><small>rindió un {spct(x.net + x.rf, 2)} el mes siguiente</small></div>
+            <div><span>Empresas</span><strong>{both((l) => num(x.totals[l]!.n))}</strong><small>{both((l) => `${num(x.totals[l]!.weight * money)} $`)} {two ? "comprados / en corto" : "comprados"}</small></div>
             <div><span>Entran y salen</span><strong>{num(legs.reduce((s, l) => s + x.totals[l]!.new, 0))} y {num(legs.reduce((s, l) => s + x.totals[l]!.out, 0))}</strong><small>se opera un {pct(legs.reduce((s, l) => s + x.totals[l]!.bought + x.totals[l]!.sold, 0), 0)} del capital</small></div>
             <div><span>Aportan{two && " las compras / los cortos"}</span><strong>{both((l) => spct(x.totals[l]!.contribution, 2))}</strong><small>del capital, antes de costes</small></div>
             <div><span>Las 10 mayores pesan</span><strong>{both((l) => pct(x.totals[l]!.top10, 0))}</strong><small>del capital</small></div>
@@ -92,8 +105,8 @@ function OneMonth({ d, pm, capital, m, setLook }: Props & { m: number }) {
           <Narrow q={q} set={set} pm={pm} two={two}><Seg label="Situación" value={q.status} onChange={(status) => set({ status })} options={[{ v: "todas", t: "En cartera" }, { v: "nuevas", t: "Compradas hoy" }, { v: "mantenidas", t: "Ya estaban" }, { v: "salidas", t: "Vendidas hoy" }].map((o) => (two && o.v === "nuevas" ? { ...o, t: "Entran" } : two && o.v === "salidas" ? { ...o, t: "Salen" } : o))} /></Narrow>
           {which.length > 1 && <div className="inline multiple"><span className="quiet">Múltiplo que se enseña</span><Seg label="Múltiplo" value={shown} onChange={setPick} options={which.map((k) => ({ v: k, t: MULTIPLES[ALL.indexOf(k)].name }))} /></div>}
           <div className="scroll"><table className="data tight wide book">
-            <thead><tr><Th k="name" n={false} q={q} set={set}>Empresa</Th><Th n={false} q={q} set={set}>Lado</Th><Th k="w" q={q} set={set}>Peso</Th><Th k="change" q={q} set={set} help="Lo que se compró (+) o vendió (−) ese día, sobre el capital.">Operado</Th><Th q={q} set={set} help="El múltiplo al que cotizaba ese día y el que estima la señal de la cartera.">{MULTIPLES[j].name} y estimado</Th><Th k={`gap${j}`} q={q} set={set} help="Lo que la acción debería subir o bajar para cotizar al múltiplo estimado. Positivo: infravalorada. Negativo: sobrevalorada.">Señal</Th><Th k="ret" q={q} set={set}>Mes siguiente</Th><Th k="contribution" q={q} set={set} help="Peso por rentabilidad: lo que sumó o restó a la cartera. En un corto, cambia de signo.">Contribución</Th><Th k="months" q={q} set={set}>Meses</Th><Th n={false} q={q} set={set}>Motivo</Th></tr></thead>
-            <tbody>{x.rows.map((p) => <Row key={p.id + p.side} p={p} j={j} pm={pm} money={money} onOpen={() => setLook({ firm: p.id, month: m })} />)}</tbody>
+            <thead><tr><Th k="name" n={false} q={q} set={set}>Empresa</Th><Th n={false} q={q} set={set}>Lado</Th><Th k="w" q={q} set={set}>Peso</Th><Th k="change" q={q} set={set} help="Lo que se compró (+) o vendió (−) ese día, sobre el capital.">Operado</Th><Th q={q} set={set} help="El múltiplo al que cotizaba ese día y el que estima la señal de la cartera.">{MULTIPLES[j].name} y estimado</Th><Th k={`gap${j}`} q={q} set={set} help="Lo que la acción debería subir o bajar para cotizar al múltiplo estimado. Positivo: infravalorada. Negativo: sobrevalorada.">Potencial</Th>{voted && <Th k="votes" q={q} set={set} help="Cuántos modelos, cada uno por su cuenta, la ven barata (si se compra) o cara (si se vende) en la mayoría de los múltiplos. La confianza es baja en el tercio de empresas en el que más discrepan sus valoraciones.">Consenso</Th>}<Th k="ret" q={q} set={set}>Mes siguiente</Th><Th k="contribution" q={q} set={set} help="Peso por rentabilidad: lo que sumó o restó a la cartera, antes de costes. En un corto, cambia de signo.">Contribución</Th><Th k="months" q={q} set={set}>Meses</Th><Th n={false} q={q} set={set}>Motivo</Th></tr></thead>
+            <tbody>{x.rows.map((p) => <Row key={p.id + p.side} p={p} j={j} pm={pm} money={money} voted={voted} onOpen={() => setLook({ firm: p.id, month: m })} />)}</tbody>
           </table></div>
           {!x.rows.length && <p className="empty">Ninguna posición cumple los filtros.</p>}
           <Pager r={x} set={set} />
@@ -104,7 +117,11 @@ function OneMonth({ d, pm, capital, m, setLook }: Props & { m: number }) {
   );
 }
 
-function Row({ p, j, pm, money, onOpen }: { p: Position; j: number; pm: PMeta; money: number; onOpen: () => void }) {
+/** The reason of the trade or, if there was none, the one that keeps it. */
+const why = (p: Position) => (p.kind === "entrada" || p.kind === "salida" || !p.stay ? reason(p.reason, p.side, p.kind) : reason(p.stay, p.side, p.kind));
+const Trust = ({ doubt }: { doubt: number | null }) => { const c = confidence(doubt); return c && <small className={`trust ${c}`}>confianza {c}</small>; };
+
+function Row({ p, j, pm, money, voted, onOpen }: { p: Position; j: number; pm: PMeta; money: number; voted: boolean; onOpen: () => void }) {
   const g = p.gap[j];
   return (
     <tr onClick={onOpen}>
@@ -113,47 +130,68 @@ function Row({ p, j, pm, money, onOpen }: { p: Position; j: number; pm: PMeta; m
       <td className="n">{Math.abs(p.change) < 5e-7 ? "–" : spct(p.change, 2)}</td>
       <td className="n">{mult(p.observed[j])}<small>estima {mult(p.estimated[j])}</small></td>
       <td className={`n ${g == null ? "" : g >= 0 ? "up" : "down"}`}>{spct(g, 0)}{g != null && <small>{g >= 0 ? "infravalorada" : "sobrevalorada"}</small>}</td>
+      {voted && <td className="n">{p.models ? <><b>{p.votes} de {p.models[2]}</b><Trust doubt={p.doubt} /></> : "–"}</td>}
       <td className="n">{p.noReturn && p.w > 0 ? <span title="Sin rentabilidad publicada ese mes: el motor le da la del mercado">{spct(p.ret)}*</span> : spct(p.ret)}{p.since != null && <small title="Lo que ha rendido la acción desde que entró en la cartera hasta este mes">antes, {spct(p.since, 0)}</small>}</td>
       <td className={`n ${(p.contribution ?? 0) >= 0 ? "up" : "down"}`}>{spct(p.contribution, 2)}<small>{p.contribution == null ? "" : dollars(p.contribution * money)}</small></td>
-      <td className="n">{p.months || "–"}</td><td className="why">{reason(p.reason, p.side, p.kind)}</td>
+      <td className="n">{p.months || "–"}</td><td className="why">{why(p)}{p.stay && p.reason && p.kind !== "entrada" && <small>{p.kind === "aumento" ? "Se compra más" : "Se reduce"}: {REASONS[p.reason]?.toLowerCase()}</small>}</td>
     </tr>
   );
 }
 
-function SpanPick({ d, look, setLook }: Pick<Props, "d" | "look" | "setLook">) {
-  const last = d.formed.length - 1, at = (m: number | undefined, none: number) => (m ? Math.max(0, d.formed.indexOf(m)) : none);
-  return <div className="span-pick"><Range2 label="Periodo" min={0} max={last} value={[at(look.a, 0), at(look.b, last)]} format={(i) => month(d.formed[i], true)} onChange={([a, b]) => setLook({ a: d.formed[a], b: d.formed[b] })} /></div>;
-}
+const STATUS = [{ v: "todas", t: "Todas" }, { v: "inicio", t: "Al empezar" }, { v: "final", t: "Al terminar" }, { v: "siguen", t: "Siguen" }, { v: "entraron", t: "Entraron" }, { v: "salieron", t: "Salieron" }, { v: "pasaron", t: "De paso" }];
+const SITUATION: Record<Holding2["situation"], string> = { siguen: "Sigue", entraron: "Entró", salieron: "Salió", pasaron: "Entró y salió" };
 
-function Stretch({ d, pm, look, setLook }: Props) {
+function Stretch({ d, pm, capital, look, setLook }: Props) {
   const [q, set] = useQuery("contribution");
-  const body = { spec: d.spec, a: look.a, b: look.b, ...ask(q) };
-  const r = useLoad(JSON.stringify(body), (signal) => api<Paged<Holding2> & { net: number }>("/portfolios/holdings", { body, signal }), 250);
-  const x = r.data;
+  const [lanes, setLanes] = useState(true);
+  const which = d.spec.signal.multiples, [pick, setPick] = useState<Multiple>(which[0]), shown = which.includes(pick) ? pick : which[0], j = ALL.indexOf(shown), two = d.spec.legs === "ls";
+  const body = { spec: d.spec, ...cut(d), ...ask(q) };
+  const r = useLoad(JSON.stringify(body), (signal) => api<Holdings>("/portfolios/holdings", { body, signal }), 200);
+  const x = r.data, legs = (["long", "short"] as Leg[]).filter((l) => x?.ends[l]), both = (f: (l: Leg) => string) => legs.map(f).join(" / ");
+  const T = d.formed.length, add = (f: (l: Leg) => number) => legs.reduce((s, l) => s + f(l), 0), money = (k: 0 | 1 | 2) => (x ? x.capital[k] * capital : 0);
+  const csv = () => x && download(`empresas-${x.a}-${x.b}.csv`, [["Empresa", "Ticker", "Sector", "Lado", "Situación", "Meses", "Peso al empezar", "Peso al terminar", "Peso medio", "Primera", "Última", `${MULTIPLES[j].name} al entrar`, "Estimado al entrar", `${MULTIPLES[j].name} al final`, "Estimado al final", "La acción", "Contribución", "Costes"], ...x.rows.map((h) => [h.name, h.ticker, SECTOR_ES[pm.sectors[h.sector]] ?? "", LEG[h.side], SITUATION[h.situation], h.months, h.start, h.end, h.w, String(h.first), String(h.last), h.in.observed[j], h.in.estimated[j], h.out.observed[j], h.out.estimated[j], h.stock, h.contribution, h.cost])]);
+  const see = (m: number) => setLook({ book: "mes", month: m });
   return (
-    <Panel title="Todas las empresas que pasaron por la cartera" note="Cuánto tiempo estuvieron, cuánto pesaron y qué aportaron en el periodo que elijas.">
-      <SpanPick d={d} look={look} setLook={(p) => { setLook(p); set({}); }} />
-      <Narrow q={q} set={set} pm={pm} two={d.spec.legs === "ls"} />
+    <>
       {r.error && <Problem text={r.error} retry={r.retry} />}
-      {!x && r.loading && <Loading />}
+      {!x && r.loading && <Loading text="Reuniendo las empresas" />}
       {x && (
         <div className={r.loading ? "stale" : ""}>
-          <div className="scroll"><table className="data tight wide">
-            <thead><tr><Th k="name" n={false} q={q} set={set}>Empresa</Th><Th n={false} q={q} set={set}>Lado</Th><Th k="months" q={q} set={set}>Meses</Th><Th k="entries" q={q} set={set}>Entradas</Th><Th n={false} k="first" q={q} set={set}>De</Th><Th n={false} k="last" q={q} set={set}>A</Th><Th k="w" q={q} set={set}>Peso medio</Th><Th k="maxW" q={q} set={set}>Máximo</Th><Th k="stock" q={q} set={set} help="Lo que rindió la acción sumando solo los meses en cartera.">La acción</Th><Th k="contribution" q={q} set={set} help="Suma de lo que aportó cada mes, sobre el capital de ese mes y antes de costes.">Contribución</Th><Th k="cost" q={q} set={set}>Costes</Th></tr></thead>
-            <tbody>{x.rows.map((h) => <tr key={h.id + h.side} onClick={() => setLook({ firm: h.id, month: h.last })}><Name r={h} pm={pm} /><td><Side leg={h.side} /></td><td className="n">{h.months}</td><td className="n">{h.entries}</td><td>{month(h.first)}</td><td>{month(h.last)}</td><td className="n">{pct(h.w, 2)}</td><td className="n">{pct(h.maxW, 2)}</td><td className="n">{spct(h.stock, 0)}</td><td className={`n ${h.contribution >= 0 ? "up" : "down"}`}><b>{spct(h.contribution, 2)}</b></td><td className="n">{pct(h.cost, 2)}</td></tr>)}</tbody>
-          </table></div>
-          {!x.rows.length && <p className="empty">Ninguna posición cumple los filtros.</p>}
-          <Pager r={x} set={set} />
+          <Panel title={T === 1 ? `La cartera de ${month(d.held[0], true)}` : "De la primera cartera a la última"} note={T === 1 ? `Se formó al cierre de ${month(x.a, true)} y no cambió durante el mes.` : `Cada cartera se forma al cierre de un mes, con lo que se sabía entonces, y se mantiene el siguiente: la de ${month(d.formed[0], true)} es la de ${month(d.held[0], true)}.`}>
+            <div className="journey">
+              <button type="button" onClick={() => see(x.a)}><small>{T === 1 ? "Cartera" : "Al empezar"} · {month(x.a)}</small><strong>{both((l) => num(x.ends[l]!.start))}</strong><span>{two ? "compradas / en corto" : "empresas compradas"}</span><span>{num(money(0))} $ de capital</span><em>Ver esta cartera</em></button>
+              {T > 1 && <div className="steps"><span className="up"><b>+{num(add((l) => x.ends[l]!.end - x.ends[l]!.both))}</b> entraron y siguen</span><span><b>{num(add((l) => x.ends[l]!.both))}</b> están al empezar y al terminar</span><span className="down"><b>−{num(add((l) => x.ends[l]!.start - x.ends[l]!.both))}</b> salieron</span><span><b>{num(x.counts.pasaron)}</b> entraron y salieron</span></div>}
+              {T > 1 && <button type="button" onClick={() => see(x.b)}><small>Al terminar · {month(x.b)}</small><strong>{both((l) => num(x.ends[l]!.end))}</strong><span>{two ? "compradas / en corto" : "empresas compradas"}</span><span>{num(money(1))} $ de capital</span><em>Ver esta cartera</em></button>}
+            </div>
+            <p className="quiet">Al acabar {month(d.held[T - 1], true)} había {num(money(2))} $.{two && " Lo comprado y lo vendido en corto son, cada uno, cerca del 100 % del capital."}</p>
+            {T > 1 && <Activity d={d} mark={look.month ? d.formed.indexOf(look.month) : undefined} onPick={see} title="Empresas que entran y salen cada mes. Pulsa uno para ver su cartera" />}
+          </Panel>
+          <Panel title={`${num(x.counts.siguen + x.counts.entraron + x.counts.salieron + x.counts.pasaron)} posiciones ${T === 1 ? "este mes" : "en estos meses"}`} note="Pulsa una empresa para ver su historia, su valoración y su explicación." action={<div className="inline"><Seg label="Vista" value={lanes ? 1 : 0} onChange={(v) => setLanes(v === 1)} options={[{ v: 1, t: "Línea de tiempo" }, { v: 0, t: "Tabla" }]} /><button type="button" className="ghost" title="Las 25 de esta página" onClick={csv}>Exportar la página</button></div>}>
+            <Narrow q={q} set={set} pm={pm} two={two}>{T > 1 && <Seg label="Situación" value={q.status} onChange={(status) => set({ status })} options={STATUS} />}</Narrow>
+            <div className="inline multiple"><label className="quiet" htmlFor="by">Ordenar por</label><select id="by" value={q.sort} onChange={(e) => set({ sort: e.target.value, asc: e.target.value === "name" })}><option value="contribution">Contribución</option><option value="months">Meses en cartera</option><option value="end">Peso al terminar</option><option value="start">Peso al empezar</option><option value="stock">Rentabilidad de la acción</option><option value="first">Fecha de entrada</option><option value="name">Nombre</option></select><button type="button" className="ghost" aria-label="Invertir el orden" onClick={() => set({ asc: !q.asc })}>{q.asc ? "↑" : "↓"}</button>
+              {!lanes && which.length > 1 && <Seg label="Múltiplo" value={shown} onChange={setPick} options={which.map((k) => ({ v: k, t: MULTIPLES[ALL.indexOf(k)].name }))} />}{lanes && two && <Legend series={[{ name: LEG.long, color: TONE.long }, { name: LEG.short, color: TONE.short }]} />}</div>
+            {lanes ? <Lanes months={d.formed} onPick={(k) => { const h = x.rows.find((v) => v.id + v.side === k)!; setLook({ firm: h.id, month: h.last }); }} rows={x.rows.map((h) => ({ key: h.id + h.side, name: h.name, note: `${h.ticker ? `${h.ticker} · ` : ""}${SITUATION[h.situation]} · ${h.months} ${h.months === 1 ? "mes" : "meses"}`, color: TONE[h.side], runs: h.runs, value: spct(h.contribution, 2), tone: h.contribution >= 0 ? "up" : "down", title: `${h.name}: ${reason(h.reason, h.side, h.kind)}`, open: [h.before, h.end > 0] }))} /> : (
+              <div className="scroll"><table className="data tight wide book">
+                <thead><tr><Th k="name" n={false} q={q} set={set}>Empresa</Th><Th n={false} q={q} set={set}>Lado</Th><Th k="start" q={q} set={set}>Peso al empezar</Th><Th k="end" q={q} set={set}>Peso al terminar</Th><Th k="months" q={q} set={set}>Meses</Th><Th q={q} set={set} help="Lo que se pagaba, lo que estimaba la señal y lo que debería haber subido o bajado la acción para igualarlos, el primer mes en cartera dentro del periodo.">{MULTIPLES[j].name} al entrar</Th><Th q={q} set={set} help="Lo mismo, el último mes en cartera dentro del periodo.">{MULTIPLES[j].name} al final</Th><Th k="stock" q={q} set={set} help="Lo que rindió la acción, solo los meses en cartera.">La acción</Th><Th k="contribution" q={q} set={set} help="Suma de lo que aportó cada mes, sobre el capital de ese mes y después de costes.">Contribución</Th><Th n={false} q={q} set={set}>Situación</Th></tr></thead>
+                <tbody>{x.rows.map((h) => <tr key={h.id + h.side} onClick={() => setLook({ firm: h.id, month: h.last })}><Name r={h} pm={pm} /><td><Side leg={h.side} /></td><td className="n">{h.start ? pct(h.start, 2) : "–"}{h.start > 0 && <small>{num(h.start * money(0))} $</small>}</td><td className="n">{h.end ? pct(h.end, 2) : "–"}{h.end > 0 && <small>{num(h.end * money(1))} $</small>}</td><td className="n">{h.months}<small>{month(h.first)}</small></td>{[h.in, h.out].map((v, k) => <td key={k} className="n">{mult(v.observed[j])} → {mult(v.estimated[j])}<small className={(v.gap[j] ?? 0) >= 0 ? "up" : "down"}>{spct(v.gap[j], 0)}</small></td>)}<td className="n">{spct(h.stock, 0)}</td><td className={`n ${h.contribution >= 0 ? "up" : "down"}`}><b>{spct(h.contribution, 2)}</b></td><td className="why">{SITUATION[h.situation]}<small>{reason(h.reason, h.side, h.kind)}</small></td></tr>)}</tbody>
+              </table></div>
+            )}
+            {!x.rows.length && <p className="empty">Ninguna empresa cumple los filtros.</p>}
+            <Pager r={x} set={set} />
+            <p className="quiet">{lanes ? "La contribución es lo que sumó o restó cada empresa a la cartera, después de costes. Un extremo recto indica que la empresa ya estaba o sigue fuera del periodo." : "El peso en dólares se calcula sobre el capital de cada fecha. Los nombres y los tickers son los actuales."}</p>
+          </Panel>
         </div>
       )}
-    </Panel>
+    </>
   );
 }
 
 // ---- trades and investments -----------------------------------------------------------------------
 export function Trades(p: Props) {
+  const { d } = p, T = d.formed.length;
   return (
     <>
+      {T > 1 && <Panel title="Cuánto se mueve la cartera" note={`${num(total(d, "in").reduce((s, v) => s + v, 0))} entradas y ${num(total(d, "out").reduce((s, v) => s + v, 0))} salidas en estos meses.`}><Activity d={d} onPick={(m) => p.setLook({ month: m, ops: "trades" })} mark={p.look.month ? d.formed.indexOf(p.look.month) : undefined} title={p.look.month ? `Operaciones de ${month(p.look.month, true)}` : "Pulsa un mes para ver solo sus operaciones"} />{p.look.month && <button type="button" className="text" onClick={() => p.setLook({ month: undefined })}>Ver las de todo el periodo</button>}</Panel>}
       <div className="inline sub-head"><Seg label="Qué ver" value={p.look.ops ?? "trades"} onChange={(ops) => p.setLook({ ops })} options={[{ v: "trades", t: "Compras y ventas" }, { v: "lives", t: "Inversiones completas" }]} /></div>
       {p.look.ops === "lives" ? <Lives {...p} /> : <Ledger {...p} />}
     </>
@@ -163,12 +201,11 @@ export function Trades(p: Props) {
 function Ledger({ d, pm, capital, look, setLook }: Props) {
   const [q, set] = useQuery("formed", "entradas y salidas");
   const [why, setWhy] = useState("");
-  const body = { spec: d.spec, a: look.a, b: look.b, kind: q.status, reason: why, ...ask(q) };
+  const body = { spec: d.spec, ...(look.month ? { a: look.month, b: look.month } : cut(d)), kind: q.status, reason: why, ...ask(q) };
   const r = useLoad(JSON.stringify(body), (signal) => api<Paged<Trade> & { reasons: Record<string, number> }>("/portfolios/trades", { body, signal }), 250);
   const x = r.data;
   return (
     <Panel title="Libro de operaciones" note="Cada movimiento con la regla que lo provocó. En un corto, «entra» es vender prestado y «sale» es recomprar.">
-      <SpanPick d={d} look={look} setLook={(p) => { setLook(p); set({}); }} />
       <Narrow q={q} set={set} pm={pm} two={d.spec.legs === "ls"}>
         <select aria-label="Tipo de operación" value={q.status} onChange={(e) => { setWhy(""); set({ status: e.target.value }); }}><option value="entradas y salidas">Entradas y salidas</option><option value="entradas">Solo entradas</option><option value="salidas">Solo salidas</option><option value="cambios">Cambios de peso</option><option value="todo">Todo</option></select>
       </Narrow>
@@ -190,28 +227,27 @@ function Ledger({ d, pm, capital, look, setLook }: Props) {
 }
 
 const BINS = ["1", "2-3", "4-6", "7-12", "13-24", "25-36", "37+"];
-function Lives({ d, pm, look, setLook }: Props) {
+function Lives({ d, pm, setLook }: Props) {
   const [q, set] = useQuery("contribution");
   const [side, setSide] = useState<Leg>("long");
-  const body = { spec: d.spec, a: look.a, b: look.b, ...ask(q) };
+  const body = { spec: d.spec, ...cut(d), ...ask(q) };
   const r = useLoad(JSON.stringify(body), (signal) => api<Paged<InvestmentRow> & { life: Partial<Record<Leg, Life>>; reasons: Record<string, number> }>("/portfolios/investments", { body, signal }), 250);
-  const x = r.data, two = d.spec.legs === "ls", l = x?.life[two ? side : "long"], y = 12 / d.held.length;
+  const x = r.data, two = d.spec.legs === "ls", l = x?.life[two ? side : "long"], y = perYear(d);
   const closed = x ? Object.values(x.reasons).reduce((s, v) => s + v, 0) : 0;
   return (
     <>
       {l && l.n > 0 && (
         <div className={`cards-2 ${r.loading ? "stale" : ""}`}>
           <Panel title="Cuánto duran" note={`La mitad de las ${num(l.n)} inversiones cerradas dura ${num(l.median!)} ${l.median === 1 ? "mes" : "meses"} o menos. Ganó dinero el ${pct(l.won, 0)}.`} action={two ? <Seg label="Lado" value={side} onChange={setSide} options={[{ v: "long", t: "Compras" }, { v: "short", t: "Cortos" }]} /> : undefined}>
-            <Columns bars={BINS.map((b, i) => ({ label: b, value: l.hist[i], note: `aportan ${spct(l.gain[i] * y, 2)} al año` }))} format={(v) => num(v)} height={200} color={TONE[two ? side : "long"]} label="Inversiones por duración en meses" />
-            <h3 className="sub">Lo que aportan al año, según los meses que duran</h3>
+            <Columns bars={BINS.map((b, i) => ({ label: b, value: l.hist[i], note: `aportan ${spct(l.gain[i] * y, 2)}${inPeriod(d)}` }))} format={(v) => num(v)} height={200} color={TONE[two ? side : "long"]} label="Inversiones por duración en meses" />
+            <h3 className="sub">Lo que aportan{inPeriod(d)}, según los meses que duran</h3>
             <Columns bars={BINS.map((b, i) => ({ label: b, value: l.gain[i] * y, color: l.gain[i] >= 0 ? "var(--blue)" : "var(--pink)" }))} format={(v) => spct(v)} height={170} label="Contribución por duración" />
           </Panel>
           <Panel title="Por qué se cierran" note="Parte de las inversiones cerradas, de los dos lados."><Rows bars={Object.entries(x!.reasons).sort((a, b) => b[1] - a[1]).map(([k, n]) => ({ label: REASONS[k] ?? k, value: n / closed, note: num(n) }))} format={(v) => pct(v, 0)} max={1} /></Panel>
         </div>
       )}
-      <Panel title="Cada inversión, de la compra a la venta" note="La contribución es la suma de lo que aportó cada mes, después de sus costes.">
-        <SpanPick d={d} look={look} setLook={(p) => { setLook(p); set({}); }} />
-        <Narrow q={q} set={set} pm={pm} two={two}><Seg label="Situación" value={q.status} onChange={(status) => set({ status })} options={[{ v: "todas", t: "Todas" }, { v: "cerradas", t: "Cerradas" }, { v: "abiertas", t: "Abiertas al final" }]} /></Narrow>
+      <Panel title="Cada inversión, de la compra a la venta" note="Todas las que estuvieron abiertas en estos meses. Los meses, la rentabilidad y la contribución son de la inversión entera, aunque empiece o acabe fuera del periodo.">
+          <Narrow q={q} set={set} pm={pm} two={two}><Seg label="Situación" value={q.status} onChange={(status) => set({ status })} options={[{ v: "todas", t: "Todas" }, { v: "cerradas", t: "Cerradas" }, { v: "abiertas", t: "Abiertas al final" }]} /></Narrow>
         {r.error && <Problem text={r.error} retry={r.retry} />}
         {!x && r.loading && <Loading />}
         {x && (
@@ -230,21 +266,21 @@ function Lives({ d, pm, look, setLook }: Props) {
 }
 
 // ---- one firm -------------------------------------------------------------------------------------
-export function FirmDialog({ d, pm, id, month: m, onClose }: { d: Result; pm: PMeta; id: string; month: number; onClose: () => void }) {
+export function FirmDialog({ d, pm, capital, id, month: m, onClose }: { d: Result; pm: PMeta; capital: number; id: string; month: number; onClose: () => void }) {
   const [at, setAt] = useState(m);
-  const body = { spec: d.spec, id, month: at };
+  const body = { spec: d.spec, id, month: at, ...cut(d) };
   const r = useLoad(JSON.stringify(body), (signal) => api<FirmDetail>("/portfolios/firm", { body, signal }));
   const x = r.data;
   return (
     <Dialog wide title={x?.name ?? "Empresa"} onClose={onClose}>
       {r.error && <Problem text={r.error} retry={r.retry} />}
       {!x && r.loading && <Loading text="Abriendo la empresa" />}
-      {x && <div className={r.loading ? "stale" : ""}><FirmBody x={x} d={d} pm={pm} at={at} setAt={setAt} /></div>}
+      {x && <div className={r.loading ? "stale" : ""}><FirmBody x={x} d={d} pm={pm} capital={capital} at={at} setAt={setAt} /></div>}
     </Dialog>
   );
 }
 
-function FirmBody({ x, d, pm, at, setAt }: { x: FirmDetail; d: Result; pm: PMeta; at: number; setAt: (m: number) => void }) {
+function FirmBody({ x, d, pm, capital, at, setAt }: { x: FirmDetail; d: Result; pm: PMeta; capital: number; at: number; setAt: (m: number) => void }) {
   const which = d.spec.signal.multiples, [pick, setPick] = useState<Multiple>(which[0]), j = ALL.indexOf(pick);
   const i = x.formed.indexOf(at), w = (l: Leg) => x.weights[l]?.[i] ?? 0, side: Leg | null = w("long") > 0 ? "long" : w("short") > 0 ? "short" : null;
   const lines: Series[] = (["long", "short"] as Leg[]).filter((l) => x.weights[l]?.some((v) => v > 0)).map((l) => ({ name: LEG[l], color: TONE[l], values: x.weights[l]!.map((v) => (v > 0 ? v : null)) }));
@@ -253,14 +289,16 @@ function FirmBody({ x, d, pm, at, setAt }: { x: FirmDetail; d: Result; pm: PMeta
     <div className="firm">
       <p className="quiet">{x.ticker && `${x.ticker} · `}{SECTOR_ES[pm.sectors[x.sector]] ?? pm.sectors[x.sector]} · {x.now.cap == null ? "" : `${usd(x.now.cap)} de capitalización en ${month(at, true)}`}</p>
       <div className="facts flat">
-        <div><span>En {month(at, true)}</span><strong>{side ? pct(w(side), 2) : "Fuera"}</strong><small>{side ? LEG[side].toLowerCase() : "no está en la cartera"}</small></div>
+        <div><span>En {month(at, true)}</span><strong>{side ? pct(w(side), 2) : "Fuera"}</strong><small>{side ? `${LEG[side].toLowerCase()}, ${num(w(side) * x.capital * capital)} $` : "no está en la cartera"}</small></div>
         <div><span>{MULTIPLES[j].name} observado y estimado</span><strong>{mult(x.now.observed[j])} → {mult(x.now.estimated[j])}</strong><small className={g == null ? "" : g >= 0 ? "up" : "down"}>{g == null ? "sin valoración ese mes" : `${g >= 0 ? "infravalorada" : "sobrevalorada"}: ${spct(g, 0)}`}</small></div>
         <div><span>Puesto en la señal</span><strong>{x.now.quintile == null ? "–" : ["El 20 % más caro", "Entre el 20 y el 40 % más caro", "En el centro", "Entre el 20 y el 40 % más barato", "El 20 % más barato"][x.now.quintile - 1]}</strong><small>{n > 1 ? `barata en ${cheap} de ${n} múltiplos, cara en ${dear}` : ""}{x.now.doubt == null ? "" : ` · los modelos discrepan más que en el ${pct(x.now.doubt, 0)} de las empresas`}</small></div>
-        <div><span>Contribución total</span><strong className={x.contribution >= 0 ? "up" : "down"}>{spct(x.contribution, 2)}</strong><small>en todo el periodo, después de costes</small></div>
+        <div><span>Contribución en el periodo</span><strong className={x.contributionWindow >= 0 ? "up" : "down"}>{spct(x.contributionWindow, 2)}</strong><small>después de costes; {spct(x.contribution, 2)} en toda la simulación</small></div>
       </div>
+      {(["long", "short"] as Leg[]).filter((l) => x.reason[l]).map((l) => <p key={l}><b>{side ? "Por qué está" : "Por qué sale"} en {month(at, true)}:</b> {(() => { const t = reason(x.reason[l]!, l, side ? (x.events.some((e) => e.formed === at && e.kind === "entrada") ? "entrada" : "sin cambios") : "salida"); return t.charAt(0).toLowerCase() + t.slice(1); })()}.</p>)}
+      <Consensus x={x} j={j} at={at} side={side} />
       <div className="inline"><button type="button" className="primary" disabled={!can} onClick={() => valuar(x.id, at)}>Abrir en Valorar</button><span className="quiet">{can ? `Su valoración completa en ${month(at, true)}, con las 97 variables y su explicación.` : "No hay cuentas suyas en la base para ese mes."}</span></div>
       <h3 className="sub">Peso en la cartera. Pulsa un mes para situarte en él.</h3>
-      {lines.length ? <LineChart x={x.formed} series={lines} zero height={150} format={(v) => pct(v, 2)} mark={i} onPick={(k) => setAt(x.formed[k])} label="Peso en la cartera" /> : <p className="quiet">No ha estado en la cartera en este periodo.</p>}
+      {lines.length ? <LineChart x={x.formed} series={lines} zero height={150} format={(v) => pct(v, 2)} mark={i} onPick={(k) => setAt(x.formed[k])} label="Peso en la cartera" /> : <p className="quiet">No ha estado nunca en esta cartera.</p>}
       <div className="inline spread"><h3 className="sub">{MULTIPLES[j].long}: lo que se pagaba y lo que estima la señal</h3>{which.length > 1 && <Seg label="Múltiplo" value={pick} onChange={setPick} options={which.map((k) => ({ v: k, t: MULTIPLES[ALL.indexOf(k)].name }))} />}</div>
       <Legend series={[{ name: "Observado", color: "var(--ink)" }, { name: "Estimado", color: TONE.portfolio }]} />
       <LineChart x={x.formed} log height={190} format={(v) => mult(v)} mark={i} onPick={(k) => setAt(x.formed[k])} label="Múltiplo observado y estimado" series={[{ name: "Observado", color: "var(--ink)", values: x.observed[j] ?? [], width: 1.8 }, { name: "Estimado", color: TONE.portfolio, values: x.estimated[j] ?? [], width: 2.4 }]} />
@@ -268,8 +306,20 @@ function FirmBody({ x, d, pm, at, setAt }: { x: FirmDetail; d: Result; pm: PMeta
       {x.investments.length > 0 && (
         <><h3 className="sub">Sus inversiones en esta cartera</h3>
           <div className="scroll"><table className="data tight"><thead><tr><th scope="col">Entra</th><th scope="col">Sale</th><th scope="col">Lado</th><th scope="col" className="n">Meses</th><th scope="col" className="n">La acción</th><th scope="col" className="n">Contribución</th><th scope="col">Motivo de la salida</th></tr></thead>
-            <tbody>{[...x.investments].sort((a: Investment, b: Investment) => b.start - a.start).map((v) => <tr key={`${v.start}${v.side}`}><td className="slim"><button type="button" className="text" onClick={() => setAt(v.start)}>{month(v.start)}</button><small>{reason(v.entry, v.side, "entrada")}</small></td><td className="slim">{v.end ? month(v.end) : "Sigue"}</td><td><Side leg={v.side} /></td><td className="n">{v.months}</td><td className="n">{spct(v.stock, 0)}</td><td className={`n ${v.contribution >= 0 ? "up" : "down"}`}>{spct(v.contribution, 2)}</td><td className="why">{v.end ? reason(v.exit, v.side, "salida") : "Abierta al final del periodo"}</td></tr>)}</tbody></table></div></>
+            <tbody>{[...x.investments].sort((a: Investment, b: Investment) => b.start - a.start).map((v) => <tr key={`${v.start}${v.side}`}><td className="slim"><button type="button" className="text" onClick={() => setAt(v.start)}>{month(v.start)}</button><small>{reason(v.entry, v.side, "entrada")}</small></td><td className="slim">{v.end ? month(v.end) : "Sigue"}</td><td><Side leg={v.side} /></td><td className="n">{v.months}</td><td className="n">{spct(v.stock, 0)}</td><td className={`n ${v.contribution >= 0 ? "up" : "down"}`}>{spct(v.contribution, 2)}</td><td className="why">{v.end ? reason(v.exit, v.side, "salida") : "Abierta al final"}</td></tr>)}</tbody></table></div></>
       )}
+    </div>
+  );
+}
+
+/** What each model of the signal says on its own. */
+function Consensus({ x, j, at, side }: { x: FirmDetail; j: number; at: number; side: Leg | null }) {
+  if (x.models.length < 2 || !x.now.models || x.models.every((m) => m.estimated.every((v) => v == null))) return null;
+  const [cheap, dear, n] = x.now.models, c = confidence(x.now.doubt);
+  return (
+    <div className="consensus">
+      <p><b>{side === "short" ? `${dear} de ${n} modelos la ven sobrevalorada` : `${cheap} de ${n} modelos la ven infravalorada`}</b> en {month(at, true)}, cada uno por su cuenta.{c && <> Confianza <span className={`trust ${c}`}>{c}</span>: {c === "baja" ? "está en el tercio de empresas en el que más discrepan sus valoraciones" : c === "alta" ? "está en el tercio en el que menos discrepan" : "discrepan como en la empresa media"}.</>}</p>
+      <div className="scroll"><table className="data tight"><thead><tr><th scope="col">Modelo</th><th scope="col" className="n">{MULTIPLES[j].name} estimado</th><th scope="col">En la mayoría de los múltiplos la ve</th></tr></thead><tbody>{x.models.map((m) => <tr key={m.id}><td>{MODEL[m.id]?.name ?? m.id}</td><td className="n">{mult(m.estimated[j])}</td><td className={m.cheap ? "up" : m.dear ? "down" : ""}>{m.cheap ? "Infravalorada" : m.dear ? "Sobrevalorada" : "Sin mayoría"}</td></tr>)}</tbody></table></div>
     </div>
   );
 }
@@ -293,7 +343,7 @@ function Shap({ x, j, at, spec }: { x: FirmDetail; j: number; at: number; spec: 
 export function Explanation({ d, pm }: { d: Result; pm: PMeta }) {
   const [k, setK] = useState<Multiple>(d.spec.signal.multiples[0]);
   const [fresh, setFresh] = useState(false);
-  const body = { spec: d.spec, multiple: k };
+  const body = { spec: d.spec, multiple: k, ...cut(d) };
   const r = useLoad(pm.shap ? JSON.stringify(body) : null, (signal) => api<Explained>("/portfolios/explain", { body, signal }));
   const x = r.data, j = ALL.indexOf(k), two = d.spec.legs === "ls";
   const legs = useMemo(() => (["long", "short"] as Leg[]).filter((l) => x?.groups[l]), [x]);

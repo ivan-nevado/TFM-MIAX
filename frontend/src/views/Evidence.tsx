@@ -1,5 +1,5 @@
 // What the study proved and what it did not. Only published aggregates: it needs no licensed data.
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { MULTIPLES } from "../engine/catalog.ts";
 import { num, pct, spct } from "../lib/format.ts";
 import { POLICY, type Policy, type StudyTest } from "../lib/portfolios.ts";
@@ -13,7 +13,7 @@ const SIGNAL: Record<string, string> = { lnm2b: MULTIPLES[0].name, lnv2a: MULTIP
 const RULE: Record<string, string> = {
   D: "Por valoración: su propio alfa", "D - A": "Por valoración, frente a mensual", "D(IA) - D(TV)": "IA frente a tradicional, por valoración", "A_N - A (numero de posiciones)": "Tener más empresas", "D_R - A_N (criterio de venta)": "Vender al cerrarse la diferencia",
   "D - D_R (pesos flexibles)": "Dejar flotar los pesos", "D - B": "Por valoración, frente a solapada", "D - C": "Por valoración, frente a banda 20/40", "B - A": "Solapada, frente a mensual", "C - A": "Banda 20/40, frente a mensual", "Q - A": "Trimestral, frente a mensual",
-  "D12 - D": "Añadir una revisión anual", "DK - D": "Añadir el filtro de confianza", "semillas antes - despues": "Promediar las semillas antes de elegir", "long-only D - TV": "Solo compras: frente a tradicional", "long-only D - universo": "Solo compras: frente a todas las valoradas", "long-only D - mercado": "Solo compras: frente a la bolsa",
+  "D12 - D": "Añadir una revisión anual", "DK - D": "Añadir el filtro de confianza", "semillas antes - despues": "Promediar las semillas antes de elegir", "long-only D - TV": "Solo compras: frente a tradicional", "long-only D - universo": "Solo compras: frente al universo elegible", "long-only D - mercado": "Solo compras: frente al mercado de EE. UU.",
 };
 const testName = (t: StudyTest) => (t.block === "reglas" ? RULE[t.test] ?? t.test : t.family === "III" ? `Combinar los tres múltiplos, ${t.test === "IA" ? "con IA" : "sin IA"}` : `IA frente a tradicional: ${SIGNAL[t.test]}, ${POLICY[t.policy as Policy].short}`);
 const VARIANT: Record<string, string> = { base: "La prueba principal", "coste 0 pb": "Sin costes", "coste 50 pb": "Con el doble de costes", "senal retrasada un mes": "Con la señal un mes más tarde", "FF6 + reversion": "Añadiendo el factor de reversión", "IA controlando por FF6 y Traditional Value": "Descontando el valor tradicional", "1990-1999": "Solo 1990-1999", "2000-2009": "Solo 2000-2009", "2010-2019": "Solo 2010-2019" };
@@ -21,7 +21,7 @@ const FAMILY: Record<string, string> = { A: "Un modelo y un múltiplo", "B (refe
 const row = (label: string, x: { a: number; t: number; lo: number; hi: number }, extra = "", color?: string): Interval => ({ label, value: x.a, lo: x.lo, hi: x.hi, color, note: `t = ${num(x.t, 2)}${extra}` });
 const p3 = (v: number) => (v < 0.001 ? "< 0,001" : v < 0.01 ? v.toFixed(3).replace(".", ",") : num(v, 2));
 
-export function Evidence({ head }: { head: ReactNode }) {
+export function Evidence() {
   const [w, setW] = useState<W>("ew");
   const [all, setAll] = useState(false);
   const against = P.tests.filter((t) => t.block === "ia" && t.family !== "III" && t.w === w), key = against.filter((t) => t.test === "combinado");
@@ -37,7 +37,6 @@ export function Evidence({ head }: { head: ReactNode }) {
   return (
     <div className="split">
       <div className="main-col">
-        {head}
         <section className="bt-verdict"><div>
           <p className="tags"><span className="verdict-chip no">Sin pruebas</span><span>Estudio de 1990 a 2019, resultados preliminares</span></p>
           <h2>La IA valora mejor las empresas, pero no hay pruebas de que gane más que el valor tradicional</h2>

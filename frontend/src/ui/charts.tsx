@@ -40,7 +40,7 @@ export function LineChart({ x, series, format, height = 260, log, zero, label, m
   let lo = Math.min(...vals), hi = Math.max(...vals);
   if (zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
   const pad = (T(hi) - T(lo)) * 0.06 || Math.abs(T(hi)) * 0.1 || 1;
-  const y0 = T(lo) - (zero && lo === 0 ? 0 : pad), y1 = T(hi) + (zero && hi === 0 ? 0 : pad);
+  const y0 = T(lo) - (zero && lo === 0 && hi > 0 ? 0 : pad), y1 = T(hi) + (zero && hi === 0 ? 0 : pad);
   const ticks = log ? logTicks(lo, hi) : niceTicks(y0, y1, 4).filter((t) => t >= y0 && t <= y1);
   const short = (v: number) => format(v).replace(/,(\d*?)0+(?=\D|$)/, (_m, d: string) => (d ? `,${d}` : ""));
   const left = 12 + Math.max(...ticks.map((t) => short(t).length)) * 6.6, right = 10, top = 10, bottom = 24;
@@ -59,6 +59,7 @@ export function LineChart({ x, series, format, height = 260, log, zero, label, m
     .filter((_, k, a) => k > 0 || a.length < 2 || X(a[1].i) - X(a[0].i) > 44);
   const shown = years.filter((d) => X(d.i) <= w - right + 1);
   const every = Math.max(1, Math.ceil(shown.length / Math.max(2, Math.floor((w - left) / 52))));
+  const brief = !steps && x.length <= 30, hop = Math.max(1, Math.ceil(x.length / Math.max(2, Math.floor((w - left) / 74)))); // short periods: months
   const move = (e: React.PointerEvent) => {
     const b = e.currentTarget.getBoundingClientRect();
     const i = Math.round(((e.clientX - b.left - left) / (w - left - right)) * (x.length - 1));
@@ -78,7 +79,8 @@ export function LineChart({ x, series, format, height = 260, log, zero, label, m
             </g>
           ))}
           {steps?.map((s, i) => (i % Math.ceil(steps.length / Math.max(2, Math.floor((w - left) / (steps.length > 8 ? 26 : 50)))) === 0 || !s) && <text key={i} x={X(i)} y={height - 6} className="tick" textAnchor={i === 0 ? "start" : i === steps.length - 1 ? "end" : "middle"}>{s}</text>)}
-          {!steps && shown.filter((_, k) => k % every === 0).map((d) => <text key={d.y} x={X(d.i)} y={height - 6} className="tick" textAnchor={d.i === 0 ? "start" : X(d.i) > w - 26 ? "end" : "middle"}>{d.y}</text>)}
+          {brief && x.map((m, i) => i % hop === 0 && <text key={m} x={X(i)} y={height - 6} className="tick" textAnchor={i === 0 && x.length > 1 ? "start" : X(i) > w - 34 ? "end" : "middle"}>{monthName(m)}</text>)}
+          {!steps && !brief && shown.filter((_, k) => k % every === 0).map((d) => <text key={d.y} x={X(d.i)} y={height - 6} className="tick" textAnchor={d.i === 0 ? "start" : X(d.i) > w - 26 ? "end" : "middle"}>{d.y}</text>)}
           <g clipPath={`url(#${clip})`}>
             {series.filter((s) => s.area).map((s) => (
               <path key={`a${s.name}`} d={`${path(s.values)}L${X(x.length - 1)},${Y(zero ? 0 : lo)}L${X(0)},${Y(zero ? 0 : lo)}Z`} fill={s.color} opacity={0.18} />
@@ -200,7 +202,7 @@ export function Heat({ rows, cols, format, top, onPick, label, ticks }: { rows: 
             </g>
           ))}
           {at && <rect x={L + at[0] * step} y={at[1] * H + 1} width={Math.max(2, step - gap)} height={H - 2} fill="none" stroke="var(--ink)" strokeWidth={1.5} />}
-          {ticks.filter((_, k) => k % Math.max(1, Math.ceil((ticks.length * 40) / (w - L))) === 0).map((t) => <text key={t.i} x={L + (t.i + 0.5) * step} y={rows.length * H + 16} className="tick" textAnchor={t.i === 0 ? "start" : t.i > cols.length * 0.96 ? "end" : "middle"}>{t.t}</text>)}
+          {ticks.filter((_, k) => k % Math.max(1, Math.ceil((ticks.length * (ticks[0]?.t.length > 4 ? 66 : 40)) / (w - L))) === 0).map((t) => <text key={t.i} x={L + (t.i + 0.5) * step} y={rows.length * H + 16} className="tick" textAnchor={t.i === 0 ? "start" : t.i > cols.length * 0.96 ? "end" : "middle"}>{t.t}</text>)}
         </svg>
       )}
       {at && <div className="tip" style={{ top: Math.max(0, at[1] * H - 58), ...(L + at[0] * step > w / 2 ? { right: w - (L + at[0] * step) + 8 } : { left: L + at[0] * step + step + 8 }) }}><strong>{rows[at[1]].name}</strong><span>{cols[at[0]]}<b>{v == null ? "sin datos" : format(v)}</b></span></div>}
@@ -255,7 +257,7 @@ export function Intervals({ rows, format, label, tag }: { rows: Interval[]; form
     <div ref={ref} className="chart">
       {w > 0 && (
         <svg width={w} height={rows.length * H + 26} role="img" aria-label={label} onPointerLeave={() => setAt(null)}>
-          {ticks.map((t) => <g key={t}><line x1={X(t)} x2={X(t)} y1={0} y2={rows.length * H} className={t === 0 ? "axis" : "grid"} /><text x={X(t)} y={rows.length * H + 18} textAnchor="middle" className="tick">{format(t)}</text></g>)}
+          {ticks.map((t) => <g key={t}><line x1={X(t)} x2={X(t)} y1={0} y2={rows.length * H} className={t === 0 ? "axis" : "grid"} /><text x={X(t)} y={rows.length * H + 18} textAnchor={X(t) < 24 ? "start" : "middle"} className="tick">{format(t)}</text></g>)}
           {rows.map((r, i) => {
             const y = i * H + dy, c = r.color ?? "var(--violet)", sure = r.lo > 0 || r.hi < 0;
             return (
@@ -303,6 +305,56 @@ export function Dots({ dots, formatX, formatY, titleX, titleY, height = 320, lab
         </svg>
       )}
       {p && <div className="tip" style={{ top: Math.max(0, Y(p.y) - 40), ...(X(p.x) > w / 2 ? { right: w - X(p.x) + 14 } : { left: X(p.x) + 14 }) }}><strong>{p.label}</strong><span>{titleY}<b>{formatY(p.y)}</b></span><span>{titleX}<b>{formatX(p.x)}</b></span>{p.note && <em>{p.note}</em>}</div>}
+    </div>
+  );
+}
+
+/** Entries above and exits below, month by month; pressing a month chooses it. */
+export function Flow({ months, up, down, mark, onPick, height = 120, names }: { months: number[]; up: number[]; down: number[]; mark?: number; onPick: (i: number) => void; height?: number; names: [string, string] }) {
+  const [ref, w] = useWidth<HTMLDivElement>();
+  const [at, setAt] = useState<number | null>(null);
+  // the first purchase of a portfolio is much larger than the rest: the scale follows the others
+  const rest = months.length > 3 ? [...up.slice(1), ...down.slice(1)] : [...up, ...down], top = Math.max(1, ...rest);
+  const step = w / months.length, H = (height - 22) / 2, h = (v: number) => (Math.min(v, top) / top) * (H - 4);
+  const brief = months.length <= 30;
+  const ticks = months.map((m, i) => ({ m, i })).filter(({ m, i }) => (brief ? i % Math.max(1, Math.ceil(66 / step)) === 0 : m % 100 === 1));
+  const find = (e: React.PointerEvent) => Math.max(0, Math.min(months.length - 1, Math.floor((e.clientX - e.currentTarget.getBoundingClientRect().left) / step)));
+  const each = Math.max(1, Math.ceil(ticks.length / Math.max(1, Math.floor(w / (brief ? 66 : 46)))));
+  return (
+    <div ref={ref} className="chart" style={{ height }}>
+      {w > 0 && (
+        <svg width={w} height={height} role="img" aria-label={`${names[0]} y ${names[1].toLowerCase()} de cada mes`} style={{ cursor: "pointer", touchAction: "pan-y" }} onPointerMove={(e) => setAt(find(e))} onPointerDown={(e) => setAt(find(e))} onPointerLeave={() => setAt(null)} onClick={() => at != null && onPick(at)}>
+          {mark != null && <rect x={mark * step - (step < 6 ? 2 : 0)} y={0} width={Math.max(5, step)} height={height - 20} rx={2} fill="var(--violet)" opacity={0.16} />}
+          {months.map((m, i) => (
+            <g key={m} opacity={at === i || mark === i ? 1 : 0.8}>
+              <rect x={i * step + step * 0.12} y={H - h(up[i])} width={Math.max(0.8, step * 0.76)} height={h(up[i])} rx={Math.min(2, step / 4)} fill="var(--violet)" />
+              <rect x={i * step + step * 0.12} y={H + 1} width={Math.max(0.8, step * 0.76)} height={h(down[i])} rx={Math.min(2, step / 4)} fill="#d64fb6" />
+            </g>
+          ))}
+          <line x1={0} x2={w} y1={H + 0.5} y2={H + 0.5} className="axis" />
+          {ticks.filter((_, k) => k % each === 0).map(({ m, i }) => <text key={m} x={(i + 0.5) * step} y={height - 5} className="tick" textAnchor={(i + 0.5) * step < 28 ? "start" : (i + 0.5) * step > w - 28 ? "end" : "middle"}>{brief ? monthName(m) : Math.floor(m / 100)}</text>)}
+        </svg>
+      )}
+      {at != null && <div className="tip" style={at * step > w / 2 ? { right: w - at * step + 8 } : { left: (at + 1) * step + 8 }}><strong>{monthName(months[at])}</strong><span><i style={{ background: "var(--violet)" }} />{names[0]}<b>{num(up[at])}</b></span><span><i style={{ background: "#d64fb6" }} />{names[1]}<b>{num(down[at])}</b></span><em>Pulsa para ver esa cartera</em></div>}
+    </div>
+  );
+}
+
+export interface Lane { key: string; name: string; note: string; color: string; runs: [number, number][]; value: string; tone?: "up" | "down"; title: string; open: [boolean, boolean] }
+/** One row per firm with the months it was held. A square end means it was already in, or it stays, outside the period. */
+export function Lanes({ months, rows, onPick }: { months: number[]; rows: Lane[]; onPick: (key: string) => void }) {
+  const n = months.length, at = (m: number) => months.indexOf(m), brief = n <= 30;
+  const ticks = months.map((m, i) => ({ m, i })).filter(({ m, i }) => (brief ? i % Math.max(1, Math.ceil(n / 8)) === 0 : m % 100 === 1 && (n < 150 || Math.floor(m / 100) % 5 === 0)));
+  return (
+    <div className="lanes">
+      {rows.map((r) => (
+        <button key={r.key} type="button" onClick={() => onPick(r.key)} title={r.title}>
+          <span><b>{r.name}</b><small>{r.note}</small></span>
+          <span className="life">{ticks.map(({ i }) => <u key={i} style={{ left: `${(i / n) * 100}%` }} />)}{r.runs.map(([a, b], k) => <i key={a} style={{ left: `${(at(a) / n) * 100}%`, width: `max(3px, ${((at(b) - at(a) + 1) / n) * 100}%)`, background: r.color, borderTopLeftRadius: k === 0 && r.open[0] ? 0 : undefined, borderBottomLeftRadius: k === 0 && r.open[0] ? 0 : undefined, borderTopRightRadius: k === r.runs.length - 1 && r.open[1] ? 0 : undefined, borderBottomRightRadius: k === r.runs.length - 1 && r.open[1] ? 0 : undefined }} />)}</span>
+          <em className={r.tone}>{r.value}</em>
+        </button>
+      ))}
+      <div className="scale"><span /><span className="life">{ticks.map(({ m, i }) => <small key={m} style={{ left: `${(i / n) * 100}%` }}>{brief ? monthName(m) : Math.floor(m / 100)}</small>)}</span><em /></div>
     </div>
   );
 }

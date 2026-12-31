@@ -1,14 +1,10 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { CATEGORY, MULTIPLES, SECTOR_ES } from "../engine/catalog.ts";
-import { api, cached, items, newKey, remove, save, useLoad, type Backtest, type Holding, type Meta, type Saved, type Stats } from "../lib/api.ts";
+import { api, newKey, remove, save, useLoad, type Backtest, type Holding, type Meta, type Saved, type Stats } from "../lib/api.ts";
 import { month, num, pct, spct, usd } from "../lib/format.ts";
 import { Columns, Legend, LineChart, MonthGrid, type Series } from "../ui/charts.tsx";
 import { Loading, Panel, Problem, Range2, Seg, Stat, Tip, download, go, toast } from "../ui/parts.tsx";
 import { CostInput, EVERYTHING, Filters, countFilters, toQuery, type Universe } from "./Filters.tsx";
-import { pack, recall, remember, type PMeta } from "../lib/portfolios.ts";
-import { Compare } from "./Compare.tsx";
-import { Evidence } from "./Evidence.tsx";
-import { Simulator, type SavedPortfolio } from "./Simulator.tsx";
 import { SaveDialog } from "./Workbench.tsx";
 
 export interface Strategy {
@@ -30,45 +26,8 @@ const PRESETS: { name: string; what: string; set: (s: Strategy) => Strategy }[] 
 export const grow = (r: (number | null)[]) => { let w = 1; return r.map((v) => (w *= 1 + (v ?? 0))); };
 const dd = (r: (number | null)[]) => { let w = 1, top = 1; return r.map((v) => { w *= 1 + (v ?? 0); top = Math.max(top, w); return w / top - 1; }); };
 
-type Tab = "simulador" | "comparar" | "evidencia" | "one" | "mix";
-const TABS: { v: Tab; t: string; what: string }[] = [
-  { v: "simulador", t: "Simulador", what: "¿Cómo habría ido tu cartera con estos modelos? Cada mes se decide solo con lo que se sabía entonces." },
-  { v: "comparar", t: "Comparar", what: "Varias carteras a la vez, en los mismos meses y con las mismas medidas." },
-  { v: "evidencia", t: "Evidencia", what: "Qué ha probado el estudio de las carteras y qué no." },
-  { v: "one", t: "Una estrategia", what: "Una estrategia a medida con el modelo de Valorar y filtros de cuentas. Es para explorar: no forma parte del estudio de carteras." },
-  { v: "mix", t: "Combinar varias", what: "Reparte el dinero entre varias de tus estrategias." },
-];
-
-export function BacktestView({ meta }: { meta: Meta }) {
-  const pm = useLoad("portfolios", () => cached<PMeta>("/portfolios"));
-  const [chosen, setChosen] = useState<Tab | null>(() => TABS.find((x) => x.v === recall("vista"))?.v ?? null);
-  const saved = useLoad("strategies", items);
-  // without the private data of the simulator, the page opens where it always did
-  const tab = chosen ?? (pm.error ? "one" : "simulador"), here = TABS.find((x) => x.v === tab)!;
-  const open = (v: Tab) => { remember({ vista: v }); setChosen(v); };
-  const portfolios = (saved.data ?? []).filter((x): x is SavedPortfolio => x.kind === "cartera");
-  const head = (
-    <header className="page-head">
-      <div><h1>Backtesting</h1><p>{here.what}</p></div>
-      <div className="seg-scroll"><Seg label="Vista" value={tab} onChange={open} options={TABS} /></div>
-    </header>
-  );
-  if (tab === "evidencia") return <Evidence head={head} />;
-  if (tab === "simulador" || tab === "comparar") {
-    if (!pm.data) return <div className="split"><div className="main-col">{head}{pm.loading ? <Loading text="Preparando las carteras" /> : <Closed text={pm.error ?? ""} retry={pm.retry} onEvidence={() => open("evidencia")} />}</div></div>;
-    return tab === "simulador" ? <Simulator pm={pm.data} head={head} mine={portfolios} onSaved={saved.retry} />
-      : <Compare pm={pm.data} head={head} mine={portfolios} onOpen={(spec) => { remember({ cartera: pack({ spec, capital: 100_000 }), ver: null }); open("simulador"); }} />;
-  }
-  return <Strategies meta={meta} tab={tab} head={head} saved={saved.data ?? []} refresh={saved.retry} />;
-}
-
-const Closed = ({ text, retry, onEvidence }: { text: string; retry: () => void; onEvidence: () => void }) => (
-  <Panel title="El simulador de carteras no está disponible" note={`${text}${text.endsWith(".") ? "" : "."} Las conclusiones del estudio sí se pueden consultar.`}>
-    <div className="inline"><button type="button" className="primary" onClick={onEvidence}>Ver la evidencia</button><button type="button" className="ghost" onClick={retry}>Reintentar</button></div>
-  </Panel>
-);
-
-function Strategies({ meta, tab, head, saved, refresh }: { meta: Meta; tab: "one" | "mix"; head: ReactNode; saved: Saved[]; refresh: () => void }) {
+/** Free rules on the model of Valorar, one strategy or a mix of them. The study's portfolios are in Carteras.tsx. */
+export function Strategies({ meta, tab, saved, refresh }: { meta: Meta; tab: "one" | "mix"; saved: Saved[]; refresh: () => void }) {
   const [s, setS] = useState<Strategy>(() => base(meta));
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -86,7 +45,6 @@ function Strategies({ meta, tab, head, saved, refresh }: { meta: Meta; tab: "one
         </aside>
       )}
       <div className="main-col">
-        {head}
         {tab === "one" ? (
           <>
             <div className="presets">
@@ -164,7 +122,7 @@ function Results({ meta, d, s, onSave }: { meta: Meta; d: Backtest; s: Strategy;
   const [log, setLog] = useState(true);
   const [side, setSide] = useState<"long" | "short">("long");
   const v = verdict(d, s.side);
-  const series: Series[] = [{ name: "Tu estrategia", color: "var(--violet)", values: grow(d.net), width: 2.6, fill: true }, { name: "Bolsa de EE. UU.", color: "var(--cyan)", values: grow(d.market) }, ...(s.side !== "ls" || countFilters(s.universe) ? [{ name: "Todas las filtradas", color: "#9fb0c8", values: grow(d.universe) }] : [])];
+  const series: Series[] = [{ name: "Tu estrategia", color: "var(--violet)", values: grow(d.net), width: 2.6, fill: true }, { name: "Mercado EE. UU. (Fama-French)", color: "var(--cyan)", values: grow(d.market) }, ...(s.side !== "ls" || countFilters(s.universe) ? [{ name: "Todas las filtradas", color: "#9fb0c8", values: grow(d.universe) }] : [])];
   const Q = d.quantiles.length, show = s.side === "short" ? "short" : s.side === "long" ? "long" : side;
   const csv = () => download("backtest.csv", [["Mes", "Estrategia", "Antes de costes", "Baratas", "Caras", "Mercado", "Empresas"], ...d.months.map((m, i) => [String(m), d.net[i], d.gross[i], d.long[i], d.short[i], d.market[i], d.n[i]])]);
   return (
