@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -24,8 +25,8 @@ FILTERS = ["salesgrowth_an", "assetgrowth_an", "roe_wr", "roa_wr", "opmad_wr", "
 FACTORS = ["mktrf", "smb", "hml", "rmw", "cma", "umd"]
 
 
-def build(cfg) -> tuple[dict, dict]:
-    parts = sorted((cfg.path("reports") / "app_export").glob("part_*.npz"))
+def build(cfg, folder: Path) -> tuple[dict, dict]:
+    parts = sorted(folder.glob("part_*.npz"))
     months = np.array([int(p.stem[-6:]) for p in parts])
     firms = pd.read_parquet(cfg.root / "data" / "processed" / "firms_lseg.parquet").set_index("id")
     P = [np.load(p) for p in parts]
@@ -141,8 +142,8 @@ def build(cfg) -> tuple[dict, dict]:
 
 def main(dest: str) -> None:
     cfg = load_config("experiments/e6_gbm_tuned.yaml", root=find_root())
-    arrays, meta = build(cfg)
     out = cfg.path("reports") / "app_export"
+    arrays, meta = build(cfg, out)
     np.savez_compressed(out / "universe.npz", **arrays)
     (out / "meta.json").write_text(
         json.dumps(meta, separators=(",", ":"), ensure_ascii=False), encoding="utf-8"
