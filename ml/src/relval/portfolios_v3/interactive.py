@@ -21,6 +21,7 @@ ENTRY = ("", "quintil", "ranking")
 EXIT = ("", "quintil", "banda", "valoracion", "revision", "vencimiento", "tamano", "confianza", "ranking",
         "sin_valoracion", "sin_datos")  # fmt: skip
 CHANGE = ("", "objetivo", "tramo", "exposicion", "tope")
+KEEP = ("", "sigue_quintil", "sigue_ranking", "sigue_banda", "sigue_valoracion", "plazo", "renovada", "espera", "congelada")  # fmt: skip
 
 
 # ---- signals -------------------------------------------------------------------------------------
@@ -32,6 +33,19 @@ def model_signal(stacks: list[np.ndarray], fund: dict, targets, usable: np.ndarr
         spread = [pct_rank(np.where(usable, s.std(axis=0), np.nan)) for s in stacks]
         doubt = pct_rank(np.mean(spread, axis=0))
     return make_signal(yhat, fund, targets, usable, doubt, min(2, len(targets))), yhat
+
+
+def consensus(
+    stacks: list[np.ndarray], fund: dict, targets, usable: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """What each model says on its own, (models, T, N): sees the firm undervalued / overvalued in a majority of
+    the multiples, the rule with which the engine buys by valuation."""
+    cheap, dear = [], []
+    for k in range(len(stacks[0])):
+        s = make_signal([x[k] for x in stacks], fund, targets, usable, None, min(2, len(targets)))
+        cheap.append(engine.majority(s.cheap, s.n)[0])
+        dear.append(engine.majority(s.dear, s.n)[0])
+    return np.stack(cheap), np.stack(dear)
 
 
 def median_signal(y: list[np.ndarray], fund: dict, targets, usable: np.ndarray) -> tuple[Signal, list]:
@@ -143,6 +157,30 @@ def change_reason(r: Run, leg: str) -> np.ndarray:
         why = np.full(x.shape, CHANGE.index("objetivo" if p.reset else "exposicion"))
         why = np.where(capped, CHANGE.index("tope"), why)
     return np.where(held, why, 0).astype(np.int8)
+
+
+def keep_reason(r: Run, leg: str) -> np.ndarray:
+    """Rule that keeps in the portfolio a firm that was already there."""
+    p, st, s = r.policy, r.state, r.signal
+    stays = (r.pos[leg] > 0) & (r.before[leg] > 0)
+    chosen = engine.entries(p, st, s, leg)  # it would be bought today
+    halted = st.frozen & ~st.no_data  # market value and return do not agree: no trade this month
+    if p.hold == "cohort":
+        t = np.arange(len(stays))
+        renewal = (t == 0) | np.any([(t - k) % p.months == 0 for k in range(p.tranches)], axis=0)
+        why = np.where(renewal[:, None] & chosen, KEEP.index("renovada"), KEEP.index("plazo"))
+        if p.tranches == 1:  # everything was up for renewal: what is not chosen could not be sold
+            why = np.where(renewal[:, None] & ~chosen, KEEP.index("congelada"), why)
+        return np.where(stays, why, 0).astype(np.int8)
+    if p.match_count:
+        rule, chosen = "sigue_ranking", st.ok
+    else:
+        rule = {"band": "sigue_banda", "value": "sigue_valoracion"}.get(p.hold, "sigue_quintil")
+    why = np.where(halted, KEEP.index("congelada"), KEEP.index("espera"))
+    why = np.where(st.ok, KEEP.index(rule), why)
+    if p.hold == "band":
+        why = np.where(chosen, KEEP.index("sigue_quintil"), why)
+    return np.where(stays, why, 0).astype(np.int8)
 
 
 def months_held(x: np.ndarray) -> np.ndarray:

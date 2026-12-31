@@ -53,6 +53,7 @@ def test_every_entry_exit_and_change_has_one_reason(run):
         assert ((interactive.exit_reason(run, leg) > 0) == ((x == 0) & (old > 0))).all()
         moved = (x > 0) & (old > 0) & (np.abs(x - old) > interactive.TRADE)
         assert ((interactive.change_reason(run, leg) > 0) == moved).all()
+        assert ((interactive.keep_reason(run, leg) > 0) == ((x > 0) & (old > 0))).all()
 
 
 def test_investments_cover_every_position_once(run):
@@ -80,7 +81,7 @@ def test_what_is_told_of_a_month_does_not_depend_on_the_future(name):
     t0 = 25
     a, b = (interactive.run(engine.with_options(name), *w) for w in (world(5), world(5, future_from=t0)))
     for leg in a.legs:
-        for f in (interactive.entry_reason, interactive.exit_reason, interactive.change_reason):
+        for f in (interactive.entry_reason, interactive.exit_reason, interactive.change_reason, interactive.keep_reason):  # fmt: skip
             assert np.array_equal(f(a, leg)[: t0 + 1], f(b, leg)[: t0 + 1])
         assert np.allclose(a.pos[leg][: t0 + 1], b.pos[leg][: t0 + 1])
 
@@ -100,6 +101,17 @@ def test_the_signal_of_several_models_is_that_of_their_mean():
     alone = data.make_signal([x.mean(axis=0) for x in stacks], fund, targets, usable, None, 2)
     assert np.allclose(s.score, alone.score) and np.allclose(yhat[0], stacks[0].mean(axis=0))
     assert s.doubt is not None and interactive.model_signal([x[:1] for x in stacks], fund, targets, usable)[0].doubt is None  # fmt: skip
+
+
+def test_consensus_counts_what_each_model_says_alone():
+    rng = np.random.default_rng(6)
+    fund, y, targets = _inputs(rng)
+    usable = rng.random((T, N)) > 0.1
+    stacks = [np.stack([v + rng.normal(0, 0.3, v.shape) for _ in range(3)]) for v in y]
+    cheap, dear = interactive.consensus(stacks, fund, targets, usable)
+    assert cheap.shape == (3, T, N) and not (cheap & dear).any() and not cheap[:, ~usable].any()
+    alone = interactive.model_signal([x[1:2] for x in stacks], fund, targets, usable)[0]
+    assert np.array_equal(cheap[1], (alone.cheap == alone.n) & (alone.n > 0))  # two multiples: both
 
 
 def test_traditional_value_uses_only_the_median_of_the_month():
