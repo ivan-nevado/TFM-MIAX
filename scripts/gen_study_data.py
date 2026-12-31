@@ -113,13 +113,23 @@ for x, p in zip(
 
 tab = pd.read_csv(AN / "tabla_consolidada.csv")
 v = tab[(tab.source == "v3") & tab.signal.isin(list(WHO))]
+# measured by scripts/gen_catalog_metrics.py with the same engine: return and risk of the account, costs and benchmarks
+more = pd.read_csv(R / "carteras_v3_catalogo_20261231/metricas.csv").set_index("code")
+against = pd.read_csv(R / "carteras_v3_catalogo_20261231/referencias.csv")
+REFS = ["tv", "D", "universe", "market", "hml", "bills"]
 official = {}
 for r in v.itertuples():
     legs = "ls" if r.legs == "largo-corto" else "long"
-    official[f"{WHO[r.signal]}|{MULT[r.multiple]}|{r.code}|{r.weighting}|{legs}"] = {
+    code = f"{WHO[r.signal]}|{MULT[r.multiple]}|{r.code}|{r.weighting}|{legs}"
+    m, refs = more.loc[code], against[against.code == code].set_index("reference")
+    official[code] = {
         "role": r.role, "gross": yearly(r.gross_alpha), "net": yearly(r.net_alpha), "t": round(float(r.net_alpha_t), 2),
         "sharpe": round(float(r.net_sharpe), 3), "turnover": round(float(r.turnover) * 6, 3),
+        **{k: round(float(m[c]), 4) for k, c in {"cagr": "cagr", "vol": "vol", "drawdown": "max_drawdown", "sortino": "sortino", "beta": "market_beta", "costs": "cost_cagr", "lo": "alpha_lo", "hi": "alpha_hi", "p": "alpha_p"}.items()},
+        "benchmark": m.benchmark,
+        "refs": {k: [None if pd.isna(refs.loc[k, c]) else round(float(refs.loc[k, c]), 4) for c in ("cagr", "vol", "max_drawdown", "sharpe", "mean_difference", "mean_difference_t")] for k in REFS if k in refs.index},
     }  # fmt: skip
+assert len(official) == len(more) == 124
 frozen = tab[tab.source != "v3"]
 catalog = [
     {"family": f, "w": w, "n": len(g), "lo": yearly(g.net_alpha.min()), "mid": yearly(g.net_alpha.median()), "hi": yearly(g.net_alpha.max()),
