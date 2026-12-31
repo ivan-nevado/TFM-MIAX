@@ -143,7 +143,7 @@ def _turnover(w: np.ndarray, r: np.ndarray) -> np.ndarray:
     return out / 2
 
 
-def ols_nw(y: np.ndarray, X: np.ndarray, lags: int = 6) -> tuple[np.ndarray, np.ndarray]:
+def ols_nw(y: np.ndarray, X: np.ndarray, lags: int = 3) -> tuple[np.ndarray, np.ndarray]:
     """Coefficients and Newey-West t statistics (constant first)."""
     Z = np.column_stack([np.ones(len(y)), X])
     b, *_ = np.linalg.lstsq(Z, y, rcond=None)

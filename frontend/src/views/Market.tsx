@@ -4,7 +4,7 @@ import { inMultiples } from "../engine/model.ts";
 import { cached, useLoad, type Market, type MarketGroup, type Meta } from "../lib/api.ts";
 import { month, mult, num, pct, smult, spct } from "../lib/format.ts";
 import { Heat, Legend, LineChart, MonthGrid } from "../ui/charts.tsx";
-import { Loading, Panel, Problem, Range2, Seg, Tip, download, go } from "../ui/parts.tsx";
+import { ModelTag, Loading, Panel, Problem, Range2, Seg, Tip, download, go } from "../ui/parts.tsx";
 
 const BY = [["todo", "Todo"], ["sector", "Sector"], ["industria", "Industria"], ["tamaño", "Tamaño"], ["rentabilidad", "Rentabilidad"], ["crecimiento", "Crecimiento"], ["deuda", "Deuda"]] as const;
 type By = (typeof BY)[number][0];
@@ -22,7 +22,7 @@ export function MarketView({ meta }: { meta: Meta }) {
   return (
     <div className="main-col">
       <header className="page-head">
-        <div><h1>Mercado</h1><p>Cada cuánto cambian los múltiplos, cuánto y por qué. En general y por grupos de empresas.</p></div>
+        <div><h1>Mercado</h1><p>Cada cuánto cambian los múltiplos, cuánto y por qué. En general y por grupos de empresas.</p><ModelTag id={meta.model} /></div>
         <Seg label="Múltiplo" value={t} onChange={setT} options={MULTIPLES.map((m, i) => ({ v: i, t: m.name }))} />
       </header>
       <div className="by-pick"><span>Agrupar por</span><div className="chips" role="group" aria-label="Agrupar por">{BY.map(([k, n]) => <button key={k} type="button" className="chip" aria-pressed={by === k} onClick={() => setBy(k)}>{n}</button>)}</div></div>

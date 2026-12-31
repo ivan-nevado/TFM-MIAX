@@ -56,6 +56,7 @@ export function useLoad<T>(key: string | null, load: (s: AbortSignal) => Promise
 
 type N = number | null;
 export interface Meta {
+  model?: string; // "paper" in the offline base, which has the GBM of the article instead of the tuned one
   months: number[]; sectors: string[]; exchanges: string[]; industries: Record<string, string>; features: string[]; filters: string[]; categories: string[];
   bands: Record<string, { n: number; q: number[][] }>; firms: number; firmsNow: number; sizeCaps: [number, number];
   accuracy: {

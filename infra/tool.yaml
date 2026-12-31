@@ -9,10 +9,19 @@ Parameters:
   DataPrefix: { Type: String, Default: app/v1 }
   CodeKey: { Type: String, Description: Zip of the Lambda in the artifacts bucket }
   SiteUrl: { Type: String, Default: "", Description: Set after the first deployment; used in the invitation e-mail }
+  Portfolios:
+    Type: String
+    Default: "off"
+    AllowedValues: ["off", group, "on"]
+    Description: >
+      Who may use the portfolio simulator, which shows licensed data by firm. "off" until the LSEG terms are
+      confirmed (docs/replication/BLOCKERS.md, section 8), "group" for the members of the Cognito group
+      "portfolios", "on" for every signed-in user
   SecContact: { Type: String, Default: "", Description: Contact address the SEC asks for to serve its ticker index. Empty turns the ticker search off }
 
 Conditions:
   HasUrl: !Not [!Equals [!Ref SiteUrl, ""]]
+  HasPortfolios: !Not [!Equals [!Ref Portfolios, "off"]]
 
 Resources:
   # ---- sign-in ---------------------------------------------------------------------------------
@@ -54,6 +63,10 @@ Resources:
       RefreshTokenValidity: 1
       TokenValidityUnits: { AccessToken: minutes, IdToken: minutes, RefreshToken: days }
 
+  PortfolioReaders:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties: { GroupName: portfolios, UserPoolId: !Ref Users, Description: May use the portfolio simulator when Portfolios is "group" }
+
   # ---- API ---------------------------------------------------------------------------------------
   Items:
     Type: AWS::DynamoDB::Table
@@ -91,13 +104,14 @@ Resources:
       Architectures: [x86_64]
       Handler: tool.app.handler
       Code: { S3Bucket: !Ref ArtifactsBucket, S3Key: !Ref CodeKey }
-      MemorySize: 1769 # one full vCPU
+      MemorySize: !If [HasPortfolios, 3008, 1769] # one full vCPU; the simulator keeps a few runs in memory
       Timeout: 29
       Role: !GetAtt Role.Arn
       Environment:
         Variables:
           TOOL_DATA: !Sub "s3://${ArtifactsBucket}/${DataPrefix}"
           TOOL_TABLE: !Ref Items
+          TOOL_PORTFOLIOS: !Ref Portfolios
           SEC_CONTACT: !Ref SecContact
 
   Http:

@@ -21,7 +21,7 @@ from functools import lru_cache
 
 import numpy as np
 
-from tool import backtest, edgar, market
+from tool import backtest, edgar, market, portfolios
 from tool.backtest import BadRequest, lst
 
 DATA = os.environ.get("TOOL_DATA", "")  # s3://bucket/prefix or a local folder
@@ -29,10 +29,19 @@ CACHE = os.environ.get(
     "TOOL_CACHE", "s3://relval-dev-artifacts-364694604800/app/v1"
 )  # months and models when DATA is local
 TABLE = os.environ.get("TOOL_TABLE", "")
+# Who may use the portfolio simulator, which shows licensed data by firm: "off" (nobody, until the LSEG
+# terms are confirmed: docs/replication/BLOCKERS.md, section 8), "group" (members of the Cognito group
+# below) or "on" (every signed-in user). Local development turns it on.
+PORTFOLIOS = os.environ.get("TOOL_PORTFOLIOS", "off")
+GROUP = "portfolios"
 MAX_ITEM = 60_000
 
 
 class NotFound(LookupError):
+    pass
+
+
+class Forbidden(PermissionError):
     pass
 
 
@@ -267,6 +276,19 @@ def r_sec(q, b, u, cik):
     return out
 
 
+@lru_cache(maxsize=1)
+def store() -> portfolios.Store:
+    return portfolios.Store(lambda name: read(f"portfolios/{name}"))
+
+
+def r_portfolios(q, b, u):
+    return portfolios.meta(store())
+
+
+def simulator(answer):
+    return lambda q, b, u: answer(store(), b)
+
+
 LOCAL_ITEMS: dict[str, dict] = {}
 
 
@@ -317,16 +339,34 @@ ROUTES = [(m, re.compile(p + "$"), f) for m, p, f in [
     ("GET", r"/api/firms/([\w.\-^]+)/(\d{6})", r_firm_month), ("GET", r"/api/reference/(\d{6})", r_reference),
     ("GET", r"/api/models/(\d{6})/([0-4])", r_model), ("POST", "/api/peers", r_peers), ("POST", "/api/backtest", r_backtest),
     ("POST", "/api/screen", r_screen), ("GET", "/api/sec", r_sec_search), ("GET", r"/api/sec/(\d{1,10})", r_sec),
+    ("GET", "/api/portfolios", r_portfolios), ("POST", "/api/portfolios/run", simulator(portfolios.summary)),
+    ("POST", "/api/portfolios/compare", simulator(portfolios.compare)), ("POST", "/api/portfolios/positions", simulator(portfolios.positions)),
+    ("POST", "/api/portfolios/holdings", simulator(portfolios.holdings)), ("POST", "/api/portfolios/trades", simulator(portfolios.trades)),
+    ("POST", "/api/portfolios/investments", simulator(portfolios.investments)), ("POST", "/api/portfolios/explain", simulator(portfolios.explain)),
+    ("POST", "/api/portfolios/firm", simulator(portfolios.firm)),
     ("GET", "/api/items", r_items), ("PUT", r"/api/items/([\w\-]{1,64})", r_item_put), ("DELETE", r"/api/items/([\w\-]{1,64})", r_item_delete),
 ]]  # fmt: skip
 
 
-def dispatch(method: str, path: str, query: dict, body: bytes | None, user: str) -> tuple[int, str]:
+def authorize(path: str, groups: str) -> None:
+    allowed = PORTFOLIOS == "on" or (PORTFOLIOS == "group" and GROUP in re.findall(r"[\w\-]+", groups))
+    if path.startswith("/api/portfolios") and not allowed:
+        raise Forbidden(
+            "Las carteras empresa a empresa son solo para el equipo del proyecto. Si te acaban de dar acceso, sal y vuelve a entrar"
+            if PORTFOLIOS == "group"
+            else "El simulador de carteras está cerrado hasta confirmar la licencia de los datos"
+        )
+
+
+def dispatch(
+    method: str, path: str, query: dict, body: bytes | None, user: str, groups: str = ""
+) -> tuple[int, str]:
     for m, rx, fn in ROUTES:
         hit = rx.match(path)
         if not hit or m != method:
             continue
         try:
+            authorize(path, groups)
             out = fn(query, json.loads(body) if body else {}, user, *hit.groups())
             return 200, out if isinstance(out, str) else json.dumps(
                 out, separators=(",", ":"), allow_nan=False
@@ -337,6 +377,8 @@ def dispatch(method: str, path: str, query: dict, body: bytes | None, user: str)
             return 400, json.dumps(
                 {"error": str(exc) if isinstance(exc, BadRequest) else "Petición no válida"}
             )
+        except Forbidden as exc:
+            return 403, json.dumps({"error": str(exc)})
         except (NotFound, edgar.NotFound) as exc:
             return 404, json.dumps({"error": str(exc)})
         except Exception:  # the log has the detail, the user a plain message
@@ -350,14 +392,16 @@ def handler(event, context):
         data()
         return {"ok": True}
     http = event["requestContext"]["http"]
-    user = event["requestContext"].get("authorizer", {}).get("jwt", {}).get("claims", {}).get("sub")
+    claims = event["requestContext"].get("authorizer", {}).get("jwt", {}).get("claims", {})
+    user = claims.get("sub")
     if not user:
         return {"statusCode": 401, "body": "{}"}
     raw = event.get("body")
     body = base64.b64decode(raw) if raw and event.get("isBase64Encoded") else (raw or "").encode()
     code, text = dispatch(
-        http["method"], event["rawPath"], event.get("queryStringParameters") or {}, body, user
-    )
+        http["method"], event["rawPath"], event.get("queryStringParameters") or {}, body, user,
+        str(claims.get("cognito:groups", "")),
+    )  # fmt: skip
     return {"statusCode": code, "isBase64Encoded": True, "body": base64.b64encode(gzip.compress(text.encode(), 5)).decode(),
             "headers": {"content-type": "application/json", "content-encoding": "gzip", "cache-control": "no-store"}}  # fmt: skip
 
@@ -365,6 +409,9 @@ def handler(event, context):
 def serve(port: int = 8787) -> None:
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     from urllib.parse import parse_qsl, urlsplit
+
+    global PORTFOLIOS
+    PORTFOLIOS = os.environ.get("TOOL_PORTFOLIOS", "on")  # only this machine can reach it
 
     class H(BaseHTTPRequestHandler):
         def _do(self):

@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-import statsmodels.api as sm
 
 FF6 = ["mktrf", "smb", "hml", "rmw", "cma", "umd"]
 
@@ -72,6 +71,8 @@ def stars(p: float) -> str:
 
 def newey_west(y: np.ndarray, X: np.ndarray, lags: int = 3):
     """OLS with Newey-West (HAC) standard errors."""
+    import statsmodels.api as sm  # here: the web tool imports this module without statsmodels
+
     return sm.OLS(y, X).fit(cov_type="HAC", cov_kwds={"maxlags": int(lags)})
 
 
@@ -97,7 +98,7 @@ def performance(ls: pd.Series, factors: pd.DataFrame, lags: int = 3) -> dict[str
     )
     if fac is None or fac.isna().any().any():
         return out
-    fit = newey_west(y, sm.add_constant(fac.to_numpy()), lags)
+    fit = newey_west(y, np.column_stack([np.ones(len(y)), fac.to_numpy()]), lags)
     out.update(
         {"alpha": float(fit.params[0]), "alpha_t": float(fit.tvalues[0]), "alpha_p": float(fit.pvalues[0])}
     )

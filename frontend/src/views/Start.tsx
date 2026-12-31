@@ -5,7 +5,7 @@ import { TARGETS } from "../engine/model.ts";
 import { ITEMS, fillBlanks, scales, type Accounts, type Item } from "../engine/ratios.ts";
 import { api, cached, items, remove, useLoad, type Hit, type Meta, type Models, type Saved, type SecAccounts, type SecHit } from "../lib/api.ts";
 import { day, month, num, parse } from "../lib/format.ts";
-import { Loading, Panel, Problem, Seg, Tip, download, go, toast } from "../ui/parts.tsx";
+import { ModelTag, Loading, Panel, Problem, Seg, Tip, download, go, toast } from "../ui/parts.tsx";
 
 /** What the user typed, kept as text so half-written numbers survive. */
 export interface Draft { name: string; industry: number; market: string; beta: string; period: string; now: Record<string, string>; before: Record<string, string>; unit: 1 | 1000 }
@@ -48,6 +48,7 @@ export function Start({ meta, onOpen }: { meta: Meta; onOpen: (c: Company) => vo
       <div className="start-head">
         <h1>¿Qué empresa quieres valorar?</h1>
         <p>El modelo compara sus cuentas con las de cientos de empresas cotizadas y te dice qué múltiplo le corresponde y por qué.</p>
+        <ModelTag id={meta.model} />
         <div className="ways" role="tablist" aria-label="De dónde salen las cuentas">
           {([["base", "Empresa de la base", `${num(meta.firms)} cotizadas de EE. UU., con su historia`], ["sec", "Cotizada hoy", "Últimas cuentas anuales presentadas a la SEC"], ["propia", "Mis propias cuentas", "Escríbelas o súbelas en un archivo"]] as const).map(([k, t, s]) => (
             <button key={k} type="button" role="tab" aria-selected={way === k} className={`way way-${k}`} onClick={() => setWay(k)}><strong>{t}</strong><span>{s}</span></button>

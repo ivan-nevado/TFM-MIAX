@@ -95,5 +95,8 @@ for those rows. To unblock: extend the parser or transcribe the 17 rows by hand.
 - **Already published:** `docs/experiments/results/portfolios_20261212/ls_returns_base.csv` (monthly long-short returns,
   2026-12-12). It has been left as it is: it is a stored result that the tests of the v3 engine read, and deleting it
   would not remove it from the history.
+- **Portfolio simulator of the web tool:** it shows positions, returns and contributions by firm, 25 rows at a time, to signed-in
+  users. It is closed on AWS (`Portfolios: off` in `infra/tool.yaml`) and its data are in no bucket yet. The same answer decides
+  whether it opens, and to whom (`docs/tool.md`).
 - **To unblock:** check the terms with the LSEG contact of the university, then either publish the new series or decide
   together what to do with the old one.

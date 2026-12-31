@@ -6,7 +6,7 @@ import type { Item } from "../engine/ratios.ts";
 import { api, cached, newKey, save, useLoad, type Firm, type Meta, type Peer, type Reference } from "../lib/api.ts";
 import { mult, month, num, parse, pct, smult, spct, unit, usd } from "../lib/format.ts";
 import { Heat, Legend, LineChart, useWidth } from "../ui/charts.tsx";
-import { Dialog, Panel, Problem, Seg, Tip, download, go, toast } from "../ui/parts.tsx";
+import { Dialog, ModelTag, Panel, Problem, Seg, Tip, download, go, toast } from "../ui/parts.tsx";
 
 const UP = "var(--blue)", DOWN = "var(--pink)";
 const nameOf = (id: string) => VARIABLES[id].label;
@@ -64,6 +64,7 @@ export function Workbench({ meta, company, firm, start, onMonth }: { meta: Meta;
             <span>{company.sector >= 0 ? SECTOR_ES[meta.sectors[company.sector]] : "Sector sin indicar"}{company.industry > 0 && ` · ${FF49_ES[company.industry]}`}</span>
             <span>{company.period ? `Cuentas de ${/^\d{4}-\d\d/.test(company.period) ? month(+company.period.slice(0, 4) * 100 + +company.period.slice(5, 7), true) : company.period}` : "Cuentas propias"}</span>
           </p>
+          <ModelTag id={meta.model} />
         </div>
         <div className="bench-actions">
           {firm && onMonth && (

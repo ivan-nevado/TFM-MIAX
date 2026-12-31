@@ -133,7 +133,7 @@ The rules, models and the 60 tests of v3 stay as they are; only the universe cha
 
 1. **Last return of a delisted firm.** Use the delisting return if the vendor gives it, stored as the `ret` of the delisting month. If not, fix the replacement by reason of delisting (Shumway's −30% for failures is the usual choice; the acquisition price for mergers) and a 0% / −30% sensitivity.
 2. **A firm that disappears in v3.** Today a missing return of t+1 earns the market return and the position is closed after three months. That is harmless with survivors, but **with delisted firms it would hide their losses**. With rule 1 the loss enters as a return; the position must then close in the delisting month. This changes the engine: write a dated specification and a test for it.
-3. **Duplicates.** One id per firm, and no firm in both the listed and the delisted files. Units differ between those files (`DECISIONS.md`, B2 and B3).
+3. **Duplicates.** One id per firm, and no firm in both the listed and the delisted files. Before training, look for different ids with the same market value or the same assets, sales and equity in a month, and keep the one whose accounts are its own. Known cases: LiveRamp, MGP Ingredients, CBIZ, Supernus, Viatris, Herc and Hertz (`docs/experiments/README.md`, "Companies that are twice"). Units differ between those files (`DECISIONS.md`, B2 and B3).
 
 **Then, in a new root** (section 0, second setup), so nothing published is overwritten:
 
@@ -142,6 +142,9 @@ The rules, models and the 60 tests of v3 stay as they are; only the universe cha
 3. `relval portfolios --period design --out <new snapshot>`, then a new documented freeze.
 4. `python -m relval.portfolios_v3.run --out <v3> --new-panel` (the option skips the comparison with the stored 2026-12-12 returns, which belong to the old universe), then `incremental` and `analysis` as in section 4.
 5. Publish **before and after** for the 60 tests, whatever the result. Look first at what survivorship can move most: EW, small firms, weight resets, high-doubt firms, and AI against Traditional Value.
+6. Update the web tool: `python -m relval.serving.portfolios <folder> --universe delisted --label "<name of the panel>" --study <v3>`, then
+   `python scripts/gen_study_data.py` once its paths point to the new results. The export checks itself against `<v3>`; `--no-check`
+   allows a look before the study is run. The page takes the universe from the export and drops the survivorship warning.
 
 ## What the portfolio code depends on
 

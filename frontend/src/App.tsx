@@ -4,7 +4,7 @@ import { TARGETS } from "./engine/model.ts";
 import { cached, items, useLoad, type Firm, type FirmMonth, type Meta, type Models, type Saved } from "./lib/api.ts";
 import { signOut, signedIn, userEmail } from "./lib/auth.ts";
 import { Link, Loading, Mark, Problem, Toaster, go, useRoute } from "./ui/parts.tsx";
-import { BacktestView } from "./views/Backtest.tsx";
+import { CarterasView } from "./views/Carteras.tsx";
 import { Explore } from "./views/Explore.tsx";
 import { Landing } from "./views/Landing.tsx";
 import { Login } from "./views/Login.tsx";
@@ -14,7 +14,7 @@ import { Start, latestModels } from "./views/Start.tsx";
 import { StudyView } from "./views/Study.tsx";
 import { Workbench } from "./views/Workbench.tsx";
 
-const TABS = [["valorar", "Valorar"], ["explorar", "Explorar"], ["mercado", "Mercado"], ["backtesting", "Backtesting"], ["modelo", "El modelo"], ["estudio", "Estudio"]] as const;
+const TABS = [["valorar", "Valorar"], ["explorar", "Explorar"], ["mercado", "Mercado"], ["carteras", "Carteras"], ["modelo", "El modelo"], ["estudio", "Estudio"]] as const;
 
 export function App() {
   const { path, query } = useRoute();
@@ -23,6 +23,8 @@ export function App() {
     if (inside && !signedIn()) go("/entrar");
     if ((path === "/entrar" || path === "/registro") && signedIn()) go("/app/valorar");
     if (path === "/app") go("/app/valorar");
+    // the section was called Backtesting: its links keep working, with what they carry
+    if (path === "/app/backtesting") { history.replaceState(null, "", `/app/carteras${location.search}`); window.dispatchEvent(new PopStateEvent("popstate")); }
     const tab = TABS.find(([k]) => path === `/app/${k}`);
     document.title = tab ? `${tab[1]} · Relval` : path === "/entrar" ? "Entrar · Relval" : path === "/registro" ? "Crear cuenta · Relval" : "Relval: cuánto debería cotizar una empresa";
   }, [path, inside]);
@@ -49,7 +51,7 @@ function Inside({ tab, query }: { tab: string; query: URLSearchParams }) {
         {tab !== "estudio" && meta.error && <Problem text={meta.error} retry={meta.retry} />}
         {tab !== "estudio" && !meta.data && meta.loading && <Loading text="Preparando los datos" />}
         {tab !== "estudio" && meta.data && (
-          tab === "explorar" ? <Explore meta={meta.data} /> : tab === "mercado" ? <MarketView meta={meta.data} /> : tab === "backtesting" ? <BacktestView meta={meta.data} /> : tab === "modelo" ? <ModelView meta={meta.data} />
+          tab === "explorar" ? <Explore meta={meta.data} /> : tab === "mercado" ? <MarketView meta={meta.data} /> : tab === "carteras" ? <CarterasView meta={meta.data} /> : tab === "modelo" ? <ModelView meta={meta.data} />
             : query.has("guardada") ? <FromSaved meta={meta.data} id={query.get("guardada")!} />
               : query.has("empresa") ? <FromBase meta={meta.data} id={query.get("empresa")!} m={query.get("mes")} />
                 : own ? <Workbench key={own.name} meta={meta.data} company={own} />

@@ -706,6 +706,7 @@ find most reasonable; *hypothesis* = not tested, or not testable yet.
 | `ml/configs/portfolios_v3/spec.yaml`, `ml/src/relval/portfolios_v3/` | Parameters and code: `run.py` (v3), `incremental.py` (AI against Traditional Value), `analysis.py` (tables below) |
 | `results/carteras_v3_20261230/` | The 34 tests, policies, robustness, decades |
 | `results/carteras_valor_ia_20261230/` | The 26 tests of AI against Traditional Value |
+| `results/carteras_v3_catalogo_20261231/` | Catalogue of the web, from `scripts/gen_catalog_metrics.py`: `metricas.csv` (return, risk, costs and alpha of the 124 v3 portfolios), `referencias.csv` (against their benchmarks), `sin_duplicadas.csv` (without the companies that are twice) |
 | `results/carteras_v3_analisis_20261230/` | `tabla_consolidada.csv` (786 portfolios, gross and net, with their role), `contrastes_60.csv`, and the ensemble, confidence, weight and SHAP tables |
 
 #### Rules
@@ -730,6 +731,55 @@ dear one. **The policy codes are not the family letters.**
 | Valuation, yearly review (D12) | Same, and every 12 months it must be in the quintile | Drift within limits |
 | Valuation, confidence filter (DK) | Same as D; does not buy the third with most model disagreement | Drift within limits |
 | Auxiliary (A_N, D_R) | Monthly with D's number of firms; D with monthly resets | Reset. They only separate mechanisms |
+
+#### Companies that are twice
+
+Found on 2026-12-31 while checking identifiers. The LSEG download has four companies under two codes with the same prices, and
+both copies count in the v3 portfolios (each can take a position):
+
+| Company | Codes | Months in common |
+|---|---|---|
+| LiveRamp | `RAMP.N`, `RAMP.N^K26` | 356 |
+| MGP Ingredients | `MGPI.OQ`, `CASK.OQ` | 325 |
+| CBIZ | `CBZ.N`, `CBZ.N^K26` | 217 |
+| Supernus | `SUPN.OQ`, `SUPN.OQ^K26` | 12. The accounts under `SUPN.OQ` are not the company's |
+
+Effect of leaving one copy of each out of the 124 portfolios, with the stored predictions: at most 0.19 points a year of alpha,
+0.16 of annualised return, 0.015 of Sharpe and 0.16 of t. None crosses |t| = 1.96.
+
+*The copies in training, validation and test.* Blocks are drawn every month by row, so the copies of a company are separated by
+chance. Over the five seeds, when one copy is in the test block the other is in training 60% of the months, in validation 20%
+and in test 20%. In LiveRamp, MGP and CBIZ prices and accounts are identical, so in those 60% the model has already seen the
+answer. Median |log error| of the copy in the test block (three multiples, stored predictions, nothing retrained):
+
+| Model | Other copy in test | In validation | In training |
+|---|---|---|---|
+| Paper's GBM | 0.245 | 0.250 | 0.037 |
+| Tuned GBM (M6a) | 0.235 | 0.234 | 0.039 |
+| GBM L1 | 0.229 | 0.236 | 0.003 |
+| GBM + LASSO | 0.234 | 0.238 | 0.073 |
+| CatBoost | 0.228 | 0.230 | 0.076 |
+| Random forest | 0.232 | 0.229 | 0.090 |
+
+- *Published errors.* The six identifiers are 0.45% of the firm-months. Without them the median error rises by less than 0.001
+  (paper's GBM, P/B: 0.2816 to 0.2824) and R² moves by less than 0.001. The order of the models does not change.
+- *These firms' own valuations* look too accurate, so they enter the extreme quintiles less often than they should.
+- *Other firms.* A repeated company weighs double in training and in the choice of the number of trees and of M6a's
+  hyperparameters. It is 3 firms of about 1,170 a month, so we expect little, but only retraining would measure it.
+- *Splits by firm do not protect.* `firm_blocks` (E2) and protocol C assign blocks by identifier, and the copies have different ones.
+
+*Other identifiers with data of another company*, found in the same check (they are not copies):
+
+| Company | What is wrong | Effect |
+|---|---|---|
+| Viatris `VTRS.OQ` | Carries the market value of Virtus (`VRTS.N`) in its 132 months, 2009–2019: its multiples are far too low | Without it, at most 0.03 points a year of alpha in the 124 portfolios; none crosses 1.96 |
+| Herc `HRI.N`, Hertz `HTZ.OQ` | Both carry the value of the old Hertz from March 2012 to June 2016, with the accounts of each successor | No returns in those months, so in no portfolio. Only in training |
+| Supernus `SUPN.OQ` | Carries the accounts of Indivior (`INDV.OQ`) | 13 months in the sample |
+
+Without all of these the paper's GBM has R² 0.557 instead of 0.554 in P/B and the same median error to 0.001.
+
+**Decision (2026-12-31):** the published results and models stay frozen. All of it is corrected when the panel is rebuilt with the
+delisted firms (`docs/REPRODUCE.md`, section 6), before training.
 
 #### Status by family
 
@@ -896,6 +946,26 @@ losers to fail every month (3% to cancel only their part of the long leg).
 The auxiliary portfolio (valuation-driven with monthly resets: net 0.23 EW, t 2.57; 0.07 VW, t 0.72) measures a
 mechanism. Choosing it now would be selection after the fact.
 
+#### Why the long-short portfolios end below the US market (2026-12-31)
+
+*Audit.* Nine portfolios were recomputed as a dollar account (shares, cash, margin loan, short proceeds, T-bill interest,
+fees): same equity as the engine, to 1e-15. Compounding, financing, costs, reinvestment and the benchmark are right, and nothing
+was changed. The test is in `backend/tests/test_portfolios.py`.
+
+*The benchmark* is Mkt-RF + RF of Kenneth French's library: every US common stock of NYSE, AMEX and NASDAQ in CRSP, value weights,
+dividends reinvested. It is not the S&P 500 and it is not investable at zero cost.
+
+% a year, 1990-02 to 2019-12, main portfolio (ensemble, three multiples, monthly, EW, long-short):
+
+| | T-bills | Longs over T-bills | Shorts | Costs | Compound return | Volatility | Beta | FF6 alpha |
+|---|---|---|---|---|---|---|---|---|
+| Portfolio | 2.7 | 15.4 | −11.1 | −2.5 | 3.9 | 11.1 | 0.11 | 1.4 (t 0.96) |
+| US market | 2.7 | 8.4 | – | – | 10.4 | 14.6 | 1 | 0 |
+
+- *Evidence.* The portfolio holds no net equity, so it does not earn the equity premium (8.4), which is what the chart shows. The firms it shorts also rose more than the market (11.1 against 8.4). Long-only, the same signal compounds 15.7 EW and 13.4 VW; the eligible universe without any selection, 14.4 EW and 12.1 VW; Traditional Value long-only, 15.8 EW.
+- *Interpretation.* Long-short is to be read against T-bills, the same rules without AI and HML; long-only, against the eligible universe first, then the market. Beating the market long-only says little here: the universe already does.
+- *Hypothesis.* That the universe beats the market because the sample has almost no delisted firm. That would also raise the return of the shorts. Not testable without them.
+
 #### Count of tests
 
 | Block | Tests | Correction |
@@ -917,6 +987,22 @@ by the market value and treated as missing. **Checks.** With the old rules the e
 
 **Reproduce:** `docs/REPRODUCE.md`, section 4. Monthly portfolio series are not published until the LSEG licence terms
 are confirmed (`docs/replication/BLOCKERS.md`, section 8).
+
+### Why the multiples change, any two months (2026-12-31, stored models only)
+
+Analysis A (`pilotos_A_B_hipotesis.md`) split the change of the typical multiple into firms (composition, "efecto fundamentales" in the
+web) and valuation function (repricing, "efecto valoración") from four starting months. `relval.explain.crossmonths` values the firms of
+every month with the model of every month, so the same formula covers any pair. The paper does not do this split; it trains one model a
+month, which makes it possible. Results in `results/matriz_meses_20261231`.
+
+- **Model.** The matrix uses the paper's GBM (headline seed), whose models are stored; those of M6a are not on disk. Its diagonal equals the
+  stored out-of-sample predictions (largest difference 2e-16). Against the published M6a figures the larger effect is the same in 97% of the
+  changes of 5% or more; the valuation effect differs by 0.010 in logs on average and 0.080 at most.
+- **Tests.** With this model HA4 holds in 83–92% of the months, HA5 in 95–100% and HA6 in 96–100%: same verdicts as with M6a.
+- **HA5 depends on its first month.** June 2010, fixed in advance, was a low of the market. From June to September the valuation effect is
+  more than half of the rise in at least 90% of the months of 2015–2019; from January to April, only in 23–55% for M/B and 42–52% for V/S
+  (67–90% for V/A). HA5 stands as registered, but "since 2010 it is mostly repricing" is not robust for M/B and V/S.
+- **Units.** The first version of the page labelled log changes as percent (0.45 is +57%, not +45%). The page now converts them.
 
 ### Portfolio specification frozen (2026-12-12)
 

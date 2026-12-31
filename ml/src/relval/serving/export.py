@@ -81,7 +81,9 @@ def lagged(month: pd.DataFrame, past: pd.DataFrame | None, cols: list[str]) -> n
     return np.where(ok[:, None], j[cols].to_numpy(dtype=np.float32), np.nan)
 
 
-def export_month(month: pd.DataFrame, past: pd.DataFrame | None, cfg: dict, seed: int) -> dict:
+def export_month(
+    month: pd.DataFrame, past: pd.DataFrame | None, cfg: dict, seed: int, fit=fit_gbm_block
+) -> dict:
     df = add_blocks(month, seed, 5)
     d = df["date"].iloc[0]
     n, yhat = len(df), np.full((len(df), 3), np.nan)
@@ -90,7 +92,7 @@ def export_month(month: pd.DataFrame, past: pd.DataFrame | None, cfg: dict, seed
     for k in range(5):
         models = {}
         for j, t in enumerate(TARGETS):
-            blk = fit_gbm_block(SPECS[f"ML_{t}"], df, target_values(df, t), k, cfg, seed, {})
+            blk = fit(SPECS[f"ML_{t}"], df, target_values(df, t), k, cfg, seed, {})
             if blk is None:
                 continue
             te = np.flatnonzero(blk.test)
@@ -119,9 +121,13 @@ def export_month(month: pd.DataFrame, past: pd.DataFrame | None, cfg: dict, seed
 def _store(res: dict, dest: str, local: Path) -> str:
     m = f"{res['date']:%Y%m}"
     for name, data in res["files"].items():
-        subprocess.run(
-            ["aws", "s3", "cp", "-", f"{dest}/{name}", "--only-show-errors"], input=data, check=True
-        )
+        if dest.startswith("s3://"):
+            subprocess.run(
+                ["aws", "s3", "cp", "-", f"{dest}/{name}", "--only-show-errors"], input=data, check=True
+            )
+        else:
+            (Path(dest) / name).parent.mkdir(parents=True, exist_ok=True)
+            (Path(dest) / name).write_bytes(data)
     np.savez_compressed(local / f"part_{m}.npz", **res["part"])  # last: marks the month as done
     return m
 
