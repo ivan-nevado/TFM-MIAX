@@ -45,6 +45,11 @@ https://d13igx7xdgs5.cloudfront.net (anyone can register with an e-mail address)
   but the other accounts do not adjust. Under "Decisiones" (sales growth, margin, debt, working capital) the accounts move
   together: a port of `relval/explain/levers.py`, with the ranges of the firm's industry, checked against Python. "¿Qué
   tendría que cambiar?" is the search of `relval/explain/counterfactual.py`, on the browser's models.
+- "Estudio", part A, splits the change of a multiple between any two months of 1990–2019 in the browser, with the formula of analysis A
+  (`explain/pilots.decompose`). It needs the mean multiple of the firms of every month under the model of every month: a table of
+  3 × 360 × 360 aggregates (`crossMonths.bin`), from `relval.explain.crossmonths` and `scripts/gen_cross_months.py`. The effects are
+  computed in logs and shown in turns and percent through the logarithmic mean of both ends, which keeps signs, shares and the sum. It
+  uses the paper's GBM; the pre-registered tests on that page are M6a's.
 - "Mercado" compares groups with the split of `relval/explain/groups.py` (means in logs, exact). Every month has its own
   model, so what changes for all firms at once is always in "Nivel del mercado", never in the variables.
 - "La del artículo" in "Una estrategia" (NYSE breakpoints, value weights) reproduces the monthly series of
@@ -96,6 +101,8 @@ Local, without sign-in and without AWS, from the predictions and boosters on thi
 ```bash
 python -m relval.serving.local      reports/app_local              # once, ~20 min; resumes. The paper's GBM instead of the tuned one
 python -m relval.serving.portfolios reports/app_local/portfolios   # once, ~2 min
+python -m relval.explain.crossmonths data/derived/cross_months     # only to remake part A of the study; ~20 min with numba, hours without
+python scripts/gen_cross_months.py                                 # writes crossMonths.bin and .ts
 cd backend && TOOL_DATA=../reports/app_local python -m tool.app    # API, port 8787
 cd frontend && pnpm dev                                            # http://localhost:5173/app/carteras
 ```

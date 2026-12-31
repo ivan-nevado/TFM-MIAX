@@ -938,6 +938,22 @@ by the market value and treated as missing. **Checks.** With the old rules the e
 **Reproduce:** `docs/REPRODUCE.md`, section 4. Monthly portfolio series are not published until the LSEG licence terms
 are confirmed (`docs/replication/BLOCKERS.md`, section 8).
 
+### Why the multiples change, any two months (2026-12-31, stored models only)
+
+Analysis A (`pilotos_A_B_hipotesis.md`) split the change of the typical multiple into firms (composition, "efecto fundamentales" in the
+web) and valuation function (repricing, "efecto valoración") from four starting months. `relval.explain.crossmonths` values the firms of
+every month with the model of every month, so the same formula covers any pair. The paper does not do this split; it trains one model a
+month, which makes it possible. Results in `results/matriz_meses_20261231`.
+
+- **Model.** The matrix uses the paper's GBM (headline seed), whose models are stored; those of M6a are not on disk. Its diagonal equals the
+  stored out-of-sample predictions (largest difference 2e-16). Against the published M6a figures the larger effect is the same in 97% of the
+  changes of 5% or more; the valuation effect differs by 0.010 in logs on average and 0.080 at most.
+- **Tests.** With this model HA4 holds in 83–92% of the months, HA5 in 95–100% and HA6 in 96–100%: same verdicts as with M6a.
+- **HA5 depends on its first month.** June 2010, fixed in advance, was a low of the market. From June to September the valuation effect is
+  more than half of the rise in at least 90% of the months of 2015–2019; from January to April, only in 23–55% for M/B and 42–52% for V/S
+  (67–90% for V/A). HA5 stands as registered, but "since 2010 it is mostly repricing" is not robust for M/B and V/S.
+- **Units.** The first version of the page labelled log changes as percent (0.45 is +57%, not +45%). The page now converts them.
+
 ### Portfolio specification frozen (2026-12-12)
 
 `results/portfolios_design_20261212/` (README there) is the design run the specification was
