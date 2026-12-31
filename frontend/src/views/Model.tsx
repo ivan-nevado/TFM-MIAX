@@ -7,25 +7,26 @@ import { Panel, Seg } from "../ui/parts.tsx";
 
 // Median absolute valuation error on the 421,392 firm-months, 1990-2019 (docs/experiments/README.md,
 // five seeds; industry and regression benchmarks from the replication report, on the firms they value).
-const RIVALS: { name: string; v: [number, number, number]; ours?: boolean }[] = [
-  { name: "GBM ajustado (el de esta herramienta)", v: [0.2668, 0.279, 0.2935], ours: true },
+const RIVALS: { name: string; v: [number, number, number]; id?: string }[] = [
+  { name: "GBM ajustado", v: [0.2668, 0.279, 0.2935], id: "tuned" },
   { name: "GBM con pérdida L1", v: [0.2688, 0.2868, 0.3021] }, { name: "Random forest", v: [0.2722, 0.2886, 0.3095] },
-  { name: "GBM del artículo", v: [0.2761, 0.2907, 0.3082] }, { name: "XGBoost", v: [0.277, 0.2917, 0.3083] },
+  { name: "GBM del artículo", v: [0.2761, 0.2907, 0.3082], id: "paper" }, { name: "XGBoost", v: [0.277, 0.2917, 0.3083] },
   { name: "Red neuronal densa", v: [0.2948, 0.3084, 0.3342] }, { name: "Red recurrente (LSTM)", v: [0.2978, 0.3161, 0.3408] },
   { name: "Media del sector", v: [0.3974, 0.4537, 0.577] },
 ];
 
 export function ModelView({ meta }: { meta: Meta }) {
   const [t, setT] = useState(0);
-  const a = meta.accuracy, M = MULTIPLES[t];
+  const a = meta.accuracy, M = MULTIPLES[t], ours = meta.model ?? "tuned";
   const lines = MULTIPLES.map((m, j) => ({ name: m.name, color: ["var(--violet)", "var(--cyan)", "#e07fd3"][j], values: a.byYear.map((y) => y.med[j]) }));
   const imp = [...a.importance].sort((x, y) => y.v[t] - x.v[t]);
   return (
     <div className="main-col">
       <header className="page-head"><div><h1>El modelo</h1><p>Cuánto se equivoca, dónde acierta más y qué no puede hacer.</p></div><Seg label="Múltiplo" value={t} onChange={setT} options={MULTIPLES.map((m, i) => ({ v: i, t: m.name }))} /></header>
+      {ours === "paper" && <p className="notice">Esta copia local valora con el GBM del artículo, con una sola semilla. La versión publicada usa el GBM ajustado, que se equivoca algo menos.</p>}
       <section className="bt-verdict"><div><h2>En la mitad de los casos se desvía menos de un {pct(a.all[t], 0)} del precio de mercado</h2><p>Con el {M.long.toLowerCase()}, sobre {num(a.n)} valoraciones de {month(meta.months[0], true)} a {month(meta.months[meta.months.length - 1], true)}. Ninguna empresa entrenó el modelo que la valoró.</p></div></section>
       <div className="cards-2">
-        <Panel title="Frente a otras formas de valorar" note="Desviación mediana frente al mercado. Menos es mejor. La media del sector solo cubre las empresas con sector conocido; en esas mismas, este modelo falla todavía menos."><Rows bars={[...RIVALS].sort((x, y) => x.v[t] - y.v[t]).map((r) => ({ label: r.name, value: r.v[t], color: r.ours ? "var(--violet)" : "#ccd6e8" }))} format={(v) => pct(v)} /></Panel>
+        <Panel title="Frente a otras formas de valorar" note="Desviación mediana frente al mercado. Menos es mejor. La media del sector solo cubre las empresas con sector conocido; en esas mismas, este modelo falla todavía menos."><Rows bars={[...RIVALS].sort((x, y) => x.v[t] - y.v[t]).map((r) => ({ label: r.id === ours ? `${r.name} (el de esta herramienta)` : r.name, value: r.v[t], color: r.id === ours ? "var(--violet)" : "#ccd6e8" }))} format={(v) => pct(v)} /></Panel>
         <Panel title="En qué se fija" note="Cuánto mueve de media el múltiplo cada grupo de variables."><Rows bars={imp.map((x) => ({ label: CATEGORY[x.category].label, value: Math.exp(x.v[t]) - 1, note: CATEGORY[x.category].help }))} format={(v) => pct(v)} color="var(--blue)" /></Panel>
       </div>
       <Panel title="Su error a lo largo del tiempo" note="Desviación mediana de cada año." action={<Legend series={lines} />}><LineChart x={a.byYear.map((y) => y.year * 100 + 1)} series={lines} format={(v) => pct(v, 0)} height={240} label="Error por año" /></Panel>

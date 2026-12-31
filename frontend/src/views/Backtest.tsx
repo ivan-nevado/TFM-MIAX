@@ -1,17 +1,21 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { CATEGORY, MULTIPLES, SECTOR_ES } from "../engine/catalog.ts";
-import { api, items, newKey, remove, save, useLoad, type Backtest, type Holding, type Meta, type Saved, type Stats } from "../lib/api.ts";
+import { api, cached, items, newKey, remove, save, useLoad, type Backtest, type Holding, type Meta, type Saved, type Stats } from "../lib/api.ts";
 import { month, num, pct, spct, usd } from "../lib/format.ts";
 import { Columns, Legend, LineChart, MonthGrid, type Series } from "../ui/charts.tsx";
 import { Loading, Panel, Problem, Range2, Seg, Stat, Tip, download, go, toast } from "../ui/parts.tsx";
 import { CostInput, EVERYTHING, Filters, countFilters, toQuery, type Universe } from "./Filters.tsx";
+import { pack, recall, remember, type PMeta } from "../lib/portfolios.ts";
+import { Compare } from "./Compare.tsx";
+import { Evidence } from "./Evidence.tsx";
+import { Simulator, type SavedPortfolio } from "./Simulator.tsx";
 import { SaveDialog } from "./Workbench.tsx";
 
 export interface Strategy {
   signal: { m2b: number; v2a: number; v2s: number }; side: "ls" | "long" | "short"; pick: "group" | "top"; quantiles: number; top: number; weighting: "equal" | "value" | "signal";
   hold: number; neutral: boolean; breakpoints: "all" | "nyse"; cost: number; from: number; to: number; universe: Universe;
 }
-const base = (meta: Meta): Strategy => ({ signal: { m2b: 1, v2a: 1, v2s: 1 }, side: "ls", pick: "group", quantiles: 5, top: 50, weighting: "equal", hold: 1, neutral: false, breakpoints: "all", cost: 0, from: meta.months[0], to: meta.months[meta.months.length - 1], universe: EVERYTHING });
+const base = (meta: Meta): Strategy => ({ signal: { m2b: 1, v2a: 1, v2s: 1 }, side: "ls", pick: "group", quantiles: 5, top: 50, weighting: "equal", hold: 1, neutral: false, breakpoints: "all", cost: 25, from: meta.months[0], to: meta.months[meta.months.length - 1], universe: EVERYTHING });
 const query = (s: Strategy) => { const { universe, pick, top, ...r } = s; return { ...r, ...(pick === "top" ? { top } : {}), ...toQuery(universe) }; };
 const SIDE = { ls: "Comprar baratas y vender caras", long: "Solo comprar baratas", short: "Solo vender caras" };
 
@@ -26,13 +30,49 @@ const PRESETS: { name: string; what: string; set: (s: Strategy) => Strategy }[] 
 export const grow = (r: (number | null)[]) => { let w = 1; return r.map((v) => (w *= 1 + (v ?? 0))); };
 const dd = (r: (number | null)[]) => { let w = 1, top = 1; return r.map((v) => { w *= 1 + (v ?? 0); top = Math.max(top, w); return w / top - 1; }); };
 
+type Tab = "simulador" | "comparar" | "evidencia" | "one" | "mix";
+const TABS: { v: Tab; t: string; what: string }[] = [
+  { v: "simulador", t: "Simulador", what: "¿Cómo habría ido tu cartera con estos modelos? Cada mes se decide solo con lo que se sabía entonces." },
+  { v: "comparar", t: "Comparar", what: "Varias carteras a la vez, en los mismos meses y con las mismas medidas." },
+  { v: "evidencia", t: "Evidencia", what: "Qué ha probado el estudio de las carteras y qué no." },
+  { v: "one", t: "Una estrategia", what: "Una estrategia a medida con el modelo de Valorar y filtros de cuentas. Es para explorar: no forma parte del estudio de carteras." },
+  { v: "mix", t: "Combinar varias", what: "Reparte el dinero entre varias de tus estrategias." },
+];
+
 export function BacktestView({ meta }: { meta: Meta }) {
-  const [tab, setTab] = useState<"one" | "mix">("one");
+  const pm = useLoad("portfolios", () => cached<PMeta>("/portfolios"));
+  const [chosen, setChosen] = useState<Tab | null>(() => TABS.find((x) => x.v === recall("vista"))?.v ?? null);
+  const saved = useLoad("strategies", items);
+  // without the private data of the simulator, the page opens where it always did
+  const tab = chosen ?? (pm.error ? "one" : "simulador"), here = TABS.find((x) => x.v === tab)!;
+  const open = (v: Tab) => { remember({ vista: v }); setChosen(v); };
+  const portfolios = (saved.data ?? []).filter((x): x is SavedPortfolio => x.kind === "cartera");
+  const head = (
+    <header className="page-head">
+      <div><h1>Backtesting</h1><p>{here.what}</p></div>
+      <div className="seg-scroll"><Seg label="Vista" value={tab} onChange={open} options={TABS} /></div>
+    </header>
+  );
+  if (tab === "evidencia") return <Evidence head={head} />;
+  if (tab === "simulador" || tab === "comparar") {
+    if (!pm.data) return <div className="split"><div className="main-col">{head}{pm.loading ? <Loading text="Preparando las carteras" /> : <Closed text={pm.error ?? ""} retry={pm.retry} onEvidence={() => open("evidencia")} />}</div></div>;
+    return tab === "simulador" ? <Simulator pm={pm.data} head={head} mine={portfolios} onSaved={saved.retry} />
+      : <Compare pm={pm.data} head={head} mine={portfolios} onOpen={(spec) => { remember({ cartera: pack({ spec, capital: 100_000 }), ver: null }); open("simulador"); }} />;
+  }
+  return <Strategies meta={meta} tab={tab} head={head} saved={saved.data ?? []} refresh={saved.retry} />;
+}
+
+const Closed = ({ text, retry, onEvidence }: { text: string; retry: () => void; onEvidence: () => void }) => (
+  <Panel title="El simulador de carteras no está disponible" note={`${text}${text.endsWith(".") ? "" : "."} Las conclusiones del estudio sí se pueden consultar.`}>
+    <div className="inline"><button type="button" className="primary" onClick={onEvidence}>Ver la evidencia</button><button type="button" className="ghost" onClick={retry}>Reintentar</button></div>
+  </Panel>
+);
+
+function Strategies({ meta, tab, head, saved, refresh }: { meta: Meta; tab: "one" | "mix"; head: ReactNode; saved: Saved[]; refresh: () => void }) {
   const [s, setS] = useState<Strategy>(() => base(meta));
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const saved = useLoad("strategies", items);
-  const mine = (saved.data ?? []).filter((x): x is Saved<Strategy> => x.kind === "estrategia");
+  const mine = saved.filter((x): x is Saved<Strategy> => x.kind === "estrategia");
   const key = JSON.stringify(query(s));
   const r = useLoad(tab === "one" ? key : null, (signal) => api<Backtest>("/backtest", { body: query(s), signal }), 260);
   const set = (p: Partial<Strategy>) => setS((o) => ({ ...o, ...p }));
@@ -46,23 +86,20 @@ export function BacktestView({ meta }: { meta: Meta }) {
         </aside>
       )}
       <div className="main-col">
-        <header className="page-head">
-          <div><h1>Backtesting</h1><p>¿Habría dado dinero hacer caso al modelo? Cada mes se forma la cartera solo con lo que se sabía entonces.</p></div>
-          <Seg label="Vista" value={tab} onChange={setTab} options={[{ v: "one", t: "Una estrategia" }, { v: "mix", t: "Combinar varias" }]} />
-        </header>
+        {head}
         {tab === "one" ? (
           <>
             <div className="presets">
               {PRESETS.map((p) => <button key={p.name} type="button" onClick={() => setS(p.set({ ...base(meta), from: s.from, to: s.to, cost: s.cost }))}><strong>{p.name}</strong><span>{p.what}</span></button>)}
             </div>
-            {mine.length > 0 && <div className="chips saved-strats"><span>Guardadas:</span>{mine.map((x) => <span key={x.key} className="chip with-x"><button type="button" onClick={() => setS({ ...base(meta), ...x.data })}>{x.name}</button><button type="button" aria-label={`Borrar ${x.name}`} onClick={() => remove(x.key).then(() => { saved.retry(); toast("Estrategia borrada"); }, (e: Error) => toast(e.message))}>×</button></span>)}</div>}
+            {mine.length > 0 && <div className="chips saved-strats"><span>Guardadas:</span>{mine.map((x) => <span key={x.key} className="chip with-x"><button type="button" onClick={() => setS({ ...base(meta), ...x.data })}>{x.name}</button><button type="button" aria-label={`Borrar ${x.name}`} onClick={() => remove(x.key).then(() => { refresh(); toast("Estrategia borrada"); }, (e: Error) => toast(e.message))}>×</button></span>)}</div>}
             {r.error && <Problem text={r.error} retry={r.retry} />}
             {!r.data && r.loading && <Loading text="Calculando la cartera" />}
             {r.data && <div className={r.loading || r.error ? "stale" : ""}><Results meta={meta} d={r.data} s={s} onSave={() => setSaving(true)} /></div>}
           </>
         ) : <Mix meta={meta} mine={mine} />}
       </div>
-      {saving && <SaveDialog name={SIDE[s.side]} onClose={() => setSaving(false)} onSave={async (name) => { await save(newKey("estrategia"), "estrategia", name, s); saved.retry(); toast("Estrategia guardada"); }} />}
+      {saving && <SaveDialog name={SIDE[s.side]} onClose={() => setSaving(false)} onSave={async (name) => { await save(newKey("estrategia"), "estrategia", name, s); refresh(); toast("Estrategia guardada"); }} />}
     </div>
   );
 }

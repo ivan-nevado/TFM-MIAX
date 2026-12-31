@@ -241,3 +241,68 @@ export function MonthGrid({ months, values }: { months: number[]; values: (numbe
     </div>
   );
 }
+
+export interface Interval { label: string; value: number; lo: number; hi: number; color?: string; note?: string; group?: string }
+/** Estimates with their confidence interval on one axis; the line at zero is "no difference". */
+export function Intervals({ rows, format, label, tag }: { rows: Interval[]; format: (v: number) => string; label: string; tag?: (r: Interval) => string }) {
+  const [ref, w] = useWidth<HTMLDivElement>();
+  const [at, setAt] = useState<number | null>(null);
+  const lo = Math.min(0, ...rows.map((r) => r.lo)), hi = Math.max(0, ...rows.map((r) => r.hi)), pad = (hi - lo) * 0.04 || 0.01;
+  const longest = Math.max(...rows.map((r) => r.label.length)) * 7.2 + 16, small = w < 480 || longest > w * 0.45, L = small ? 0 : longest, R = 64, H = small ? 46 : 32, dy = small ? 30 : H / 2;
+  const X = (v: number) => L + 6 + ((v - lo + pad) / (hi - lo + 2 * pad)) * (w - L - R - 6);
+  const ticks = niceTicks(lo - pad, hi + pad, small ? 3 : 5);
+  return (
+    <div ref={ref} className="chart">
+      {w > 0 && (
+        <svg width={w} height={rows.length * H + 26} role="img" aria-label={label} onPointerLeave={() => setAt(null)}>
+          {ticks.map((t) => <g key={t}><line x1={X(t)} x2={X(t)} y1={0} y2={rows.length * H} className={t === 0 ? "axis" : "grid"} /><text x={X(t)} y={rows.length * H + 18} textAnchor="middle" className="tick">{format(t)}</text></g>)}
+          {rows.map((r, i) => {
+            const y = i * H + dy, c = r.color ?? "var(--violet)", sure = r.lo > 0 || r.hi < 0;
+            return (
+              <g key={`${r.group ?? ""}${r.label}`} onPointerEnter={() => setAt(i)} onPointerDown={() => setAt(i)}>
+                <rect x={0} y={i * H} width={w} height={H} fill={at === i ? "var(--soft)" : "transparent"} opacity={0.7} />
+                <text x={small ? 0 : L - 12} y={small ? i * H + 15 : y + 4} textAnchor={small ? "start" : "end"} className="f-name">{r.label}</text>
+                <line x1={X(r.lo)} x2={X(r.hi)} y1={y} y2={y} stroke={c} strokeWidth={2} strokeLinecap="round" opacity={0.55} />
+                <circle cx={X(r.value)} cy={y} r={5} fill={sure ? c : "#fff"} stroke={c} strokeWidth={2} />
+                <text x={w} y={y + 4} textAnchor="end" className="value">{format(r.value)}</text>
+              </g>
+            );
+          })}
+        </svg>
+      )}
+      {at != null && rows[at] && <div className="tip" style={{ top: Math.max(0, at * H - 70), right: R + 8 }}><strong>{rows[at].label}</strong><span>Estimación<b>{format(rows[at].value)}</b></span><span>Intervalo del 95 %<b>{format(rows[at].lo)} a {format(rows[at].hi)}</b></span>{(tag?.(rows[at]) ?? rows[at].note) && <em>{tag?.(rows[at]) ?? rows[at].note}</em>}</div>}
+    </div>
+  );
+}
+
+export interface Dot { label: string; x: number; y: number; color: string; name?: string; note?: string; onPick?: () => void }
+/** One mark per portfolio on two measures. */
+export function Dots({ dots, formatX, formatY, titleX, titleY, height = 320, label }: { dots: Dot[]; formatX: (v: number) => string; formatY: (v: number) => string; titleX: string; titleY: string; height?: number; label: string }) {
+  const [ref, w] = useWidth<HTMLDivElement>();
+  const [at, setAt] = useState<number | null>(null);
+  const xs = dots.map((d) => d.x), ys = dots.map((d) => d.y);
+  const x1 = Math.max(...xs) * 1.06, lo = Math.min(0, ...ys), hi = Math.max(0, ...ys), pad = (hi - lo) * 0.08 || 0.01;
+  const left = 58, right = 14, top = 26, bottom = 42;
+  const X = (v: number) => left + (v / x1) * (w - left - right), Y = (v: number) => top + (1 - (v - lo + pad) / (hi - lo + 2 * pad)) * (height - top - bottom);
+  const near = (e: React.PointerEvent) => {
+    const b = e.currentTarget.getBoundingClientRect(), px = e.clientX - b.left, py = e.clientY - b.top;
+    let best = -1, d = 26 ** 2;
+    dots.forEach((p, i) => { const k = (X(p.x) - px) ** 2 + (Y(p.y) - py) ** 2; if (k < d) { d = k; best = i; } });
+    setAt(best < 0 ? null : best);
+  };
+  const p = at == null ? null : dots[at];
+  return (
+    <div ref={ref} className="chart" style={{ height }}>
+      {w > 0 && (
+        <svg width={w} height={height} role="img" aria-label={label} onPointerMove={near} onPointerDown={near} onPointerLeave={() => setAt(null)} onClick={() => p?.onPick?.()} style={{ cursor: p?.onPick ? "pointer" : "default", touchAction: "pan-y" }}>
+          {niceTicks(lo - pad, hi + pad, 5).map((t) => <g key={t}><line x1={left} x2={w - right} y1={Y(t)} y2={Y(t)} className={t === 0 ? "axis" : "grid"} /><text x={left - 8} y={Y(t) + 4} textAnchor="end" className="tick">{formatY(t)}</text></g>)}
+          {niceTicks(0, x1, w < 500 ? 3 : 6).map((t) => <text key={t} x={X(t)} y={height - 24} textAnchor="middle" className="tick">{formatX(t)}</text>)}
+          <text x={0} y={12} className="tick">{titleY}</text><text x={w - right} y={height - 5} textAnchor="end" className="tick">{titleX}</text>
+          {dots.map((d, i) => <circle key={i} cx={X(d.x)} cy={Y(d.y)} r={at === i ? 7 : 5} fill={d.color} stroke="#fff" strokeWidth={2} />)}
+          {dots.map((d, i) => d.name && <text key={i} x={X(d.x) + (X(d.x) > w - 150 ? -10 : 10)} y={Y(d.y) + 4} textAnchor={X(d.x) > w - 150 ? "end" : "start"} className="f-name">{d.name}</text>)}
+        </svg>
+      )}
+      {p && <div className="tip" style={{ top: Math.max(0, Y(p.y) - 40), ...(X(p.x) > w / 2 ? { right: w - X(p.x) + 14 } : { left: X(p.x) + 14 }) }}><strong>{p.label}</strong><span>{titleY}<b>{formatY(p.y)}</b></span><span>{titleX}<b>{formatX(p.x)}</b></span>{p.note && <em>{p.note}</em>}</div>}
+    </div>
+  );
+}

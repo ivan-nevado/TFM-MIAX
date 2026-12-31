@@ -60,11 +60,11 @@ export function Panel({ title, note, action, children, className = "" }: { title
 }
 
 /** Dialog on the native element: focus trap, Escape and backdrop come with it. */
-export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
   return (
-    <dialog ref={ref} onClose={onClose} onClick={(e) => { if (e.target === ref.current) ref.current.close(); }}>
+    <dialog ref={ref} className={wide ? "wide" : undefined} onClose={onClose} onClick={(e) => { if (e.target === ref.current) ref.current.close(); }}>
       <div className="dialog"><header><h2>{title}</h2><button type="button" className="icon" aria-label="Cerrar" onClick={() => ref.current?.close()}>×</button></header>{children}</div>
     </dialog>
   );
