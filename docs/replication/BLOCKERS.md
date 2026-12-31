@@ -96,7 +96,8 @@ for those rows. To unblock: extend the parser or transcribe the 17 rows by hand.
   2026-12-12). It has been left as it is: it is a stored result that the tests of the v3 engine read, and deleting it
   would not remove it from the history.
 - **Portfolio simulator of the web tool:** it shows positions, returns and contributions by firm, 25 rows at a time, to signed-in
-  users. It is closed on AWS (`Portfolios: off` in `infra/tool.yaml`) and its data are in no bucket yet. The same answer decides
-  whether it opens, and to whom (`docs/tool.md`).
+  users. Since 2026-12-31 it is on AWS for the project team only (`Portfolios: group`), with its data in the private bucket. The
+  licence is still not confirmed: if the answer is no, deploy with `PORTFOLIOS=off` and delete `app/v1/portfolios/`. The same
+  answer covers Valorar and Explorar, which show data by firm to anyone who registers (`docs/tool.md`).
 - **To unblock:** check the terms with the LSEG contact of the university, then either publish the new series or decide
   together what to do with the old one.

@@ -34,9 +34,11 @@ https://d13igx7xdgs5.cloudfront.net (anyone can register with an e-mail address)
 - **Licensed data.** Registration is open to any confirmed e-mail address (`AllowAdminCreateUserOnly` in `infra/tool.yaml`
   closes it again); every API call needs a valid token; responses are aggregates, one page of 25 firms
   or one firm. The static files hold no data.
-- **The simulator is closed on AWS.** It shows positions and returns by firm, so `Portfolios` in `infra/tool.yaml` is `off` until
-  the licence is confirmed (`docs/replication/BLOCKERS.md`, section 8). `group` opens it to the Cognito group `portfolios`, `on`
-  to every signed-in user. While closed the API answers 403; the catalogue, with the published figures, and the evidence stay open.
+- **The simulator is only for the project team.** It shows positions and returns by firm, and the licence is not confirmed
+  (`docs/replication/BLOCKERS.md`, section 8). `Portfolios` in `infra/tool.yaml` is `group` on AWS: only the Cognito group
+  `portfolios` can open it. `off` closes it to everyone and `on` opens it to every signed-in user. Without permission the API
+  answers 403; the catalogue, with the published figures, and the evidence stay open. Its data are in the private bucket, under
+  `app/v1/portfolios/`. The Lambda has 3,008 MB for it and is paid per use.
 
 ## Things to know
 
@@ -121,7 +123,12 @@ aws cloudformation delete-stack --stack-name relval-tool            # removes it
 ```
 
 For the simulator, also `python -m relval.serving.portfolios <folder>` (about two minutes, reads the stored predictions), upload the
-folder to `<bucket>/app/v1/portfolios/` and deploy with `PORTFOLIOS=group` or `on`. Only after the licence is confirmed.
+folder to `<bucket>/app/v1/portfolios/` and deploy. A deployment keeps who may use the simulator unless `PORTFOLIOS` is given.
+To give access to a member of the team, who then signs out and in again:
+
+```bash
+aws cognito-idp admin-add-user-to-group --user-pool-id <UserPoolId> --username <e-mail> --group-name portfolios
+```
 
 Local, without sign-in and without AWS, from the predictions and boosters on this machine (nothing is trained):
 
