@@ -1,0 +1,5 @@
+side,losers_below,premium_pct_month,extra_weight_in_losers_pct,monthly_failure_rate_that_cancels_pct
+long,-0.5,0.1618,3.1557,5.127
+long - short,-0.5,0.2143,2.4159,8.8726
+long,-0.8,0.1618,0.7997,20.2328
+long - short,-0.8,0.2143,0.6721,31.8927

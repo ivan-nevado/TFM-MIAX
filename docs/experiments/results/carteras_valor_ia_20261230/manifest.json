@@ -1,0 +1,18 @@
+{
+  "specification": "docs/experiments/carteras_valor_ia_especificacion_20261230.md",
+  "commit": "03f4e3dda8d27ee80a064b831d93b227f619f7a3",
+  "specification_committed": "03f4e3d 2026-12-30T21:05:08+01:00",
+  "sha256_specification": "e406638552bd16596ce7c509adb43d85fa885937244040fdc1bf48750734b3dd",
+  "tests": {
+    "I": 8,
+    "II": 14,
+    "III": 4
+  },
+  "tests_v3_total": 60,
+  "causality": {
+    "cut": "2005-01-31",
+    "max_abs_weight_change": 0.0
+  },
+  "firm_months_scored_by_every_signal": 387436,
+  "holding_months": 359
+}

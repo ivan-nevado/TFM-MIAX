@@ -11,10 +11,12 @@ multiple from its financial statements, sector and (later) LLM-based qualitative
 
 | Path | What |
 |---|---|
-| `ml/` | Package `relval`: data adapters, panel, the 97 inputs, models, evaluation, SHAP, peer weights, reports |
+| `ml/` | Package `relval`: data adapters, panel, the 97 inputs, models, evaluation, SHAP, peer weights, portfolios, reports |
 | `backend/` | Read-only API over the replication outputs |
 | `frontend/` | Replication dashboard and firm explorer |
 | `terraform/` | AWS modules and `dev` / `prod` environments (`dev` partly applied, see `PROGRESS.md`) |
+| `docs/experiments/README.md` | Every extension: experiments E1–E9, portfolios (families A–G) and their results |
+| `docs/REPRODUCE.md` | How to repeat everything, also on another panel or with delisted firms |
 | `docs/replication/` | `REPLICATION_REPORT.md`, `PROGRESS.md`, `DECISIONS.md`, `DEVIATIONS.md`, `BLOCKERS.md`, `paper_targets/` |
 | `docs/paper/` | The paper and the team's plan |
 | `docs/adr/` | Architecture decision records |

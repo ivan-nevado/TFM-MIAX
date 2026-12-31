@@ -1,0 +1,4 @@
+multiple,firm_months,max_abs_yhat_minus_base_minus_shap,base_sd_within_month,corr_gap_gbm_vs_ensemble,same_sign_in_D_positions_pct
+lnm2b,387436,0.0,0.018183,0.948236,92.951587
+lnv2a,387436,0.0,0.019699,0.937656,92.943233
+lnv2s,387436,1e-06,0.022664,0.92885,91.613862

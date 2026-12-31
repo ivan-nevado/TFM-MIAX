@@ -1,0 +1,27 @@
+# Portfolios v3 (docs/experiments/carteras_v3_especificacion_20261230.md). Fixed before any result.
+data_config: replication.yaml
+formation: ["1990-01-31", "2019-11-30"]
+last_date: "2019-12-31"          # nothing dated later may be read
+seeds: [20230301, 20230302, 20230303, 20230304, 20230305]
+targets: [lnm2b, lnv2a, lnv2s]
+models:
+  GBM paper (L2): {config: replication.yaml, prefix: ML_}
+  GBM L1: {config: experiments/e1_l1_5s.yaml, prefix: ML_}
+  Random forest: {config: experiments/e4_rf_5s.yaml, prefix: RF_}
+  CatBoost: {config: experiments/e6_catboost_5s.yaml, prefix: CB_}
+  GBM tuned (M6a): {config: experiments/e6_gbm_tuned_5s.yaml, prefix: ML_}
+  GBM + LASSO: {config: experiments/e5_gbm_lasso_val_5s.yaml, prefix: GBMLASSO_}
+ensembles:
+  four: [GBM paper (L2), GBM L1, Random forest, CatBoost]   # main: settings not searched on our data
+  six: [GBM paper (L2), GBM L1, Random forest, CatBoost, GBM tuned (M6a), GBM + LASSO]  # not point in time
+rules:
+  jump_factor: 2.0        # market value against return of month t
+  extreme_ret: 3.0        # above this a return needs the market value to confirm it
+  grace_months: 3
+  ew_floor: 0.20
+  cap: 0.05
+  exposure_band: 0.05
+  recheck_months: 12
+  confidence_drop: 0.3333333333
+cost_bp: 25
+nw_lags: 3

@@ -92,6 +92,24 @@ relval portfolios --period <source> --catalog main,exploratory \
   - If the returns are re-downloaded later, point `returns_supplement` to a parquet or csv file with columns `id`, `date`, `ret`, where `ret` is in decimals.
   - The supplement only fills months that the market table lacks, before every treatment, so no other change is needed.
 
+### Portfolios v3 (families A–G)
+
+Separate from the frozen package. Needs the predictions of the six five-seed models and, for `--part shap`, the SHAP
+files of the replication (`data/artifacts/replication/shap/`). `relval external` also downloads the short-term reversal
+factor. Each command takes one to two minutes and writes to a **new** folder:
+
+```bash
+python -m relval.portfolios_v3.run         --out <v3>              # 34 tests, policies, robustness
+python -m relval.portfolios_v3.incremental --out <ai> --v3 <v3>    # AI against Traditional Value, 26 tests
+python -m relval.portfolios_v3.analysis --part table --out <analysis> --v3 <v3> --ai <ai> --catalog <design snapshot>
+python -m relval.portfolios_v3.analysis --part ensemble|confidence|weights|shap --out <analysis>
+```
+
+- Without `--v3`, `--ai` and `--catalog` they read the published folders of 2026-12-30 and the frozen snapshot.
+- `incremental` refuses to run with uncommitted code or specification.
+- `--part table` reads `returns_monthly_seedmean.parquet` of the design snapshot, which is not versioned: run `relval portfolios --period design` first on a fresh clone.
+- Rules and tests are in the two `docs/experiments/carteras_*_especificacion_20261230.md` files. Do not edit them.
+
 ## 5. The same steps on AWS Batch
 
 `scripts/batch_entrypoint.sh <stage> <group> <first_year> <chunk> <config>` runs one stage per job.
@@ -106,6 +124,24 @@ relval portfolios --period <source> --catalog main,exploratory \
 
 - Code changes need a new image. The build and push commands are in `docs/experiments/README.md` (section on the training image). Commit the code first, so the commit baked into the image exists.
 - Download the predictions to `data/predictions/` and run the portfolios locally. They take minutes.
+
+## 6. Adding the delisted firms
+
+The rules, models and the 60 tests of v3 stay as they are; only the universe changes. Nothing after 2019-12 is read.
+
+**Decide and commit first, before computing any return:**
+
+1. **Last return of a delisted firm.** Use the delisting return if the vendor gives it, stored as the `ret` of the delisting month. If not, fix the replacement by reason of delisting (Shumway's −30% for failures is the usual choice; the acquisition price for mergers) and a 0% / −30% sensitivity.
+2. **A firm that disappears in v3.** Today a missing return of t+1 earns the market return and the position is closed after three months. That is harmless with survivors, but **with delisted firms it would hide their losses**. With rule 1 the loss enters as a return; the position must then close in the delisting month. This changes the engine: write a dated specification and a test for it.
+3. **Duplicates.** One id per firm, and no firm in both the listed and the delisted files. Units differ between those files (`DECISIONS.md`, B2 and B3).
+
+**Then, in a new root** (section 0, second setup), so nothing published is overwritten:
+
+1. Clone, set `RELVAL_ROOT`, copy the raw files, and run section 1. Check firms per month against the current panel (514 in 1990, 1,956 in 2019) and how many leave during 1990–2019.
+2. Retrain the models of section 2 (this needs the team's OK: AWS cost).
+3. `relval portfolios --period design --out <new snapshot>`, then a new documented freeze.
+4. `python -m relval.portfolios_v3.run --out <v3> --new-panel` (the option skips the comparison with the stored 2026-12-12 returns, which belong to the old universe), then `incremental` and `analysis` as in section 4.
+5. Publish **before and after** for the 60 tests, whatever the result. Look first at what survivorship can move most: EW, small firms, weight resets, high-doubt firms, and AI against Traditional Value.
 
 ## What the portfolio code depends on
 

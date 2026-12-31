@@ -1,0 +1,46 @@
+{
+  "specification": "docs/experiments/carteras_v3_especificacion_20261230.md",
+  "checks": {
+    "frozen": {
+      "series": 12,
+      "max_abs_diff_monthly_return": 4.999341291465897e-07,
+      "by_series": {
+        "GBM paper (L2)|ML_lnm2b|20230301|ew": 4.998292740601706e-07,
+        "GBM paper (L2)|ML_lnm2b|20230301|vw": 4.988972537525486e-07,
+        "GBM paper (L2)|ML_lnv2a|20230301|ew": 4.982721630783504e-07,
+        "GBM paper (L2)|ML_lnv2a|20230301|vw": 4.976985082567886e-07,
+        "GBM paper (L2)|ML_lnv2s|20230301|ew": 4.991157327638093e-07,
+        "GBM paper (L2)|ML_lnv2s|20230301|vw": 4.964931155787555e-07,
+        "CatBoost|CB_lnm2b|20230301|ew": 4.999341291465897e-07,
+        "CatBoost|CB_lnm2b|20230301|vw": 4.938020503487267e-07,
+        "CatBoost|CB_lnv2a|20230301|ew": 4.974623244013293e-07,
+        "CatBoost|CB_lnv2a|20230301|vw": 4.965883886121417e-07,
+        "CatBoost|CB_lnv2s|20230301|ew": 4.996661758759069e-07,
+        "CatBoost|CB_lnv2s|20230301|vw": 4.999135581121306e-07
+      }
+    },
+    "causality": {
+      "cut": "2005-01-31",
+      "max_abs_weight_change": 0.0
+    },
+    "market": {
+      "returns_above_extreme": 26,
+      "of_them_not_confirmed": 6
+    }
+  },
+  "tests": {
+    "mecanismos": 10,
+    "principal": 6,
+    "secundaria": 18
+  },
+  "holding_months": 359,
+  "firms": 2204,
+  "sha256": {
+    "spec.yaml": "853fd907e183e8c6a13efa132d3a6c9e1a4a5158b9b7b4061057849d8bdc18e4",
+    "carteras_v3_especificacion_20261230.md": "6dcec4c0b83b3cfb7d29d5af1c0326ce1dcc04554609fde61d925e24b5e663cd",
+    "__init__.py": "cb8a3fd07d8e23656f66f0d96b49ad8561f5748c1335da3ba5e2305a0bb89ae8",
+    "data.py": "23c0ca74d33785c974ad2a3dd2a049b087bb916b035acbeef41840edcafa154e",
+    "engine.py": "796f69229d59c6a645ccea7ab460ed55e6ba54c926703b3d207fa31eaea7b162",
+    "run.py": "15f312477c5a397720067abce15e4090f4eabd56265f42a4074313c4f7ff174e"
+  }
+}
