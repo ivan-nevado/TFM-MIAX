@@ -5,3 +5,4 @@
 *.png binary
 *.zip binary
 *.parquet binary
+*.bin binary
