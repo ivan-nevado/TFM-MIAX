@@ -706,6 +706,7 @@ find most reasonable; *hypothesis* = not tested, or not testable yet.
 | `ml/configs/portfolios_v3/spec.yaml`, `ml/src/relval/portfolios_v3/` | Parameters and code: `run.py` (v3), `incremental.py` (AI against Traditional Value), `analysis.py` (tables below) |
 | `results/carteras_v3_20261230/` | The 34 tests, policies, robustness, decades |
 | `results/carteras_valor_ia_20261230/` | The 26 tests of AI against Traditional Value |
+| `results/carteras_v3_catalogo_20261231/` | Catalogue of the web, from `scripts/gen_catalog_metrics.py`: `metricas.csv` (return, risk, costs and alpha of the 124 v3 portfolios), `referencias.csv` (against their benchmarks), `sin_duplicadas.csv` (without the companies that are twice) |
 | `results/carteras_v3_analisis_20261230/` | `tabla_consolidada.csv` (786 portfolios, gross and net, with their role), `contrastes_60.csv`, and the ensemble, confidence, weight and SHAP tables |
 
 #### Rules
@@ -730,6 +731,22 @@ dear one. **The policy codes are not the family letters.**
 | Valuation, yearly review (D12) | Same, and every 12 months it must be in the quintile | Drift within limits |
 | Valuation, confidence filter (DK) | Same as D; does not buy the third with most model disagreement | Drift within limits |
 | Auxiliary (A_N, D_R) | Monthly with D's number of firms; D with monthly resets | Reset. They only separate mechanisms |
+
+#### Companies that are twice
+
+Found on 2026-12-31 while checking identifiers. The LSEG download has four companies under two codes with the same prices, and
+both copies count in the v3 portfolios (each can take a position):
+
+| Company | Codes | Months in common |
+|---|---|---|
+| LiveRamp | `RAMP.N`, `RAMP.N^K26` | 356 |
+| MGP Ingredients | `MGPI.OQ`, `CASK.OQ` | 325 |
+| CBIZ | `CBZ.N`, `CBZ.N^K26` | 217 |
+| Supernus | `SUPN.OQ`, `SUPN.OQ^K26` | 12. The accounts under `SUPN.OQ` are not the company's |
+
+Effect of leaving one copy of each out of the 124 portfolios, with the stored predictions: at most 0.19 points a year of alpha,
+0.16 of annualised return, 0.015 of Sharpe and 0.16 of t. None crosses |t| = 1.96. The published figures are not changed. The
+models were trained with both copies, and that is not measured. Remove them when the panel is rebuilt with the delisted firms.
 
 #### Status by family
 

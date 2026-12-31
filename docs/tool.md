@@ -7,8 +7,8 @@ https://d13igx7xdgs5.cloudfront.net (anyone can register with an e-mail address)
 | Valorar | Values a firm of the base in any month, a company listed today with its last 10-K (SEC), or typed / pasted accounts. Shows the multiple, its usual error, the exact split over the 97 inputs, lets the user move any input, account or business decision and see the answer at once, and finds the smallest set of decisions that would take the model to a given value |
 | Explorar | Ranks every firm of a month by how cheap the model sees it, with filters |
 | Mercado | How often, how much and why multiples change: for the whole market and by sector, industry, size, profitability, growth and debt |
-| Carteras → Catálogo | The seven families A–G, told apart as strategies, management policies and complementary analyses, and the 124 portfolios of the study. Each opens in one click with its exact rules; up to six go to the comparison. The 660 earlier specifications are listed as results only. Published aggregates, so it is open to everyone |
-| Carteras → Simulador | One portfolio of the study, or a variant of it: capital, absolute return, excess return and alpha apart, why it ends above or below the market, benchmarks, risk, factors and costs |
+| Carteras → Catálogo | The seven families A–G, told apart as strategies, management policies and complementary analyses, and the 124 portfolios of the study. Each family shows first its reference strategies, chosen by the role the study gave them and never by result; the rest are in a table with filters and optional columns (absolute return and risk, benchmark, alpha and significance, costs). Each opens in one click in the simulator, composition, trades or comparison. The 660 earlier specifications are in a folded archive, as results only. Published aggregates, so it is open to everyone |
+| Carteras → Simulador | One portfolio of the study, or a variant of it: capital, absolute return, excess return and alpha apart, exposure and financing, where each dollar comes from, why it ends above or below the market, benchmarks, risk, long and short sides apart, factors and costs |
 | Carteras → Composición | The firms: first and last portfolio of the period, who stayed, entered and left, a timeline of each one, the exact portfolio of any month (weight, dollars, observed and estimated multiple, agreement between models, contribution, reason), sectors, and the SHAP of the paper's GBM. Any firm opens in Valorar in that month |
 | Carteras → Operaciones | Every trade with the rule behind it, and complete investments from purchase to sale |
 | Carteras → Comparador | Up to six portfolios over the same months: capital, return, risk, falls, alpha, costs and turnover over time, measures, differences with an interval, decades, correlation |
@@ -70,8 +70,25 @@ https://d13igx7xdgs5.cloudfront.net (anyone can register with an e-mail address)
   universe (equal or value weights, as the portfolio), the same rules without AI and the market. "Mercado EE. UU. (Fama-French)" is
   Mkt-RF + RF (CRSP, NYSE, AMEX and NASDAQ, value weights, dividends), not the S&P 500. Universe and factors pay no costs. Why
   long-short ends below the market: `docs/experiments/README.md`.
-- Consensus is how many models see the firm cheap (or dear) by themselves in most multiples. Confidence is the third of
-  disagreement between models that family F uses. Neither is a probability of being right.
+- Exposure, over the capital of each month: gross = long + short, net = long − short, cash = 1 − net. Long-short holds about 100% on
+  each side and all the capital in T-bills. Assumed: cash earns and debt pays the 1-month bill, every share can be borrowed at no
+  fee and is never recalled, no margin calls. A real account would earn less.
+- Zero net exposure is equal money on both sides, not market neutrality. The page gives the market beta of the period with its t
+  (one factor, Newey-West with 3 lags) and never calls a portfolio neutral.
+- Consensus is how many of the chosen models, each by itself, see the firm cheap (or dear) in most of the chosen multiples (2 of 3;
+  both of 2). It decides no trade. Agreement between models comes from the standard deviation of their log multiples: percentile of
+  the month by multiple, mean over the multiples, percentile again. The page cuts it in thirds; 2/3 is the limit of the study's
+  filter (DK), 1/3 only a label. Neither is a probability of being right.
+- "Diferencia de valoración" is the estimated multiple against the observed one that month. It is relative to the other firms and
+  has no horizon: not a forecast of return.
+- Not strictly point-in-time. Prices are of the day and accounts lag three months, but they are the restated ones, almost every firm
+  is a survivor, each month's model learns from the firms of that same month, and two models were configured on the whole period.
+- Names, tickers and sectors are today's; the source keeps no history of them. A position is identified by its LSEG code (in the
+  exports). Tickers of retired codes are read from the code and marked "retirada". Four companies are in the source under two codes,
+  both count and the page marks them "duplicada": see `docs/experiments/README.md`, "Companies that are twice".
+- What reconciles, checked by `backend/tests/test_portfolios.py`: capital = start + bills + long + short − costs; the sum of the
+  contributions by firm, plus the cost of the firms sold in the first month of a stretch, = the excess return of the portfolio;
+  trades = turnover = costs; long side + short side = total, for mean, alpha and beta. Volatility, Sharpe and drawdown do not add up.
 - "Cartera del estudio" appears only with exactly the rules, costs and months of the study;
   anything else is "Simulación tuya", with the list of what changes and its significance marked as exploratory.
 - Contributions by firm are after costs, except in the portfolio of one month (weight × return).
@@ -85,6 +102,8 @@ https://d13igx7xdgs5.cloudfront.net (anyone can register with an e-mail address)
 ## Commands
 
 ```bash
+PYTHONPATH="backend;ml/src" python scripts/gen_catalog_metrics.py   # figures of the catalogue, from the local simulator folder
+python scripts/gen_study_data.py                                   # frontend/src/views/portfolioData.ts
 export AWS_PROFILE=... AWS_DEFAULT_REGION=eu-west-1
 python -m relval.serving.export   s3://<artifacts bucket>/app/v1   # refits the 5,400 models; resumes; ~2 h on 6 cores
 python -m relval.serving.assemble s3://<artifacts bucket>/app/v1
