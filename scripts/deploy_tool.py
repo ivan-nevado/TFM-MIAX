@@ -3,8 +3,10 @@
     python scripts/deploy_tool.py            needs AWS_PROFILE and AWS_DEFAULT_REGION, and `vite build`
     python scripts/deploy_tool.py invite someone@example.com
 
-The Lambda package is numpy's Linux wheel plus backend/tool, joined without unpacking anything. The
-data are not deployed here: `relval.serving.export` and `relval.serving.assemble` write them."""
+The Lambda package is the Linux wheels of WHEELS, backend/tool and the modules of the v3 portfolio engine,
+joined without unpacking anything. The data are not deployed here: `relval.serving.export`,
+`relval.serving.assemble` and `relval.serving.portfolios` write them. The portfolio simulator stays closed
+unless PORTFOLIOS is set to `group` or `on`, which needs the licence of the data to be confirmed."""
 
 from __future__ import annotations
 
@@ -23,7 +25,10 @@ import boto3
 ROOT = Path(__file__).resolve().parents[1]
 STACK = os.environ.get("TOOL_STACK", "relval-tool")
 BUCKET = os.environ.get("ARTIFACTS_BUCKET", "relval-dev-artifacts-364694604800")
-NUMPY = "2.1.3"
+WHEELS = {"numpy": "2.1.3", "pandas": "2.2.3", "python-dateutil": "2.9.0.post0", "six": "1.17.0", "pytz": "2024.2", "tzdata": "2024.2"}  # fmt: skip
+# the engine of the study runs in the Lambda as it is; these are the modules it imports
+ENGINE = ("__init__", "portfolios_v3/__init__", "portfolios_v3/data", "portfolios_v3/engine", "portfolios_v3/interactive",
+          "evaluation/__init__", "evaluation/portfolios", "targets/__init__", "targets/multiples")  # fmt: skip
 
 cf, s3 = boto3.client("cloudformation"), boto3.client("s3")
 
@@ -34,31 +39,49 @@ def outputs() -> dict:
     }
 
 
+def sources() -> dict[str, Path]:
+    """Our own files, by their path in the package."""
+    src = ROOT / "ml" / "src" / "relval"
+    out = {f"tool/{p.name}": p for p in sorted((ROOT / "backend" / "tool").glob("*.py"))}
+    return out | {f"relval/{m}.py": src / f"{m}.py" for m in ENGINE}
+
+
+def wheel(name: str, version: str) -> bytes:
+    index = json.load(urllib.request.urlopen(f"https://pypi.org/pypi/{name}/{version}/json"))
+    fits = lambda f: f.endswith("none-any.whl") or ("cp312-cp312-manylinux" in f and "x86_64" in f)  # noqa: E731
+    found = next(u for u in index["urls"] if fits(u["filename"]))
+    raw = urllib.request.urlopen(found["url"]).read()
+    if hashlib.sha256(raw).hexdigest() != found["digests"]["sha256"]:
+        raise SystemExit(f"the wheel of {name} does not match its published hash")
+    return raw
+
+
 def package() -> str:
     """Upload the Lambda zip if this exact content is not there yet; returns its key."""
-    code = sorted((ROOT / "backend" / "tool").glob("*.py"))
-    key = f"code/tool-{hashlib.sha256(NUMPY.encode() + b''.join(p.read_bytes() for p in code)).hexdigest()[:16]}.zip"
+    code = sources()
+    seal = json.dumps(WHEELS).encode() + b"".join(n.encode() + p.read_bytes() for n, p in code.items())
+    key = f"code/tool-{hashlib.sha256(seal).hexdigest()[:16]}.zip"
     if s3.list_objects_v2(Bucket=BUCKET, Prefix=key).get("KeyCount"):
         return key
-    index = json.load(urllib.request.urlopen(f"https://pypi.org/pypi/numpy/{NUMPY}/json"))
-    wheel = next(
-        u for u in index["urls"] if "cp312-cp312-manylinux" in u["filename"] and "x86_64" in u["filename"]
-    )
-    raw = urllib.request.urlopen(wheel["url"]).read()
-    if hashlib.sha256(raw).hexdigest() != wheel["digests"]["sha256"]:
-        raise SystemExit("numpy's wheel does not match its published hash")
+    out = build(code)
+    s3.put_object(Bucket=BUCKET, Key=key, Body=out)
+    print("package", key, round(len(out) / 1e6, 1), "MB")
+    return key
+
+
+def build(code: dict[str, Path]) -> bytes:
     out = io.BytesIO()
-    with zipfile.ZipFile(io.BytesIO(raw)) as src, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
-        for item in src.infolist():
-            if "/tests/" not in item.filename:
-                dst.writestr(item, src.read(item))
-        for p in code:
-            info = zipfile.ZipInfo(f"tool/{p.name}", (2026, 1, 1, 0, 0, 0))
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
+        for name, version in WHEELS.items():
+            with zipfile.ZipFile(io.BytesIO(wheel(name, version))) as src:
+                for item in src.infolist():
+                    if "/tests/" not in item.filename:
+                        dst.writestr(item, src.read(item))
+        for name, p in code.items():
+            info = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))
             info.external_attr = 0o644 << 16
             dst.writestr(info, p.read_bytes())
-    s3.put_object(Bucket=BUCKET, Key=key, Body=out.getvalue())
-    print("package", key, round(len(out.getvalue()) / 1e6, 1), "MB")
-    return key
+    return out.getvalue()
 
 
 def stack(params: dict) -> dict:
@@ -111,6 +134,7 @@ def main() -> None:
         "ArtifactsBucket": BUCKET,
         "CodeKey": package(),
         "SecContact": os.environ.get("SEC_CONTACT", ""),
+        "Portfolios": os.environ.get("PORTFOLIOS", "off"),
     }
     try:
         params["SiteUrl"] = outputs()["Url"]
