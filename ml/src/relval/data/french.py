@@ -17,6 +17,7 @@ FILES = {
     "ff3": "F-F_Research_Data_Factors_CSV.zip",
     "ff5": "F-F_Research_Data_5_Factors_2x3_CSV.zip",
     "mom": "F-F_Momentum_Factor_CSV.zip",
+    "strev": "F-F_ST_Reversal_Factor_CSV.zip",  # portfolios v3, robustness only
     "sic49": "Siccodes49.zip",
     "sic12": "Siccodes12.zip",
 }

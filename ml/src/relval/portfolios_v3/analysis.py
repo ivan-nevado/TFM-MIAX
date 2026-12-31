@@ -104,65 +104,6 @@ def frozen_family(r) -> str:
     return "A"
 
 
-def readable(t: pd.DataFrame) -> str:
-    """The table as Markdown: every v3 portfolio and the frozen ones with the main treatment, without the
-    splits by sector (they are in the CSV)."""
-
-    def num(x, d=2):
-        return "–" if pd.isna(x) else f"{x:.{d}f}".replace("-", "−").replace(".", ",")
-
-    old = t["source"].str.startswith("congelada")
-    core = t["role"].str.contains("gestión")
-    blocks = [
-        ("Núcleo: IA (señal principal)", core & (t["signal"] == "IA, 4 modelos")),
-        ("Núcleo: Traditional Value (benchmark financiero)", core & (t["signal"] == "Traditional Value")),
-        (
-            "Núcleo: ML Value original, GBM del paper (referencia académica)",
-            core & (t["signal"] == "GBM del paper"),
-        ),
-        ("Otras carteras v3: cuatro modelos", ~core & (t["signal"] == "IA, 4 modelos")),
-        ("Otras carteras v3: Traditional Value", ~core & (t["signal"] == "Traditional Value")),
-        ("Carteras v3: seis modelos (no causal)", t["signal"] == "IA, 6 modelos (no causal)"),
-        ("Referencia: todas las empresas elegibles, sin costes", t["family"] == "referencia"),
-    ]
-    main = old & (t["missing_returns"] == "gapfill") & ~t["portfolio"].str.startswith("by sector")
-    for f in ("A", "B (referencias del paper)", "C", "D", "E"):
-        blocks.append((f"Catálogo congelado: familia {f}", main & (t["family"] == f)))
-    out = [
-        "# Tabla consolidada de carteras (1990-2019, preliminar)",
-        "",
-        "Generada por `relval.portfolios_v3.analysis --part table`; no editar a mano. Exceso mensual en %, alfa FF6 en % mensual, "
-        "Newey-West 3 retardos. Neto = 25 pb por dólar negociado, sin coste de préstamo. Rotación = dólares negociados al mes por "
-        "dólar de capital. Los t no están corregidos por pruebas múltiples: las p corregidas están en "
-        "[`contrastes_60.csv`](contrastes_60.csv). "
-        f"Las {len(t)} filas, con el papel de cada cartera, volatilidad, p, ratio de información y betas, "
-        "están en [`tabla_consolidada.csv`](tabla_consolidada.csv).",
-    ]
-    head = ["Fam.", "Cartera", "Señal", "Múltiplo", "Pesos", "Lados", "Media bruta", "Sharpe br.", "Alfa bruto", "t", "Media neta",
-            "Sharpe neto", "Alfa neto", "t", "Caída máx. neta", "Rotación", "N largos", "N cortos"]  # fmt: skip
-    for title, sel in blocks:
-        out += ["", f"## {title}", "", "| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
-        for _, r in t[sel].iterrows():
-            text = [
-                r["family"].split(" ")[0],
-                r["portfolio"],
-                r["signal"],
-                r["multiple"],
-                r["weighting"].upper(),
-                r["legs"],
-            ]
-            vals = [num(r[c]) for c in ("gross_mean", "gross_sharpe", "gross_alpha", "gross_alpha_t", "net_mean", "net_sharpe",
-                                        "net_alpha", "net_alpha_t")]  # fmt: skip
-            vals += [
-                num(r["net_max_drawdown"], 0),
-                num(r["turnover"]),
-                num(r["n_long"], 0),
-                num(r["n_short"], 0),
-            ]
-            out.append("| " + " | ".join(["–" if pd.isna(x) else str(x) for x in text] + vals) + " |")
-    return "\n".join(out) + "\n"
-
-
 def part_table(inp: Inputs, out: Path) -> None:
     m, F = inp.market, inp.factors
     sig = {"four": inp.ensemble("four"), "six": inp.ensemble("six"), "tv": inp.traditional()}
@@ -253,20 +194,13 @@ def part_table(inp: Inputs, out: Path) -> None:
     if not np.allclose(new, ref, rtol=6e-6, atol=1e-7):  # the frozen files keep six significant digits
         raise AssertionError("frozen alphas not reproduced")
     t.round(5).to_csv(out / "tabla_consolidada.csv", index=False)
-    (out / "tabla_consolidada.md").write_text(readable(t), encoding="utf-8", newline="\n")
 
-    # contrasts added to the approved protocol: effect on the Benjamini-Hochberg family
+    # the 60 tests in one file, with what the four added to the approved protocol change
     c = pd.read_csv(V3 / "contrastes.csv")
-    s = c[c["family"] == "secundaria"].copy()
-    s["added"] = s["test"].isin(["Q - A", "DK - D"])
-    s["q_18"] = adjust(s["alpha_p"], "bh")
-    s["q_14_original"] = adjust(s["alpha_p"].where(~s["added"]), "bh")
-    s["p_holm_34_all_tests"] = adjust(c["alpha_p"], "holm").loc[s.index]
-    s[["test", "weighting", "added", "alpha", "alpha_t", "alpha_p", "q_14_original", "q_18", "p_holm_34_all_tests"]].round(5).to_csv(
-        out / "contrastes_anadidos.csv", index=False)  # fmt: skip
+    c["added"] = c["test"].isin(["Q - A", "DK - D"])
+    second = (c["family"] == "secundaria") & ~c["added"]
+    c.loc[second, "q_without_added"] = adjust(c.loc[second, "alpha_p"], "bh")
     c["p_holm_34"] = adjust(c["alpha_p"], "holm")
-    c[["family", "test", "weighting", "alpha", "alpha_t", "alpha_p", "p_adjusted", "p_holm_34"]].round(5).to_csv(
-        out / "contrastes_34_en_una_familia.csv", index=False)  # fmt: skip
     new = pd.read_csv(AI / "contrastes.csv")
     new["test"] = (
         np.where(new["family"] == "III", "combinar multiplos: ", "IA - TV: ")
@@ -276,8 +210,8 @@ def part_table(inp: Inputs, out: Path) -> None:
     )
     every = pd.concat([c.assign(block="v3 (34)"), new.assign(block="valor de la IA (26)")], ignore_index=True)
     every["p_holm_60"] = adjust(every["alpha_p"], "holm")
-    every[["block", "family", "test", "weighting", "alpha", "alpha_t", "alpha_p", "p_adjusted", "p_holm_60"]].round(5).to_csv(
-        out / "contrastes_60.csv", index=False)  # fmt: skip
+    every[["block", "family", "test", "weighting", "added", "alpha", "alpha_t", "alpha_p", "p_adjusted", "q_without_added", "p_holm_34",
+           "p_holm_60"]].round(5).to_csv(out / "contrastes_60.csv", index=False)  # fmt: skip
 
 
 # ---- ensemble ------------------------------------------------------------------------------------
@@ -883,7 +817,11 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--part", choices=PARTS, required=True)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--v3", type=Path, default=V3, help="folder written by portfolios_v3.run")
+    ap.add_argument("--ai", type=Path, default=AI, help="folder written by portfolios_v3.incremental")
+    ap.add_argument("--catalog", type=Path, default=FROZEN, help="design snapshot of relval portfolios")
     a = ap.parse_args()
+    V3, AI, FROZEN = a.v3, a.ai, a.catalog
     spec = yaml.safe_load(SPEC.read_text(encoding="utf-8"))
     if a.part != "table":  # the two models chosen with the whole period are only needed for the table
         spec["models"] = {k: v for k, v in spec["models"].items() if k in spec["ensembles"]["four"]}

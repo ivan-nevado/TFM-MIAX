@@ -51,9 +51,7 @@ class Inputs:
         self.fund = {c: data.to_matrix(p, c, self.formation, self.ids) for c in ("M", "B", "A", "S", "D")}
         self.y = [data.to_matrix(p, t, self.formation, self.ids) for t in self.targets]
         fac = french.load_factors(cfg.path("external"))
-        rev = french._monthly_block(
-            french._read_zip_text(cfg.path("external") / "F-F_ST_Reversal_Factor_CSV.zip")
-        )
+        rev = french._monthly_block(french._read_zip_text(cfg.path("external") / french.FILES["strev"]))
         rev.columns = ["date", "strev"]
         self.factors = fac.merge(rev, on="date", how="left")
         self.factors = self.factors[self.factors["date"] <= last].reset_index(drop=True)
@@ -232,7 +230,7 @@ def causality_check(
     return {"cut": str(m.formation[cut].date()), "max_abs_weight_change": worst}
 
 
-def main(out: Path, diagnostics_only: bool = False) -> None:
+def main(out: Path, diagnostics_only: bool = False, new_panel: bool = False) -> None:
     root = Path(__file__).resolve().parents[4]
     spec_file = root / "ml/configs/portfolios_v3/spec.yaml"
     spec = yaml.safe_load(spec_file.read_text(encoding="utf-8"))
@@ -244,15 +242,13 @@ def main(out: Path, diagnostics_only: bool = False) -> None:
     sig = {"four": inp.ensemble("four"), "six": inp.ensemble("six"), "tv": inp.traditional()}
 
     checks = {
-        "frozen": frozen_check(inp, root),
+        "frozen": None if new_panel else frozen_check(inp, root),
         "causality": causality_check(inp, sig["four"]),
         "market": m.info,
     }
     log(f"checks {checks}")
-    if (
-        checks["frozen"]["max_abs_diff_monthly_return"] > 1e-6
-        or checks["causality"]["max_abs_weight_change"] > 1e-12
-    ):
+    differs = not new_panel and checks["frozen"]["max_abs_diff_monthly_return"] > 1e-6
+    if differs or checks["causality"]["max_abs_weight_change"] > 1e-12:
         raise AssertionError(f"validation failed: {checks}")
 
     # 1. diagnostics that use no return of the holding month
@@ -451,5 +447,10 @@ if __name__ == "__main__":
     ap.add_argument(
         "--diagnostics-only", action="store_true", help="holdings and validation, no portfolio return"
     )
+    ap.add_argument(
+        "--new-panel",
+        action="store_true",
+        help="another universe (delisted firms added): the stored 2026-12-12 returns no longer apply",
+    )
     a = ap.parse_args()
-    main(a.out, a.diagnostics_only)
+    main(a.out, a.diagnostics_only, a.new_panel)

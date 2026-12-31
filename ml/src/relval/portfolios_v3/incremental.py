@@ -88,7 +88,7 @@ def decomposition(ret: dict, policy: str, w: str) -> dict[str, dict[str, pd.Seri
     }  # fmt: skip
 
 
-def main(out: Path) -> None:
+def main(out: Path, v3: Path = V3) -> None:
     if out.exists() and any(out.iterdir()):
         raise SystemExit(f"{out} is not empty: write a new snapshot")
 
@@ -118,7 +118,7 @@ def main(out: Path) -> None:
                              "gross_alpha_t": stats(df["gross"], F)["alpha_t"], **describe(df, F)})  # fmt: skip
     ret = {k: v["ret"] for k, v in frames.items()}
     # the combined signals are the portfolios already published
-    old = pd.read_csv(V3 / "politicas.csv").set_index(["signal", "policy", "weighting", "legs"])["alpha"]
+    old = pd.read_csv(v3 / "politicas.csv").set_index(["signal", "policy", "weighting", "legs"])["alpha"]
     pol = pd.DataFrame(rows)
     for r in pol[(pol["multiple"] == ALL)].itertuples():
         code = next(c for c, n in POLICY.items() if n == r.policy)
@@ -132,7 +132,7 @@ def main(out: Path) -> None:
     for f, how in FAMILIES.items():
         sel = t["family"] == f
         t.loc[sel, "p_adjusted"] = adjust(t.loc[sel, "alpha_p"], how)
-    first = pd.read_csv(V3 / "contrastes.csv")["alpha_p"]
+    first = pd.read_csv(v3 / "contrastes.csv")["alpha_p"]
     t["p_holm_60"] = (
         adjust(pd.concat([t["alpha_p"], first], ignore_index=True), "holm").iloc[: len(t)].to_numpy()
     )
@@ -191,4 +191,8 @@ def main(out: Path) -> None:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--out", type=Path, required=True)
-    main(ap.parse_args().out)
+    ap.add_argument(
+        "--v3", type=Path, default=V3, help="folder written by portfolios_v3.run on the same panel"
+    )
+    a = ap.parse_args()
+    main(a.out, a.v3)

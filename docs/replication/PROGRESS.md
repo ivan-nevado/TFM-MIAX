@@ -7,9 +7,10 @@ Read this first when starting or resuming. Then `relval status` for the exact st
 - **Replication:** finished (table below, results from 2026-11-16).
 - **Model extensions:** six families were run on top of it (repository names E1–E6; see "Extensions" below and `docs/experiments/README.md`). Since 2026-12-12 every model compared with the references has five seeds. The best model is still the tuned GBM (E6a, called M6a in the thesis).
 - **Portfolios, design period 1990–2019:** finished, and the specification frozen on 2026-12-12 (`ml/configs/portfolios/FROZEN.yaml`). See "Portfolio phase" below.
+- **Portfolios, families A–G (v3):** closed on 2026-12-30 with preliminary results. Main signal ML Ensemble Value; monthly management as reference, band 20/40 and valuation-driven as alternatives. There is no statistical evidence that AI beats Traditional Value. Everything is in `docs/experiments/README.md`, "Portfolios: the seven families A–G". It will be repeated with the same rules when the delisted firms arrive (`docs/REPRODUCE.md`, section 6).
 - **Test period 2020–2025:** the panel is built and checked. The code and configs for protocols A and C are ready and tested. **Nothing has been run on AWS**; the run is waiting for the team's OK (cost and time under "Next").
 - **Not started:** the thesis's main contribution (LLM qualitative scores, E2 of the team's plan), the combination of the three multiples (E4 of the plan), a model without `CAPMbeta` for unlisted firms, and the use cases. There is no code for any of them yet.
-- **Git:** branch `experiments/blend-tuning-catboost` has 13 local commits not yet pushed (2026-12-12).
+- **Git (2026-12-31):** everything is in `main` except `feature/visual-report` (one commit from 2026-11-18, `relval visual`), still to be decided.
 
 ## State of the replication (2026-11-16)
 
@@ -127,6 +128,7 @@ Everything in this section was computed locally from stored predictions. Nothing
 | 2026-12-12 | Design run with the main treatment and both robustness treatments, then the freeze | `docs/experiments/results/portfolios_design_20261212/`, `ml/configs/portfolios/FROZEN.yaml` |
 | 2026-12-12 | 2020–2025 prepared: panel, protocol A and C configs, protocol C code, timing of one C fit per model | `ml/configs/oos/`, `ml/src/relval/models/temporal.py` |
 | 2026-12-12 | Guide to repeating everything on another panel | `docs/REPRODUCE.md` |
+| 2026-12-30 | Portfolios v3: seven families, low-turnover management, 34 tests fixed beforehand, then 26 of AI against Traditional Value by multiple | `docs/experiments/README.md` ("Portfolios: the seven families A–G"), `ml/src/relval/portfolios_v3/` |
 
 **How the portfolios are built.**
 - **Specifications.** Every portfolio is a declarative specification in a YAML catalog: `main.yaml` holds the formal tests and `exploratory.yaml` the rest. Each specification is identified by a `spec_id`, which is a hash of the specification.
@@ -206,10 +208,10 @@ From `docs/experiments/results/portfolios_design_20261212/`. The paper's figures
 
    The raw files on S3 are identical to the local ones, and the local 2015–2025 panel repeats the 1990–2019 panel's 2015–2019 rows exactly. Commands: `docs/REPRODUCE.md`.
 2. **Decide on the possible REITs** in the sample (see "Known limitations"). Excluding any of them changes the panel, and everything would have to be retrained and frozen again.
-3. **Push and merge** `experiments/blend-tuning-catboost` and `feature/visual-report` into `main`, then delete the merged branches.
+3. **Decide on `feature/visual-report`**, the only branch not in `main`, then delete the merged branches.
 4. **Better data, when available.** Two improvements, both repeatable with the same code (`docs/REPRODUCE.md`):
    - re-downloaded returns for the 692 firms, plugged in through `returns_supplement` with no code change;
-   - a full universe with delisted firms (or CRSP/Compustat), which needs a new panel in a separate `RELVAL_ROOT`, retraining, and a new design run and freeze before any test period.
+   - a full universe with delisted firms (or CRSP/Compustat), which needs a new panel in a separate `RELVAL_ROOT`, retraining, and a new design run and freeze before any test period. Step by step, with the decisions to fix first: `docs/REPRODUCE.md`, section 6.
 
    `BLOCKERS.md` lists what each one needs.
 5. Decide and write down the reference model for the LLM contribution before starting it. The plan's section 13 uses the 97 variables with the paper's hyperparameters (A0) and, as a second version, hyperparameters re-tuned for each arm; the tuned GBM (E6a) is the strongest model without LLM scores. Reporting both is consistent with the plan.

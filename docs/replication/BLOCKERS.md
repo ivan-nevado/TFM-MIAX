@@ -84,5 +84,16 @@ for those rows. To unblock: extend the parser or transcribe the 17 rows by hand.
   delisting dates and, if possible, delisting returns. CRSP/Compustat through WRDS (section 3)
   would also do.
   - Build it in a separate `RELVAL_ROOT`, so nothing already computed is overwritten.
-  - Run the same commands: `docs/REPRODUCE.md`, from `relval ingest` to `relval portfolios`.
+  - Run the same commands: `docs/REPRODUCE.md`, section 6 (from `relval ingest` to the v3 portfolios), which also lists what to decide first.
   - Retrain everything, then make a new design run and a new documented freeze (`relval portfolios --freeze`) before computing any test period.
+
+## 8. Monthly portfolio series: licence terms to confirm (2026-12-31)
+
+- **Status:** the monthly return series of the v3 portfolios are not published. The repository is public, and it is not
+  confirmed that the LSEG licence allows sharing series derived from its returns. `.gitignore` blocks
+  `retornos_mensuales*.csv`; aggregated statistics are published as before.
+- **Already published:** `docs/experiments/results/portfolios_20261212/ls_returns_base.csv` (monthly long-short returns,
+  2026-12-12). It has been left as it is: it is a stored result that the tests of the v3 engine read, and deleting it
+  would not remove it from the history.
+- **To unblock:** check the terms with the LSEG contact of the university, then either publish the new series or decide
+  together what to do with the old one.

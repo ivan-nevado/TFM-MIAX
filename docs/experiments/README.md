@@ -24,6 +24,7 @@ firm-months.
 | `reports/experiments/history/<utc>/` | Snapshot of the leaderboard at every `relval compare` (never overwritten) |
 | `ml/configs/portfolios/` | Portfolio catalogs (`main.yaml`, `exploratory.yaml`), data sources per period (`sources.yaml`) and the freeze (`FROZEN.yaml`, 2026-12-12) |
 | `ml/src/relval/portfolios/` | Portfolio engine, metrics and inference (`relval portfolios`); frozen code |
+| `ml/configs/portfolios_v3/`, `ml/src/relval/portfolios_v3/` | Portfolios v3: low-turnover management, AI against Traditional Value (section "Portfolios: the seven families A–G"). Independent of the frozen package |
 | `ml/configs/oos/` | 2020–2025: panel config and the protocol A (`a_*`) and C (`c_*`) configs of the six five-seed models |
 | `ml/src/relval/models/temporal.py` | Protocol C: firm blocks by hash, models trained once on 2015–2019 (`relval train-temporal`) |
 | `docs/REPRODUCE.md` | How to repeat everything (panel, training, predictions, portfolios) on another panel |
@@ -669,15 +670,253 @@ the team's OK.
   (forests run one at a time with their trees in parallel, to stay within the job's memory).
   Steps and commands: `docs/replication/PROGRESS.md` ("Next") and `docs/REPRODUCE.md`.
 
-### Portfolios v3 and the seven families (2026-12-30, preliminary, stored predictions only)
+### Portfolios: the seven families A–G (2026-12-30, preliminary, stored predictions only)
 
-`carteras_familias_A_G.md` (Spanish) documents the seven portfolio families: rules, results, what is missing, why
-equal-weighted resets beat drifting weights, and the SHAP reading of the positions. Rules fixed beforehand in
-`carteras_v3_especificacion_20261230.md`; results in `results/carteras_v3_20261230/` and
-`results/carteras_v3_analisis_20261230/`. None of the six main tests survives Holm.
-AI against Traditional Value by multiple (M/B, V/A, V/S, combined), 26 more tests fixed and pushed before running:
-`carteras_valor_ia_especificacion_20261230.md`, `results/carteras_valor_ia_20261230/`; none passes its correction. Delisted firms are still missing.
-The frozen specification and its results are untouched.
+Closes the portfolio phase on 1990–2019. The sample has almost no delisted firm, the accounts are restated and 702
+specifications had already been computed on the same months, so nothing here is confirmatory. The frozen catalog
+(next section) and its results are untouched, and 2020–2025 was not read.
+
+**Roles**, set by the team for the economic aims of the thesis, not by past alpha (but after seeing results):
+
+| Role | Choice |
+|---|---|
+| Main signal | ML Ensemble Value: four models, three multiples |
+| Academic reference | ML Value original: the paper's GBM |
+| Financial benchmark | Traditional Value: M/B, V/A, V/S and combined |
+| Reference management | Monthly |
+| Alternative management | Buy/hold band 20/40; valuation-driven |
+
+**Conclusions**
+
+1. No statistical evidence that AI beats Traditional Value. With monthly management the net alpha difference is positive in 7 of 8 comparisons; the smallest Holm p is 0.33. With the two alternatives it is positive in all 16, none significant after correction.
+2. No detectable gain from combining multiples, with AI or without it.
+3. The alternatives cut turnover by up to 75% without a significant improvement over monthly management.
+4. Averaging seeds before sorting is the clearest gain (t 8.0 EW, 9.6 VW): 27–31% less turnover, so lower costs.
+5. The survivorship bias has not been measured. Any of these conclusions can change with delisted firms (`docs/REPRODUCE.md`, section 6).
+
+**How to read the numbers.** FF6 alpha in % a month, Newey-West 3 lags, 359 holding months (t in brackets). *Net* =
+25 bp on every traded dollar, no borrowing cost. Turnover = dollars traded a month per dollar of capital, both legs.
+A *test* is one of the 60 fixed in writing before computing; everything else is descriptive, its t is not corrected
+and it must not be used to pick a portfolio. *Evidence* = measured here; *interpretation* = the economic reading we
+find most reasonable; *hypothesis* = not tested, or not testable yet.
+
+| Where | What |
+|---|---|
+| `carteras_v3_especificacion_20261230.md`, `carteras_valor_ia_especificacion_20261230.md` | Rules and tests, fixed beforehand. Do not edit: the manifests store their hash |
+| `ml/configs/portfolios_v3/spec.yaml`, `ml/src/relval/portfolios_v3/` | Parameters and code: `run.py` (v3), `incremental.py` (AI against Traditional Value), `analysis.py` (tables below) |
+| `results/carteras_v3_20261230/` | The 34 tests, policies, robustness, decades |
+| `results/carteras_valor_ia_20261230/` | The 26 tests of AI against Traditional Value |
+| `results/carteras_v3_analisis_20261230/` | `tabla_consolidada.csv` (786 portfolios, gross and net, with their role), `contrastes_60.csv`, and the ensemble, confidence, weight and SHAP tables |
+
+#### Rules
+
+Signal: predicted log multiple → equity value → ε = estimated / market − 1; cheap = high ε. The v3 engine averages the
+**predictions** over seeds and models and then sorts by S, the mean percentile of ε over the three multiples; the
+frozen catalog sorts each seed and averages the **returns**. Both use NYSE quintile breakpoints and, for EW, a size
+floor (NYSE 20th percentile) at purchase.
+
+v3 only: a purchase needs the return and the market value of month t; a missing return of t+1 earns the market return
+and never moves a weight (`gapfill` in the catalog needs later months to know that a gap is inside the history); at
+most 5% per firm and leg; each leg between 95% and 105% of capital. All policies buy the cheap quintile and short the
+dear one. **The policy codes are not the family letters.**
+
+| Policy (code) | Sells when | Weights |
+|---|---|---|
+| Monthly (A) | Leaves the quintile | Reset every month |
+| Overlapping, 3 months (B) | The tranche expires | Drift |
+| Quarterly (Q) | Review in January, April, July, October | Drift between reviews |
+| Band 20/40 (C) | Leaves the cheapest 40% | Drift within limits |
+| Valuation-driven (D) | No longer cheap in 2 of 3 multiples (in its own, for a single-multiple signal) | Drift within limits |
+| Valuation, yearly review (D12) | Same, and every 12 months it must be in the quintile | Drift within limits |
+| Valuation, confidence filter (DK) | Same as D; does not buy the third with most model disagreement | Drift within limits |
+| Auxiliary (A_N, D_R) | Monthly with D's number of firms; D with monthly resets | Reset. They only separate mechanisms |
+
+#### Status by family
+
+| Family | Implemented | Missing |
+|---|---|---|
+| A. ML Value original | 522 frozen specifications; the paper's GBM by multiple in v3 | — |
+| B. Traditional Value | M/B, V/A, V/S and combined with the three core policies; the combined signal with every v3 policy but the filter; the paper's references (IND, BL, RRV) in the catalog | — |
+| C. ML Multi-Multiple Value | Two models in the catalog; signal S in v3 | — |
+| D. ML Ensemble Value | Consensus by rank and by votes (catalog); four and six models (v3) | A point-in-time version of the six-model ensemble |
+| E. ML Value Low Turnover | Horizons and rebalancing (catalog); policies B, Q, C, D, D12 (v3) | — |
+| F. ML Confidence Value | Disagreement filter and its description | A confidence measure that is not a proxy for the type of firm |
+| G. Explainable ML Value | SHAP reading of the positions; not a portfolio | SHAP of the ensemble (only the paper's GBM, one seed, has it) |
+
+Missing in all: delisted firms, accounts as first published, borrowing costs.
+
+**A.** Q5 − Q1, 18 portfolios per row (six models × three multiples), frozen catalog:
+
+| | Gross alpha | Turnover | Net alpha |
+|---|---|---|---|
+| EW | 0.29 to 0.39 (2.5 to 3.6) | 0.96–1.56 | −0.09 to 0.12 (−0.8 to 1.0) |
+| VW | 0.10 to 0.30 (0.7 to 2.0) | 0.97–1.68 | −0.29 to −0.01 (−2.2 to −0.1) |
+
+Exploratory variants: terciles, deciles, top 50 or 100, sector-neutral, by sector, by size, value + quality, single
+legs. The highest net alphas are in the smallest size tercile (VW 0.50 to 0.74), where real costs and survivorship
+matter most. In v3 (the paper's GBM, monthly) net alpha by M/B, V/A, V/S is 0.02, 0.04, −0.02 EW and 0.06, 0.00, −0.11 VW.
+
+**B.** "Fair" multiple = the market's median of the month. Long-short, net:
+
+| | M/B | V/A | V/S | Combined |
+|---|---|---|---|---|
+| Monthly, EW | −0.02 (−0.2) | −0.19 (−1.6) | −0.06 (−0.5) | −0.07 (−0.7) |
+| Band 20/40, EW | −0.21 (−2.2) | −0.28 (−2.3) | −0.14 (−1.3) | −0.26 (−2.6) |
+| Valuation, EW | −0.23 (−2.4) | −0.29 (−2.6) | −0.21 (−1.9) | −0.24 (−2.3) |
+| Monthly, VW | 0.07 (0.6) | −0.12 (−1.1) | 0.05 (0.3) | −0.03 (−0.2) |
+| Band 20/40, VW | −0.06 (−0.6) | −0.09 (−0.9) | −0.06 (−0.5) | −0.14 (−1.2) |
+| Valuation, VW | −0.10 (−1.0) | −0.13 (−1.3) | −0.12 (−1.1) | −0.17 (−1.4) |
+
+The paper's references (14 catalog portfolios) give −0.35 to 0.06 EW and −0.39 to −0.07 VW. Holding longer makes it
+worse, above all in EW.
+
+**C.** Combined minus the average of the three single-multiple portfolios, monthly, net: AI +0.03 EW (1.2), +0.02 VW
+(0.7); Traditional Value +0.02 (0.3), −0.03 (−0.4). In the catalog (paper's GBM, M6a): gross EW 0.34 and 0.39, net 0.02
+and 0.11; net VW −0.19 and −0.11. Combining avoids having to choose one multiple; it does not detectably pay.
+
+**D.** Four models (main): paper's GBM, GBM L1, random forest, CatBoost, whose settings were not searched on our data.
+Six models (parallel): adds M6a and GBM + LASSO, whose settings or weight used months of all 1990–2019, so it could not
+have been traded. Monthly, long-short:
+
+| | Gross EW | Net EW | Gross VW | Net VW |
+|---|---|---|---|---|
+| Consensus by rank, 3 multiples | 0.32 to 0.39 | 0.03 to 0.12 (0.3 to 1.1) | 0.16 to 0.22 | −0.14 to −0.06 (−1.0 to −0.4) |
+| Consensus by votes, 3 multiples | 0.36 to 0.41 | 0.06 to 0.08 (0.5 to 0.7) | 0.15 to 0.23 | −0.20 to −0.09 (−1.3 to −0.6) |
+| v3, four models | 0.32 | 0.11 (0.96) | 0.26 | 0.07 (0.62) |
+| v3, six models | 0.33 | 0.12 (1.00) | 0.26 | 0.07 (0.62) |
+
+What averaging does (monthly; each row averages one more source **before** sorting):
+
+| Level | Rank autocorrelation, 1 month | Turnover EW | Net EW | Turnover VW | Net VW |
+|---|---|---|---|---|---|
+| One seed, model and multiple | 0.85 | 1.26 | −0.02 | 1.24 | −0.10 |
+| + five seeds | 0.92 | 0.92 | 0.05 | 0.86 | 0.02 |
+| + four models | 0.94 | 0.85 | 0.08 | 0.77 | 0.05 |
+| + three multiples | 0.94 | 0.84 | 0.11 | 0.76 | 0.07 |
+| Total | | −33% | +0.13 (4.6) | −39% | +0.17 (4.2) |
+
+Gross, the total gain is not significant (+0.03 and +0.05; t 1.0 and 1.2): the net gain is mostly lower turnover, which
+we read as fewer trades caused by model noise. Seeds give half of it in EW and 70% in VW (two seeds share 66% of the
+cheap quintile, intersection over union). Models are alike (rank correlation 0.94); multiples differ most (0.83). Only
+the seed step was a test. Even so, net alpha is not distinguishable from zero.
+
+**E.** Four models, long-short:
+
+| | Gross EW | Turnover | Net EW | Gross VW | Turnover | Net VW |
+|---|---|---|---|---|---|---|
+| Monthly (reference) | 0.32 | 0.84 | 0.11 (0.96) | 0.26 | 0.76 | 0.07 (0.62) |
+| Overlapping, 3 months | 0.16 | 0.45 | 0.05 (0.45) | 0.18 | 0.42 | 0.07 (0.69) |
+| Quarterly | 0.15 | 0.47 | 0.03 (0.28) | 0.19 | 0.43 | 0.08 (0.77) |
+| Band 20/40 | 0.10 | 0.29 | 0.03 (0.25) | 0.20 | 0.24 | 0.14 (1.37) |
+| Valuation-driven | 0.03 | 0.23 | −0.03 (−0.29) | 0.13 | 0.19 | 0.08 (0.86) |
+| Valuation, yearly review | 0.11 | 0.30 | 0.03 (0.31) | 0.16 | 0.27 | 0.09 (0.89) |
+
+- *Band 20/40.* Names replaced in the EW long leg fall from 18.9% to 5.3% a month; the mean holding at sale rises from 5 to 17 months. Against monthly: −0.09 EW (−1.33), +0.07 VW (1.04).
+- *Valuation-driven.* 4.0% replaced, 22 months. Against monthly: −0.14 EW (−1.73), +0.01 VW (0.17). The EW difference splits into number of firms −0.01, sale rule **+0.13** (3.22, Holm 0.012), drifting weights **−0.26** (−3.73, Holm 0.002); in VW all three are about zero. The alpha is in the first three months of a position (gross 0.82 EW, 1.08 VW; t 3.2 and 3.5); later it is about zero.
+- *Catalog.* Holding 12 months brings turnover to 0.2 and gross alpha to zero.
+- *Long-only, valuation-driven.* +0.20 against the market in EW (BH 0.03), but +0.05 (1.0) against all eligible firms: the excess seems to come from the sample more than from the selection.
+
+**F.** Doubt = percentile of the disagreement between the four models. The filter changes the net alpha of the
+valuation-driven policy by +0.02 EW (0.53, BH 0.77) and −0.04 VW (−1.31, BH 0.37).
+
+| Doubt | SD between models | Median \|log error\| | Median market value, USD m | Negative ROE | Error closed in 12 months |
+|---|---|---|---|---|---|
+| Low | 0.037 | 0.17 | 1,245 | 5% | 38% |
+| Middle | 0.056 | 0.22 | 1,156 | 12% | 38% |
+| High | 0.086 | 0.31 | 963 | 25% | 38% |
+
+- *Evidence.* Doubtful firms are smaller, lose money more often and have larger errors, which close at the same pace. The filter delays more than it excludes: it removes 36–43% of the candidates but only 11–13% of the names held. Gross EW long-short alpha is 0.30, 0.30 and −0.12 from low to high doubt, with no pattern in VW; with high doubt both legs go up.
+- *Interpretation.* Doubt marks firms that are hard to value, not useless predictions.
+- *Hypothesis.* That this pattern is survivorship.
+
+**G.** SHAP of the valuation-driven positions (EW). Mispricing against the month's average = low observed multiple +
+high estimated multiple; SHAP splits the second part. Logs, mean of the three multiples:
+
+| Positions | Mispricing | Low observed | High estimated | Of it, profitability |
+|---|---|---|---|---|
+| AI longs | 0.37 | 0.39 | −0.02 | 0.01 |
+| New purchases | 0.39 | 0.21 | 0.18 | 0.08 |
+| AI shorts | −0.42 | −0.62 | 0.20 | 0.09 |
+| Traditional Value longs | 0.26 | 0.64 | −0.38 | −0.21 |
+| Longs only in AI | 0.35 | 0.05 | 0.30 | 0.19 |
+| Longs only in Traditional Value | 0.01 | 0.53 | −0.51 | −0.30 |
+
+- *Evidence.* Firms bought only by AI trade near the average, and the model gives them a higher multiple, mostly for their profitability. For those bought only by Traditional Value it estimates a multiple almost as low as the observed one. Profitability and growth weigh most; size, industry, payout and beta hardly count. Between purchase and rule-based sale (median 13 months) the observed multiple closes 42% of the gap in longs and 61% in shorts; in longs, the rest is the model lowering its estimate (profitability −0.15, growth −0.07).
+- *Interpretation.* AI resembles buying quality at a normal price. A gap that closes does not mean the market proved the model right.
+- *Hypotheses.* That the firms AI avoids are value traps (their returns were not tested), and that profitability causes the higher multiple (SHAP splits a prediction among correlated ratios).
+- *Limits.* Paper's GBM, one seed; its gap correlates 0.93–0.95 with the ensemble's and has the same sign in 92–93% of positions. Base + SHAP reproduces the prediction (maximum error 1e-6).
+
+#### What AI adds to Traditional Value
+
+Same firms (387,436 firm-months), multiple, weighting, management and costs; only the source of the "fair" multiple
+changes. Net alpha of AI − Traditional Value:
+
+| | M/B | V/A | V/S | Combined |
+|---|---|---|---|---|
+| Monthly, EW | 0.08 (0.7) | 0.31 (2.0) | 0.12 (0.9) | 0.19 (1.7) |
+| Monthly, VW | 0.04 (0.3) | 0.15 (1.0) | −0.04 (−0.4) | 0.10 (0.9) |
+| Band 20/40, EW | 0.18 (1.7) | 0.29 (2.2) | 0.12 (1.1) | 0.28 (2.8) |
+| Band 20/40, VW | 0.21 (2.0) | 0.15 (1.1) | 0.07 (0.5) | 0.28 (2.5) |
+| Valuation, EW | 0.19 (2.1) | 0.31 (2.6) | 0.14 (1.2) | 0.21 (2.3) |
+| Valuation, VW | 0.21 (1.9) | 0.24 (1.9) | 0.10 (0.8) | 0.25 (2.4) |
+
+Exact split of AI combined under each policy minus the average single-multiple Traditional Value, monthly: using AI
++0.17 EW (1.6), +0.05 VW (0.5); combining +0.03 (1.2), +0.02 (0.7); band instead of monthly −0.09 (−1.3), +0.07 (1.0);
+valuation instead of monthly −0.14 (−1.7), +0.01 (0.2). Combining first, the AI part is +0.19 and +0.10.
+
+- *Evidence.* None of the 8 monthly tests passes Holm; of the 14 with other policies the closest three reach BH 0.058; the two valuation-driven combined ones, tested in v3, have Holm 0.12 and 0.10 and hold at 10 and 50 bp. Costs matter: AI trades more (0.84 against 0.53, EW combined), and without costs the monthly combined difference is 0.26 (2.5) EW and 0.19 (1.7) VW. It needs a fresh signal: one month late it falls to 0.08 and 0.03. It is not stable: 0.40 and 0.52 in 2000–2009, negative in all eight monthly comparisons in 2010–2019 (none significant). It is a difference in alpha, not in mean return: in V/S Traditional Value earns more on average (0.26 against 0.14 EW), with betas of 0.77 on RMW and 0.45 on SMB. Controlling for the Traditional Value portfolio too, AI's alpha is 0.16 (1.6) and 0.09 (0.9).
+- *Interpretation.* The signs suggest that AI may add information, above all in V/A with EW, but the data do not show it. With slow management part of the gap is Traditional Value falling. Failing to reject is not proof of no effect: the sample only detects reliably differences of about 0.35% a month.
+- *Hypotheses.* That the advantage vanished in 2010–2019 because the market became more efficient (it may be chance); and that delisted firms change the comparison, in either direction.
+
+#### Why resetting weights beats drifting in EW
+
+Same firms of the valuation-driven policy, gross, only the weights change. Difference: 0.21% a month (2.7), alpha 0.28 (4.2).
+
+| Weights reset | Alpha EW | Alpha VW |
+|---|---|---|
+| Every month | 0.31 (3.45) | 0.07 (0.52) |
+| Every month, one month late | 0.31 (3.42) | 0.06 (0.53) |
+| Every 3 months | 0.30 (3.40) | 0.07 (0.56) |
+| Every 12 months | 0.21 (2.51) | 0.08 (0.63) |
+| Never | 0.03 (0.35) | 0.10 (0.86) |
+
+| Explanation | Evidence | Status |
+|---|---|---|
+| Implementation error | Three calculations agree. The difference stays at 0.20–0.28 (t ≥ 3.6) without imputed returns, moves above 100%, price bounces, mismatched market values, extremes or the smallest third of firms | None found, which is not proof that there is none |
+| Price noise that corrects within a month | Same result one month late; the short-term reversal factor does not reduce it (0.29) | Not supported by the data |
+| Longer-lived price errors | None | Not tested |
+| Concentration in winners | Drifting moves weight to the firms that rose most (arithmetic). Months 2–12 momentum accounts for about 0.18 of the 0.21 points and size for 0.02 (descriptive, same data). Traditional Value shows it too (0.22 against 0.28); all eligible firms, 0.05 | Most coherent reading, not a demonstrated cause |
+| Survivorship | In the long leg, firms down more than 50% are 5% of the names and give 0.09 of its 0.16 points; those that failed are not in the sample | Sign and size not measured |
+
+By decade: 0.45 (3.0), 0.11 (0.7), 0.08 (1.4). Two calculations give an order of magnitude and are **assumptions, not
+evidence about our data**: in a simulation without any skill and 3% of failures a year, seeing only survivors adds about
+0.09 points per leg, partly offset in long-short; and cancelling the whole difference would need about 9% of the deep
+losers to fail every month (3% to cancel only their part of the long leg).
+
+The auxiliary portfolio (valuation-driven with monthly resets: net 0.23 EW, t 2.57; 0.07 VW, t 0.72) measures a
+mechanism. Choosing it now would be selection after the fact.
+
+#### Count of tests
+
+| Block | Tests | Correction |
+|---|---|---|
+| Frozen catalog | 702 specifications | By family (next section) |
+| v3 | 34: main 6, mechanisms 10, secondary 18 | Holm, Holm, BH |
+| AI against Traditional Value | 26: monthly 8, other management 14, combining 4 | Holm, BH, Holm |
+
+- Four of the 34 were added to the approved protocol of 30, before computing: quarterly − monthly and confidence filter − valuation-driven, EW and VW. They only enlarge the secondary family from 14 to 18, and no conclusion changes at 5% (long-only against the market, EW: 0.023 → 0.030).
+- The 26 were pushed in commit `03f4e3d` before computing. Six are not blind, because their value could be deduced from published tables; the specification lists them.
+- With Holm over the 60 together only the seed averaging (EW and VW) and the drifting weights in EW (0.011) stay below 5%.
+- No correction accounts for the 702 earlier specifications.
+
+**Data treatment.** The LSEG files have total return and market value, but no price, shares or corporate actions, so a
+missing return cannot be rebuilt (at most 0.2% of a leg on average). 26 returns exceed +300%, 6 of them not confirmed
+by the market value and treated as missing. **Checks.** With the old rules the engine reproduces 12 series of
+`portfolios_20261212` to 5e-7; erasing everything after January 2005 changes no earlier decision; the loader refuses
+`oos` files and dates after 2019-12.
+
+**Reproduce:** `docs/REPRODUCE.md`, section 4. Monthly portfolio series are not published until the LSEG licence terms
+are confirmed (`docs/replication/BLOCKERS.md`, section 8).
 
 ### Portfolio specification frozen (2026-12-12)
 

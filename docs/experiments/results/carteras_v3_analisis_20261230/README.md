@@ -1,27 +1,19 @@
-# Análisis de las carteras v3 (1990-2019, preliminar)
+# Tables of the portfolio families, 1990–2019 (preliminary)
 
-Tablas de [`carteras_familias_A_G.md`](../../carteras_familias_A_G.md). Son descriptivas: no añaden políticas ni contrastes a los de
-[`carteras_v3_20261230/`](../carteras_v3_20261230/README.md) (34) y [`carteras_valor_ia_20261230/`](../carteras_valor_ia_20261230/README.md) (26), y sus t no están corregidos por pruebas múltiples.
-Solo contienen agregados: ni empresas, ni identificadores, ni predicciones individuales.
+Descriptive, aggregates only; their t-statistics are not corrected. Reading: [`docs/experiments/README.md`](../../README.md),
+"Portfolios: the seven families A–G".
 
-| Fichero | Contenido |
+| File | Content |
 |---|---|
-| `tabla_consolidada.md`, `.csv` | Todas las carteras, en bruto y en neto |
-| `contrastes_60.csv` | Los 34 contrastes de la v3 y los 26 del valor de la IA, con Holm sobre todos |
-| `contrastes_anadidos.csv` | Contrastes secundarios con los 14 originales y con los 18 |
-| `contrastes_34_en_una_familia.csv` | Los 34 contrastes corregidos juntos con Holm |
-| `ensemble_escalera.csv`, `ensemble_acuerdo.csv` | Efecto de promediar semillas, modelos y múltiplos; parecido entre señales |
-| `confianza_perfil.csv`, `confianza_filtro.csv`, `confianza_posiciones.csv` | Qué mide la duda, qué descarta el filtro y posiciones por nivel de duda |
-| `pesos_frecuencia.csv` | Las mismas empresas con distinta frecuencia de restablecimiento |
-| `pesos_errores.csv` | La diferencia sin observaciones sospechosas |
-| `pesos_factores.csv`, `pesos_caracteristicas.csv`, `pesos_quien_recibe.csv` | Factores, características y empresas que reciben el peso |
-| `pesos_quiebras_necesarias.csv`, `pesos_simulacion_supervivencia.csv` | Sesgo de supervivencia: quiebras necesarias y simulación. Son supuestos, no una medida del sesgo |
-| `shap_posiciones.csv`, `shap_ventas.csv`, `shap_decadas.csv`, `shap_controles.csv` | Lectura SHAP de las posiciones y sus comprobaciones |
+| `tabla_consolidada.csv` | 786 portfolios, gross and net, with family, role (`role`) and source. Omits 36 frozen specifications that repeat a portfolio at another cost and 6 by sector with fewer than 60 months |
+| `contrastes_60.csv` | The 60 tests. `added` and `q_without_added`: the four added to the approved protocol and the BH q without them. `p_holm_34`, `p_holm_60`: Holm over v3 and over all |
+| `ensemble_escalera.csv`, `ensemble_acuerdo.csv` | Averaging seeds, models and multiples; agreement between signals |
+| `confianza_perfil.csv`, `confianza_filtro.csv`, `confianza_posiciones.csv` | What doubt measures, what the filter removes, positions by doubt |
+| `pesos_frecuencia.csv` | Same firms, different reset frequency |
+| `pesos_errores.csv` | The difference without suspicious observations |
+| `pesos_factores.csv`, `pesos_caracteristicas.csv`, `pesos_quien_recibe.csv` | Factors, characteristics and firms that receive the weight |
+| `pesos_quiebras_necesarias.csv`, `pesos_simulacion_supervivencia.csv` | Survivorship under assumptions; not a measure of the bias |
+| `shap_posiciones.csv`, `shap_ventas.csv`, `shap_decadas.csv`, `shap_controles.csv` | SHAP reading of the positions and its checks. `low_multiple` and `estimated_value` are logs against the month's average |
 
-En las tablas SHAP, `low_multiple` es cuánto más bajo es el múltiplo observado que la media del mes, y `estimated_value`, cuánto más alto es el estimado. Ambos en logaritmos.
-
-Comprobaciones: las series netas de la v3 coinciden con las publicadas (5e-9), y 618 alfas del catálogo congelado, con las 6 cifras de sus ficheros.
-
-Del catálogo congelado se omiten 36 especificaciones que repiten una cartera con otro coste y 6 por sector con menos de 60 meses.
-
-Reproducir: `python -m relval.portfolios_v3.analysis --part <table|ensemble|confidence|weights|shap> --out <carpeta>`. Tests: `ml/tests/test_portfolios_v3_analysis.py`.
+Checks: the v3 series equal those of `carteras_v3_20261230`, and 618 alphas those of the frozen catalog (6 digits).
+Reproduce: `docs/REPRODUCE.md`, section 4. Tests: `ml/tests/test_portfolios_v3_analysis.py`.
