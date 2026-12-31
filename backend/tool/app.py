@@ -351,7 +351,11 @@ ROUTES = [(m, re.compile(p + "$"), f) for m, p, f in [
 def authorize(path: str, groups: str) -> None:
     allowed = PORTFOLIOS == "on" or (PORTFOLIOS == "group" and GROUP in re.findall(r"[\w\-]+", groups))
     if path.startswith("/api/portfolios") and not allowed:
-        raise Forbidden("El simulador de carteras está cerrado hasta confirmar la licencia de los datos")
+        raise Forbidden(
+            "Las carteras empresa a empresa son solo para el equipo del proyecto. Si te acaban de dar acceso, sal y vuelve a entrar"
+            if PORTFOLIOS == "group"
+            else "El simulador de carteras está cerrado hasta confirmar la licencia de los datos"
+        )
 
 
 def dispatch(
