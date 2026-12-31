@@ -7,10 +7,13 @@ https://d13igx7xdgs5.cloudfront.net (anyone can register with an e-mail address)
 | Valorar | Values a firm of the base in any month, a company listed today with its last 10-K (SEC), or typed / pasted accounts. Shows the multiple, its usual error, the exact split over the 97 inputs, lets the user move any input, account or business decision and see the answer at once, and finds the smallest set of decisions that would take the model to a given value |
 | Explorar | Ranks every firm of a month by how cheap the model sees it, with filters |
 | Mercado | How often, how much and why multiples change: for the whole market and by sector, industry, size, profitability, growth and debt |
-| Backtesting → Simulador | Runs any portfolio of the study (families A–G) or a variant of it on 1990–2019: models, multiples, management, weights, long-short or long-only, costs, capital, period, sectors. Growth against the market and the same rules without AI, risk, factors, costs, composition, every position and trade of every month with its reason, and the SHAP of the paper's GBM |
-| Backtesting → Comparar | Up to six portfolios over the same months: measures, differences with an interval, decades, correlation |
-| Backtesting → Evidencia | What the study tested and what survived the corrections. Published aggregates only, so it is open to everyone |
-| Backtesting → Una estrategia, Combinar varias | Free strategies on the tuned GBM with filters on the accounts. Exploratory, outside the portfolio study |
+| Carteras → Catálogo | The seven families A–G, told apart as strategies, management policies and complementary analyses, and the 124 portfolios of the study. Each opens in one click with its exact rules; up to six go to the comparison. The 660 earlier specifications are listed as results only. Published aggregates, so it is open to everyone |
+| Carteras → Simulador | One portfolio of the study, or a variant of it: capital, absolute return, excess return and alpha apart, why it ends above or below the market, benchmarks, risk, factors and costs |
+| Carteras → Composición | The firms: first and last portfolio of the period, who stayed, entered and left, a timeline of each one, the exact portfolio of any month (weight, dollars, observed and estimated multiple, agreement between models, contribution, reason), sectors, and the SHAP of the paper's GBM. Any firm opens in Valorar in that month |
+| Carteras → Operaciones | Every trade with the rule behind it, and complete investments from purchase to sale |
+| Carteras → Comparador | Up to six portfolios over the same months: capital, return, risk, falls, alpha, costs and turnover over time, measures, differences with an interval, decades, correlation |
+| Carteras → Evidencia | What the study tested and what survived the corrections. Published aggregates only, so it is open to everyone |
+| Carteras → Una estrategia, Combinar varias | Free strategies on the tuned GBM with filters on the accounts. Exploratory, outside the portfolio study |
 | El modelo | Error by year, size and sector, against other methods, and limits |
 
 ## How it is built
@@ -33,17 +36,18 @@ https://d13igx7xdgs5.cloudfront.net (anyone can register with an e-mail address)
   or one firm. The static files hold no data.
 - **The simulator is closed on AWS.** It shows positions and returns by firm, so `Portfolios` in `infra/tool.yaml` is `off` until
   the licence is confirmed (`docs/replication/BLOCKERS.md`, section 8). `group` opens it to the Cognito group `portfolios`, `on`
-  to every signed-in user. While closed the API answers 403 and the page opens on "Una estrategia", as before.
+  to every signed-in user. While closed the API answers 403; the catalogue, with the published figures, and the evidence stay open.
 
 ## Things to know
 
+- The section was called Backtesting: `/app/backtesting` and its old addresses lead to the matching tab of `/app/carteras`.
 - Changing an input under "Variables" moves only that input. Under "Cuentas" the ratios that use the account are recomputed,
   but the other accounts do not adjust. Under "Decisiones" (sales growth, margin, debt, working capital) the accounts move
   together: a port of `relval/explain/levers.py`, with the ranges of the firm's industry, checked against Python. "¿Qué
   tendría que cambiar?" is the search of `relval/explain/counterfactual.py`, on the browser's models.
 - "Mercado" compares groups with the split of `relval/explain/groups.py` (means in logs, exact). Every month has its own
   model, so what changes for all firms at once is always in "Nivel del mercado", never in the variables.
-- "La del artículo" in Backtesting (NYSE breakpoints, value weights) reproduces the monthly series of
+- "La del artículo" in "Una estrategia" (NYSE breakpoints, value weights) reproduces the monthly series of
   `docs/experiments/results/portfolios_20261212` for M6a: 359 months, largest difference 5e-7 with the paper's rule on the raw
   error; the tool ranks by percentile, which can move a firm at the edge of a group.
 - The band around a value is the 10th-90th percentile of the model's past error (2010-2019) for firms of that sector and size.
@@ -52,10 +56,20 @@ https://d13igx7xdgs5.cloudfront.net (anyone can register with an e-mail address)
 - Survivorship: few firms in the base failed before 2020, so backtests look better than reality.
 - The SEC serves accounts to a generic client but its ticker index only to one that gives a contact address: set `SEC_CONTACT`
   when deploying to turn on the ticker search. Without it the user types the CIK.
-
-- Simulator: a portfolio is formed at the close of a month and earns the return of the next one. A shorter period starts from
-  scratch, with its first purchases. "Cartera del estudio" appears only with exactly the rules, costs and months of the study;
+- Portfolios are formed at the close of a month and earn the return of the next one. The period on screen is in months of return.
+- One period for every view of Carteras, from one month to 1990–2019, in two ways. "Consultar este tramo" reads those months of the
+  portfolio that started in 1990, with the positions it carried (`a` and `b` in the API). "Empezar una cartera aquí" invests the
+  capital from cash in the first month and pays for all the purchases (`from` and `to` in the rules).
+- Short periods: nothing is annualised under 12 months (volatility under 6) and there is no alpha under 24. The page says so.
+- Benchmarks. Long-short: the same rules without AI, HML and T-bills; market and universe only as context. Long-only: the eligible
+  universe (equal or value weights, as the portfolio), the same rules without AI and the market. "Mercado EE. UU. (Fama-French)" is
+  Mkt-RF + RF (CRSP, NYSE, AMEX and NASDAQ, value weights, dividends), not the S&P 500. Universe and factors pay no costs. Why
+  long-short ends below the market: `docs/experiments/README.md`.
+- Consensus is how many models see the firm cheap (or dear) by themselves in most multiples. Confidence is the third of
+  disagreement between models that family F uses. Neither is a probability of being right.
+- "Cartera del estudio" appears only with exactly the rules, costs and months of the study;
   anything else is "Simulación tuya", with the list of what changes and its significance marked as exploratory.
+- Contributions by firm are after costs, except in the portfolio of one month (weight × return).
 - Simulator, measures: growth, volatility and falls are those of the whole account, with the interest of the cash; Sharpe, Sortino
   and alpha use the return over the risk-free rate, Newey-West with 3 lags, as in the study. The study's drawdown is on the
   excess return, so it is another number (`excessDrawdown` in the API). Rotation of 100% is renewing the portfolio once a year.
@@ -83,7 +97,7 @@ Local, without sign-in and without AWS, from the predictions and boosters on thi
 python -m relval.serving.local      reports/app_local              # once, ~20 min; resumes. The paper's GBM instead of the tuned one
 python -m relval.serving.portfolios reports/app_local/portfolios   # once, ~2 min
 cd backend && TOOL_DATA=../reports/app_local python -m tool.app    # API, port 8787
-cd frontend && pnpm dev                                            # http://localhost:5173/app/backtesting
+cd frontend && pnpm dev                                            # http://localhost:5173/app/carteras
 ```
 
 `reports/` is git-ignored: these folders hold licensed data and must not be committed. With the export of the tuned GBM, use

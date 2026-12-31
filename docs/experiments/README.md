@@ -896,6 +896,26 @@ losers to fail every month (3% to cancel only their part of the long leg).
 The auxiliary portfolio (valuation-driven with monthly resets: net 0.23 EW, t 2.57; 0.07 VW, t 0.72) measures a
 mechanism. Choosing it now would be selection after the fact.
 
+#### Why the long-short portfolios end below the US market (2026-12-31)
+
+*Audit.* Nine portfolios were recomputed as a dollar account (shares, cash, margin loan, short proceeds, T-bill interest,
+fees): same equity as the engine, to 1e-15. Compounding, financing, costs, reinvestment and the benchmark are right, and nothing
+was changed. The test is in `backend/tests/test_portfolios.py`.
+
+*The benchmark* is Mkt-RF + RF of Kenneth French's library: every US common stock of NYSE, AMEX and NASDAQ in CRSP, value weights,
+dividends reinvested. It is not the S&P 500 and it is not investable at zero cost.
+
+% a year, 1990-02 to 2019-12, main portfolio (ensemble, three multiples, monthly, EW, long-short):
+
+| | T-bills | Longs over T-bills | Shorts | Costs | Compound return | Volatility | Beta | FF6 alpha |
+|---|---|---|---|---|---|---|---|---|
+| Portfolio | 2.7 | 15.4 | −11.1 | −2.5 | 3.9 | 11.1 | 0.11 | 1.4 (t 0.96) |
+| US market | 2.7 | 8.4 | – | – | 10.4 | 14.6 | 1 | 0 |
+
+- *Evidence.* The portfolio holds no net equity, so it does not earn the equity premium (8.4), which is what the chart shows. The firms it shorts also rose more than the market (11.1 against 8.4). Long-only, the same signal compounds 15.7 EW and 13.4 VW; the eligible universe without any selection, 14.4 EW and 12.1 VW; Traditional Value long-only, 15.8 EW.
+- *Interpretation.* Long-short is to be read against T-bills, the same rules without AI and HML; long-only, against the eligible universe first, then the market. Beating the market long-only says little here: the universe already does.
+- *Hypothesis.* That the universe beats the market because the sample has almost no delisted firm. That would also raise the return of the shorts. Not testable without them.
+
 #### Count of tests
 
 | Block | Tests | Correction |
