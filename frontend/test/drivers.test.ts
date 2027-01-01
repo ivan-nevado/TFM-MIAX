@@ -8,7 +8,7 @@ const near = (a: number, b: number, e = 1e-9) => assert.ok(Math.abs(a - b) < e, 
 const file = readFileSync(new URL("../src/views/crossMonths.bin", import.meta.url));
 const c = readCross(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer, CROSS);
 const show = { x: (v: number) => v.toFixed(2), dx: (v: number) => v.toFixed(2), dp: (v: number) => (v * 100).toFixed(0), p: (v: number) => (v * 100).toFixed(0) };
-const say = (s: ReturnType<typeof splitOf>, from = 201001, to = 201912, n: [number, number] = [3000, 3000], apart = 119, leads = true) => reading(s, "P/VC", from, to, n, apart, leads, show);
+const say = (s: ReturnType<typeof splitOf>, from = 201001, to = 201912, n: [number, number] = [3000, 3000], apart = 119, leads = true) => reading(s, "P/B", from, to, n, apart, leads, show);
 
 test("the numbers written in the example are the ones the formula gives", () => {
   near(EXAMPLE.firms.turns, 0.45, 0.005); near(EXAMPLE.valuation.turns, 0.55, 0.005); near(EXAMPLE.turns, 1);

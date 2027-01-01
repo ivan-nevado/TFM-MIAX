@@ -3,7 +3,8 @@ import { CATEGORY, MULTIPLES, SECTOR_ES } from "../engine/catalog.ts";
 import type { Meta } from "../lib/api.ts";
 import { month, num, pct } from "../lib/format.ts";
 import { Columns, Legend, LineChart, Rows } from "../ui/charts.tsx";
-import { ModelTag, Panel, Seg } from "../ui/parts.tsx";
+import { MultipleSeg } from "../ui/multiple.tsx";
+import { ModelTag, Panel } from "../ui/parts.tsx";
 
 // Median absolute valuation error on the 421,392 firm-months, 1990-2019 (docs/experiments/README.md,
 // five seeds; industry and regression benchmarks from the replication report, on the firms they value).
@@ -22,7 +23,7 @@ export function ModelView({ meta }: { meta: Meta }) {
   const imp = [...a.importance].sort((x, y) => y.v[t] - x.v[t]);
   return (
     <div className="main-col">
-      <header className="page-head"><div><h1>El modelo</h1><p>Cuánto se equivoca, dónde acierta más y qué no puede hacer.</p><ModelTag id={meta.model} /></div><Seg label="Múltiplo" value={t} onChange={setT} options={MULTIPLES.map((m, i) => ({ v: i, t: m.name }))} /></header>
+      <header className="page-head"><div><h1>El modelo</h1><p>Cuánto se equivoca, dónde acierta más y qué no puede hacer.</p><ModelTag id={meta.model} /></div><MultipleSeg value={t} onChange={setT} /></header>
       {ours === "paper" && <p className="notice">Esta copia local valora con el GBM del artículo, con una sola semilla. La versión publicada usa el GBM ajustado, que se equivoca algo menos.</p>}
       <section className="bt-verdict"><div><h2>En la mitad de los casos se desvía menos de un {pct(a.all[t], 0)} del precio de mercado</h2><p>Con el {M.long.toLowerCase()}, sobre {num(a.n)} valoraciones de {month(meta.months[0], true)} a {month(meta.months[meta.months.length - 1], true)}. Ninguna empresa entrenó el modelo que la valoró.</p></div></section>
       <div className="cards-2">

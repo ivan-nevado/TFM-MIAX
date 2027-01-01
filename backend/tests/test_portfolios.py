@@ -334,6 +334,29 @@ def test_the_ledger_agrees_with_the_investments(store):
     assert why == lives["reasons"] and "" not in why
 
 
+@pytest.mark.parametrize(
+    "spec", [SPEC, {"policy": "B", "weighting": "vw"}, {"policy": "D"}, {"policy": "C", "legs": "long"}]
+)
+def test_every_order_says_what_the_position_did(store, spec):
+    """The kind of an order, which the page turns into purchase, sale, short sale or buy-back, against the dollars held."""
+    s, held = store.simulate(portfolios.clean(spec, store)), set()
+    ids = {portfolios._names(store, i)["id"]: i for i in range(len(store.tickers))}
+    months = {int(m): t for t, m in enumerate(s.formed)}
+    _, rows = every_page(
+        portfolios.trades, store, {"spec": spec, "kind": "todo", "sort": "formed", "asc": True}
+    )
+    assert {r["side"] for r in rows} == set(s.legs)
+    for r in rows:
+        t, i, pos = months[r["formed"]], ids[r["id"]], s.r.pos[r["side"]]
+        had = pos[t - 1, i] * s.start[t - 1] * (1 + s.r.ret[t - 1, i]) if t else 0.0
+        has = pos[t, i] * s.start[t]
+        assert r["kind"] == ("entrada" if had == 0 else "salida" if has == 0 else "aumento" if has > had else "reducción")  # fmt: skip
+        key = (r["id"], r["side"])
+        assert (key in held) == (r["kind"] != "entrada")  # opened once, and before it is changed or closed
+        held.discard(key) if r["kind"] == "salida" else held.add(key)
+    assert len(held) == sum(int((s.r.pos[leg][-1] > 0).sum()) for leg in s.legs)
+
+
 def test_the_future_changes_nothing_that_was_shown_before(store):
     t0 = 40
     other = portfolios.Store(files(future_from=t0).__getitem__)

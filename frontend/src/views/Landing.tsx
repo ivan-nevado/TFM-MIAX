@@ -131,7 +131,7 @@ function Split() {
     <div className="win">
       <div className="win-bar"><i /><i /><i /><span>Empresa de ejemplo</span></div>
       <div className="win-body">
-        <div className="win-side"><small>P/VC según el modelo</small><strong>{mult(run)}</strong><small>El mercado paga 3,91x</small><div className="pills"><span className="on">P/VC</span><span>EV/Activos</span><span>EV/Ventas</span></div></div>
+        <div className="win-side"><small>P/B según el modelo</small><strong>{mult(run)}</strong><small>El mercado paga 3,91x</small><div className="pills"><span className="on">P/B</span><span>EV/Assets</span><span>EV/Sales</span></div></div>
         <div className="win-fall">
           <div><span>Empresa media</span><div><i className="g0" style={{ left: 0, width: `${P(2.36)}%` }} /></div><b>2,36x</b></div>
           {all.map((r) => <div key={r.n}><span>{r.n}<small>{r.h}</small></span><div><i className={r.v > 0 ? "g1" : "g2"} style={{ left: `${P(Math.min(r.from, r.from + r.v))}%`, width: `${P(Math.abs(r.v))}%` }} /></div><b className={r.v > 0 ? "up" : "down"}>{smult(r.v)}</b></div>)}
@@ -158,7 +158,7 @@ function Speeds() {
   return (
     <div className="speeds">
       {rows.map(([n, m]) => <div key={n}><span>{n}</span><div aria-hidden="true">{Array.from({ length: 7 }, (_, i) => <i key={i} className={i < m ? "on" : ""} style={{ opacity: i < m ? 0.35 + (0.65 * (i + 1)) / m : undefined }} />)}</div><b>{m} meses</b></div>)}
-      <small>Lo que tarda el P/VC mediano en moverse un 10 %</small>
+      <small>Lo que tarda el P/B mediano en moverse un 10 %</small>
     </div>
   );
 }

@@ -6,6 +6,7 @@ import type { Item } from "../engine/ratios.ts";
 import { api, cached, newKey, save, useLoad, type Firm, type Meta, type Peer, type Reference } from "../lib/api.ts";
 import { mult, month, num, parse, pct, smult, spct, unit, usd } from "../lib/format.ts";
 import { Heat, Legend, LineChart, useWidth } from "../ui/charts.tsx";
+import { MultipleSeg } from "../ui/multiple.tsx";
 import { Dialog, ModelTag, Panel, Problem, Seg, Tip, download, go, toast } from "../ui/parts.tsx";
 
 const UP = "var(--blue)", DOWN = "var(--pink)";
@@ -129,7 +130,7 @@ function Verdict({ meta, company, t, setT, current, original, market, market0, n
   return (
     <section className="verdict">
       <div className="verdict-main">
-        <Seg label="Múltiplo" value={t} onChange={setT} options={MULTIPLES.map((m, i) => ({ v: i, t: m.name }))} />
+        <MultipleSeg value={t} onChange={setT} />
         <p className="verdict-num"><strong>{mult(v.multiple)}</strong><span>{M.long.toLowerCase()} según el modelo{n > 0 && <em> con tus cambios ({spct(est)})</em>}</span></p>
         <p className="verdict-text">
           {known

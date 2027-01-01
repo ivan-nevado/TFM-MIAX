@@ -3,17 +3,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, cached, items, newKey, remove, save, useLoad, type Meta, type Saved } from "../lib/api.ts";
 import { num } from "../lib/format.ts";
-import { VARIANTS, WEIGHTS, LEGS, specOf } from "../lib/families.ts";
+import { ROLES, VARIANTS, roleOf, specOf } from "../lib/families.ts";
+import { familyName, saveName } from "../lib/naming.ts";
 import { applied, whole, type Period } from "../lib/period.ts";
-import { ALL, PRESETS, departures, pack, recall, remember, revive, specName, unpack, type PMeta, type Result, type Spec } from "../lib/portfolios.ts";
+import { ALL, PRESETS, departures, pack, recall, remember, revive, unpack, type PMeta, type Result, type Spec } from "../lib/portfolios.ts";
 import { PeriodBar } from "../ui/Period.tsx";
 import { PALETTE } from "../ui/finance.ts";
-import { ModelTag, Loading, Panel, Problem, toast } from "../ui/parts.tsx";
+import { Setup } from "../ui/setup.tsx";
+import { ModelTag, Loading, Panel, Problem, toast, useActiveTab } from "../ui/parts.tsx";
 import { Strategies } from "./Backtest.tsx";
 import { Catalog, type CatalogActions } from "./Catalog.tsx";
 import { Compare, startList, type Entry } from "./Compare.tsx";
 import { Evidence } from "./Evidence.tsx";
-import { PORTFOLIOS } from "./portfolioData.ts";
 import { Book, FirmDialog, Trades, type Look } from "./Positions.tsx";
 import { Simulator, tidy } from "./Simulator.tsx";
 import { SaveDialog } from "./Workbench.tsx";
@@ -21,16 +22,16 @@ import { SaveDialog } from "./Workbench.tsx";
 export type SavedPortfolio = Saved<{ spec: Spec; capital: number; period?: Period }>;
 type Tab = "catalogo" | "simulador" | "composicion" | "operaciones" | "comparar" | "evidencia" | "one" | "mix";
 const TABS: { v: Tab; t: string; what: string }[] = [
-  { v: "catalogo", t: "Catálogo", what: "Las siete familias del estudio, sus estrategias de referencia y todas sus configuraciones." },
-  { v: "simulador", t: "Simulador", what: "Cómo habría ido la cartera, mes a mes, con las reglas del estudio o con las tuyas." },
-  { v: "composicion", t: "Composición", what: "Qué empresas tenía, cuánto pesaban, por qué estaban y qué aportaron." },
-  { v: "operaciones", t: "Operaciones", what: "Cada entrada, salida y ajuste, con la regla que lo provocó y su coste." },
-  { v: "comparar", t: "Comparador", what: "Varias carteras a la vez, en los mismos meses y con las mismas medidas." },
-  { v: "evidencia", t: "Evidencia", what: "Qué ha probado el estudio de las carteras y qué no." },
+  { v: "catalogo", t: "Catálogo", what: "Las siete familias de estrategias del estudio y sus configuraciones." },
+  { v: "simulador", t: "Simulador", what: "Simulación histórica de una cartera: rentabilidad, riesgo, exposición y costes." },
+  { v: "composicion", t: "Composición", what: "Posiciones de la cartera, pesos, sectores, contribución y explicación de la señal." },
+  { v: "operaciones", t: "Operaciones", what: "Compras, ventas, ventas en corto y recompras, con su motivo y su coste." },
+  { v: "comparar", t: "Comparador", what: "Hasta seis carteras en el mismo periodo y con las mismas medidas." },
+  { v: "evidencia", t: "Evidencia", what: "Conclusiones del estudio, contrastes estadísticos y limitaciones." },
 ];
 const MORE: { v: "one" | "mix"; t: string; what: string }[] = [
-  { v: "one", t: "Una estrategia", what: "Una estrategia a medida con el modelo de Valorar y filtros de cuentas. Es para explorar: no forma parte del estudio de carteras." },
-  { v: "mix", t: "Combinar varias", what: "Reparte el dinero entre varias de tus estrategias." },
+  { v: "one", t: "Estrategia propia", what: "Estrategia a medida con el modelo de Valorar y filtros contables. Es exploratoria: no forma parte del estudio de carteras." },
+  { v: "mix", t: "Combinar estrategias", what: "Reparto del capital entre varias estrategias propias." },
 ];
 interface Place { spec: Partial<Spec>; capital: number; look?: Look & { span?: boolean }; period?: Period }
 /** Addresses of the first version of the simulator, where composition and trades were inside it. */
@@ -41,6 +42,7 @@ export function CarterasView({ meta }: { meta: Meta }) {
   const saved = useLoad("strategies", items);
   const moved = recall("vista") === "simulador" ? OLD[recall("ver") ?? ""] : undefined;
   const [tab, setTab] = useState<Tab>(() => moved?.[0] ?? [...TABS, ...MORE].find((x) => x.v === recall("vista"))?.v ?? (recall("cartera") ? "simulador" : "catalogo"));
+  useActiveTab(tab);
   const here = [...TABS, ...MORE].find((x) => x.v === tab)!;
   const open = (v: Tab) => { remember({ vista: v }); setTab(v); window.scrollTo(0, 0); };
   const closed = !pm.data && !pm.loading ? pm.error ?? "" : undefined;
@@ -49,7 +51,7 @@ export function CarterasView({ meta }: { meta: Meta }) {
       <header className="page-head section-head"><div><h1>Carteras</h1><p>{here.what}</p>{(tab === "one" || tab === "mix") && <ModelTag id={meta.model} />}</div></header>
       <nav className="subtabs section-tabs" aria-label="Carteras">
         {TABS.map((x) => <button key={x.v} type="button" aria-pressed={tab === x.v} onClick={() => open(x.v)}>{x.t}</button>)}
-        <span className="more-tools">Reglas libres:{MORE.map((x) => <button key={x.v} type="button" aria-pressed={tab === x.v} onClick={() => open(x.v)}>{x.t}</button>)}</span>
+        <span className="more-tools">Exploración:{MORE.map((x) => <button key={x.v} type="button" aria-pressed={tab === x.v} onClick={() => open(x.v)}>{x.t}</button>)}</span>
       </nav>
       {tab === "evidencia" ? <Evidence />
         : tab === "one" || tab === "mix" ? <Strategies meta={meta} tab={tab} saved={saved.data ?? []} refresh={saved.retry} />
@@ -68,7 +70,7 @@ function Workspace({ pm, tab, open, start, mine, onSaved }: { pm: PMeta; tab: Ta
   const [period, setPeriod] = useState<Period>(() => first?.period ?? periodOf(revive(first?.spec ?? null, pm), pm));
   const [look, setLook] = useState<Look>(() => ({ ...first?.look, ...start }));
   const [list, setList] = useState<Entry[]>(() => unpack<Entry[]>(recall("comparar"))?.map((e) => ({ ...e, spec: revive(e.spec, pm) })) ?? startList(pm));
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState(false), [rules, setRules] = useState(false);
   useEffect(() => remember({ cartera: pack({ spec, capital, look, period }), comparar: pack(list) }), [spec, capital, look, period, list]);
   const one = tab === "simulador" || tab === "composicion" || tab === "operaciones";
   const ask = useMemo(() => { const { spec: s, ...cut } = applied(spec, period, pm); return { ...s, ...cut }; }, [spec, period, pm]);
@@ -84,26 +86,30 @@ function Workspace({ pm, tab, open, start, mine, onSaved }: { pm: PMeta; tab: Ta
   // the months on screen may belong to the previous period until the next arrives
   const inside = (m?: number) => (m && d && m >= d.formed[0] && m <= d.formed[d.formed.length - 1] ? m : undefined);
   const props = d && { d, pm, capital, look: { ...look, month: inside(look.month) }, setLook: see };
+  const bar = <PeriodBar pm={pm} value={period} onChange={setPeriod} capital={`${num(capital)} $`} />;
   return (
     <>
-      {tab === "catalogo" ? <Catalog act={act} onEvidence={() => open("evidencia")} /> : <PeriodBar pm={pm} value={period} onChange={setPeriod} capital={`${num(capital)} $`} />}
+      {tab === "catalogo" && <Catalog act={act} onEvidence={() => open("evidencia")} />}
+      {tab === "comparar" && bar}
       {tab === "comparar" && <Compare pm={pm} list={list} setList={setList} period={period} mine={mine} onCatalog={() => open("catalogo")} onOpen={(s) => { load(s); open("simulador"); }} />}
       {one && (
         <>
-          <Line pm={pm} spec={ask} tab={tab} mine={mine} onLoad={load} open={open} onSave={() => setSaving(true)} onSaved={onSaved}
+          <Line pm={pm} spec={ask} editing={tab === "simulador" && rules} mine={mine} onLoad={load} onCatalog={() => open("catalogo")} onSave={() => setSaving(true)} onSaved={onSaved}
+            onEdit={() => { if (tab === "simulador") { setRules(!rules); return; } setRules(true); open("simulador"); }}
             onCompare={() => { const free = PALETTE.findIndex((_, i) => !list.some((e) => e.c === i)); if (list.some((e) => JSON.stringify(e.spec) === JSON.stringify(spec))) { open("comparar"); return; } if (free < 0) { toast("El comparador ya tiene seis carteras: quita una"); return; } setList([...list, { c: free, spec }]); open("comparar"); }} />
-          {tab === "simulador" ? <Simulator pm={pm} spec={spec} set={set} capital={capital} setCapital={setCapital} run={r} onBook={(p) => { see(p); open("composicion"); }} onFirm={(firm) => see({ firm })} />
+          {bar}
+          {tab === "simulador" ? <Simulator pm={pm} spec={spec} set={set} capital={capital} setCapital={setCapital} run={r} rules={rules} onClose={() => setRules(false)} />
             : (
               <>
                 {r.error && <Problem text={r.error} retry={r.retry} />}
-                {!d && r.loading && <Loading text="Simulando la cartera mes a mes" />}
+                {!d && r.loading && <Loading text="Simulando la cartera" />}
                 {props && <div className={r.loading || r.error ? "stale" : ""}>{tab === "composicion" ? <Book {...props} /> : <Trades {...props} />}</div>}
               </>
             )}
           {d && look.firm && <FirmDialog d={d} pm={pm} capital={capital} id={look.firm} month={inside(look.month) ?? d.formed[d.formed.length - 1]} onClose={() => see({ firm: undefined })} />}
         </>
       )}
-      {saving && <SaveDialog name={specName(spec, pm)} onClose={() => setSaving(false)} onSave={async (name) => { await save(newKey("cartera"), "cartera", name, { spec, capital, period }); onSaved(); toast("Cartera guardada"); }} />}
+      {saving && <SaveDialog name={saveName(spec)} onClose={() => setSaving(false)} onSave={async (name) => { await save(newKey("cartera"), "cartera", name, { spec, capital, period }); onSaved(); toast("Cartera guardada"); }} />}
     </>
   );
 }
@@ -114,26 +120,28 @@ export function periodOf(s: Spec, pm: PMeta): Period {
   return s.from === all.from && s.to === all.to ? all : { mode: "nueva", from: s.from, to: s.to };
 }
 
-/** Which portfolio is on screen, in every tab that shows one, and how to take another. */
-function Line({ pm, spec, tab, mine, onLoad, open, onSave, onSaved, onCompare }: { pm: PMeta; spec: Spec; tab: Tab; mine: SavedPortfolio[]; onLoad: (s: Spec, c?: number, p?: Period) => void; open: (t: Tab) => void; onSave: () => void; onSaved: () => void; onCompare: () => void }) {
-  const code = codeOf(spec, pm), role = code && PORTFOLIOS.official[code]?.role, own = !role;
+/** Which portfolio is on screen, in every tab that shows one, and what can be done with it. */
+function Line({ pm, spec, editing, mine, onLoad, onEdit, onCatalog, onSave, onSaved, onCompare }: { pm: PMeta; spec: Spec; editing: boolean; mine: SavedPortfolio[]; onLoad: (s: Spec, c?: number, p?: Period) => void; onEdit: () => void; onCatalog: () => void; onSave: () => void; onSaved: () => void; onCompare: () => void }) {
+  const code = codeOf(spec, pm), role = code ? ROLES[roleOf(VARIANTS.find((v) => v.code === code)!)] : null;
   const [more, setMore] = useState(false);
+  const take = (s: Spec, c?: number, p?: Period) => { onLoad(s, c, p); setMore(false); };
   return (
     <section className="which">
       <div>
-        <p className="tags">{own ? <span className="verdict-chip no">Simulación tuya</span> : <span className="verdict-chip yes">Cartera del estudio</span>}<strong>{specName(spec, pm)}</strong></p>
-        <p className="quiet">{own ? `Se aparta del estudio en: ${departures(spec, pm).join(", ")}.` : `${role!.charAt(0).toUpperCase()}${role!.slice(1)}. ${WEIGHTS[spec.weighting]}, ${LEGS[spec.legs]}.`}</p>
+        <p className="tags"><strong>{familyName(spec)}</strong>{role ? <span className="verdict-chip yes" title={role.what}>Cartera del estudio · {role.name}</span> : <span className="verdict-chip no">Configuración personalizada</span>}</p>
+        <Setup r={spec} full />
+        {!role && <p className="quiet">Diferencias con el estudio: {departures(spec, pm).join(", ")}.</p>}
       </div>
       <div className="inline">
-        <button type="button" className="ghost" onClick={() => open("catalogo")}>Elegir otra</button>
-        <button type="button" className="ghost" aria-expanded={more} onClick={() => setMore(!more)}>Accesos rápidos</button>
-        {tab !== "simulador" && <button type="button" className="ghost" onClick={() => open("simulador")}>Cambiar reglas</button>}
+        <button type="button" className="primary" aria-expanded={editing} onClick={onEdit}>{editing ? "Ocultar reglas" : "Editar reglas"}</button>
+        <button type="button" className="ghost" aria-expanded={more} onClick={() => setMore(!more)}>Cambiar cartera</button>
         <button type="button" className="ghost" onClick={onCompare}>Comparar</button><button type="button" className="ghost" onClick={onSave}>Guardar</button>
       </div>
       {more && (
         <div className="shortcuts">
-          <div className="presets small">{PRESETS.map((p) => <button key={p.id} type="button" onClick={() => onLoad({ ...spec, ...p.set(spec, pm) })}><em>{p.family}</em><strong>{p.name}</strong><span>{p.what}</span></button>)}</div>
-          {mine.length > 0 && <div className="chips saved-strats"><span>Guardadas:</span>{mine.map((x) => <span key={x.key} className="chip with-x"><button type="button" onClick={() => { const s = revive(x.data.spec, pm); onLoad(s, x.data.capital, x.data.period ?? periodOf(s, pm)); }}>{x.name}</button><button type="button" aria-label={`Borrar ${x.name}`} onClick={() => remove(x.key).then(() => { onSaved(); toast("Cartera borrada"); }, (e: Error) => toast(e.message))}>×</button></span>)}</div>}
+          <div className="presets small">{PRESETS.map((p) => <button key={p.id} type="button" onClick={() => take({ ...spec, ...p.set(spec, pm) })}><em>{p.family}</em><strong>{p.name}</strong><span>{p.what}</span></button>)}</div>
+          {mine.length > 0 && <div className="chips saved-strats"><span>Guardadas:</span>{mine.map((x) => <span key={x.key} className="chip with-x"><button type="button" onClick={() => { const s = revive(x.data.spec, pm); take(s, x.data.capital, x.data.period ?? periodOf(s, pm)); }}>{x.name}</button><button type="button" aria-label={`Borrar ${x.name}`} onClick={() => remove(x.key).then(() => { onSaved(); toast("Cartera borrada"); }, (e: Error) => toast(e.message))}>×</button></span>)}</div>}
+          <button type="button" className="text" onClick={onCatalog}>Ver el catálogo completo</button>
         </div>
       )}
     </section>

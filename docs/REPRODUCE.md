@@ -110,6 +110,10 @@ python -m relval.portfolios_v3.analysis --part ensemble|confidence|weights|shap 
 - `--part table` reads `returns_monthly_seedmean.parquet` of the design snapshot, which is not versioned: run `relval portfolios --period design` first on a fresh clone.
 - Rules and tests are in the two `docs/experiments/carteras_*_especificacion_20261230.md` files. Do not edit them.
 
+**Against the US market and by quintile** (descriptive, 20 seconds, aggregates only). Needs the simulator folder
+(`python -m relval.serving.portfolios reports/app_local/portfolios`) and four files of Kenneth French's library in `data/external/`, listed in the
+script's header: `PYTHONPATH="backend;ml/src" python scripts/market_comparison.py`.
+
 ## 5. The same steps on AWS Batch
 
 `scripts/batch_entrypoint.sh <stage> <group> <first_year> <chunk> <config>` runs one stage per job.
@@ -142,7 +146,9 @@ The rules, models and the 60 tests of v3 stay as they are; only the universe cha
 3. `relval portfolios --period design --out <new snapshot>`, then a new documented freeze.
 4. `python -m relval.portfolios_v3.run --out <v3> --new-panel` (the option skips the comparison with the stored 2026-12-12 returns, which belong to the old universe), then `incremental` and `analysis` as in section 4.
 5. Publish **before and after** for the 60 tests, whatever the result. Look first at what survivorship can move most: EW, small firms, weight resets, high-doubt firms, and AI against Traditional Value.
-6. Update the web tool: `python -m relval.serving.portfolios <folder> --universe delisted --label "<name of the panel>" --study <v3>`, then
+6. Repeat `scripts/market_comparison.py`: how much of the gap between the eligible universe and CRSP firms of the same size and book to market
+   (2.2 points a year EW, 1.4 VW) disappears is the first measure of the survivorship bias.
+7. Update the web tool: `python -m relval.serving.portfolios <folder> --universe delisted --label "<name of the panel>" --study <v3>`, then
    `python scripts/gen_study_data.py` once its paths point to the new results. The export checks itself against `<v3>`; `--no-check`
    allows a look before the study is run. The page takes the universe from the export and drops the survivorship warning.
 

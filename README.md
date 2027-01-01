@@ -1,111 +1,93 @@
 # TFM-MIAX: relative valuation with machine learning
 
-Replication of **Geertsema & Lu (2023), "Relative Valuation with Machine Learning"**, *Journal of
-Accounting Research* 61(1), on LSEG data for 1990–2019, organised as a monorepo: the ML package
-`relval`, a FastAPI backend, a React frontend and Terraform for AWS.
+Master's thesis. It starts from the replication of **Geertsema & Lu (2023), "Relative Valuation with Machine Learning"**, *Journal of
+Accounting Research* 61(1), on LSEG data for 1990–2019, and adds better models, explanations of each valuation, portfolios and a web
+tool. The contribution still to come is a set of qualitative scores from an LLM.
 
-The replication is the base of a master's thesis: a model that estimates a company's valuation
-multiple from its financial statements, sector and (later) LLM-based qualitative scores.
+**Web tool:** https://d13igx7xdgs5.cloudfront.net (register with an e-mail address; the portfolio simulator is open to the project team only).
 
-## Where things are
+## Where to start
+
+| You want | Read |
+|---|---|
+| The state of the project, conclusions so far and what is next | [`docs/replication/PROGRESS.md`](docs/replication/PROGRESS.md) |
+| Results and decisions of every extension: models E1–E9, financial analysis, portfolios | [`docs/experiments/README.md`](docs/experiments/README.md) |
+| What the web tool does, how it is built, run and deployed | [`docs/tool.md`](docs/tool.md) |
+| To repeat everything, or to run it on another panel (delisted firms) | [`docs/REPRODUCE.md`](docs/REPRODUCE.md) |
+| How we differ from the paper, each decision, and what is blocked | [`DEVIATIONS`](docs/replication/DEVIATIONS.md), [`DECISIONS`](docs/replication/DECISIONS.md), [`BLOCKERS`](docs/replication/BLOCKERS.md) |
+| How a single valuation is explained, and its validation | [`docs/experiments/explainability.md`](docs/experiments/explainability.md) |
+| A walk through the code, in Spanish, to defend the thesis | [`docs/guia_defensa_tutor.md`](docs/guia_defensa_tutor.md) |
+| Rules for working here with Claude Code | [`CLAUDE.md`](CLAUDE.md) |
+
+New results go into those files, not into new ones. `docs/experiments/results/` holds the published aggregates, one dated folder per run,
+never overwritten. Files written before computing (`docs/experiments/*_especificacion_*.md`, `pilotos_A_B_hipotesis.md`) are not edited.
+
+## The code
 
 | Path | What |
 |---|---|
-| `ml/` | Package `relval`: data adapters, panel, the 97 inputs, models, evaluation, SHAP, peer weights, portfolios, reports |
-| `backend/` | Read-only API over the replication outputs |
-| `frontend/` | Replication dashboard and firm explorer |
-| `terraform/` | AWS modules and `dev` / `prod` environments (`dev` partly applied, see `PROGRESS.md`) |
-| `docs/experiments/README.md` | Every extension: experiments E1–E9, portfolios (families A–G) and their results |
-| `docs/REPRODUCE.md` | How to repeat everything, also on another panel or with delisted firms |
-| `docs/replication/` | `REPLICATION_REPORT.md`, `PROGRESS.md`, `DECISIONS.md`, `DEVIATIONS.md`, `BLOCKERS.md`, `paper_targets/` |
-| `docs/paper/` | The paper and the team's plan |
-| `docs/adr/` | Architecture decision records |
-| `data/` | Licensed data and every output. Git-ignored; never commit or upload it |
-| `scripts/` | Paper-target extraction, AWS Batch entry point |
-
-Read `docs/replication/PROGRESS.md` first: it says what has been run and what is next.
+| `ml/` | Package `relval`: data adapters, panel, the 97 inputs, models, evaluation, explanations, portfolios, exports for the tool |
+| `frontend/` | The web tool (React). The models run in the browser |
+| `backend/tool/` | API of the web tool (one Lambda) |
+| `backend/app/` | Read-only API over the outputs of the replication (local) |
+| `infra/tool.yaml` | AWS resources of the web tool (CloudFormation) |
+| `terraform/` | AWS Batch and storage for training |
+| `scripts/` | Analyses, generated files of the web, deployment |
+| `data/`, `reports/` | Licensed data and every output. Git-ignored; never commit or upload them |
 
 ## Install
 
-Requires [uv](https://docs.astral.sh/uv/) and Python 3.10. The environment pins LightGBM 3.2.1,
-the version of the paper.
+Requires [uv](https://docs.astral.sh/uv/), Python 3.10 and Node 22. The environment pins LightGBM 3.2.1, the version of the paper.
 
 ```bash
 uv venv .venv --python 3.10
 uv pip install --python .venv -e "ml[dev]" -e "backend[dev]"
+cd frontend && pnpm install
 ```
 
-Put the LSEG download zips in `data/raw/lseg/` (they are read in place, never modified).
+On Windows the binaries are in `.venv/Scripts/`; on Linux and macOS, in `.venv/bin/`. Put the LSEG zips in `data/raw/lseg/`: they are read in
+place, never modified.
 
-## Run the replication
+## Run
 
-`make` targets wrap the `relval` CLI. Without `make` (Windows), call the CLI directly:
-`.venv/Scripts/relval <stage>` (Linux/macOS: `.venv/bin/relval`).
-
-```bash
-relval replicate            # everything from data/raw: panel, models, tables, figures, report
-relval status               # which model runs are complete
-```
-
-Or stage by stage (each is resumable and skips finished work):
+The replication, resumable stage by stage (`relval status` says what is complete):
 
 ```bash
-relval external             # download the public Ken French files
+relval replicate            # everything: panel, models, tables, figures, report
+relval external             # public files of Ken French
 relval ingest               # vendor files -> standardised tables
-relval panel                # firm-month panel, 97 inputs, targets, Table 1 filters
-relval train --group base   # base GBMs; other groups: benchmarks, recon, robust, sensitivity
-relval peers                # peer weights and the validation of the decomposition
-relval report               # all tables (CSV + Markdown), figures (PNG), REPLICATION_REPORT.md
+relval panel                # firm-month panel, 97 inputs, targets, filters of Table 1
+relval train --group base   # the GBMs; other groups: benchmarks, recon, robust, sensitivity
+relval peers                # peer weights
+relval report               # tables, figures and docs/replication/REPLICATION_REPORT.md (git-ignored: it names firms)
 ```
 
-`relval replicate --config smoke.yaml` runs every stage on six months in a few minutes. It checks
-the plumbing; its numbers are not results.
+`relval replicate --config smoke.yaml` checks the plumbing on six months in a few minutes. The full run is an AWS Batch array job, one
+child per year (`terraform/modules/training_batch`). Extensions and portfolios: `docs/REPRODUCE.md`.
 
-The full run is heavy for a laptop (about 60 model variants over 360 months). It is designed to
-run as an AWS Batch array job, one child per year; see `terraform/modules/training_batch`.
-
-## Read the results
-
-- `docs/replication/REPLICATION_REPORT.md`: every table next to the paper's values, the six
-  qualitative findings and the working thresholds. Generated by `relval report`; do not edit. It
-  is git-ignored (it lists firm names and values from the licensed data), so a fresh clone does
-  not have it until the report stage runs.
-- `reports/replication/tables/`: every table as CSV and Markdown.
-- `reports/replication/figures/`: Figures 1–5 as PNG.
-- `data/predictions/replication/`: the master predictions table (one row per model, firm, month).
-
-## Backend and frontend
+The web tool on this machine, without AWS or sign-in (the data folder is made once: `docs/tool.md`, "Commands"):
 
 ```bash
-# API on http://localhost:8000 (docs at /docs)
-cd backend && RELVAL_DATA_ROOT=../data RELVAL_REPORTS_ROOT=../reports ../.venv/bin/uvicorn app.main:app --reload
-
-# UI on http://localhost:5173
-cd frontend && pnpm install && pnpm dev
+cd backend && TOOL_DATA=../reports/app_local PYTHONPATH=../ml/src python -m tool.app    # API, port 8787
+cd frontend && pnpm dev                                                                 # http://localhost:5173/app/carteras
 ```
-
-Or both in containers: `docker compose up --build` (UI on http://localhost:8080).
 
 ## Tests and checks
 
 ```bash
-.venv/bin/python -m pytest ml/tests           # method-fidelity tests, synthetic data only
-cd backend && ../.venv/bin/python -m pytest tests
-.venv/bin/ruff check ml backend scripts
-cd frontend && pnpm build                     # type-check and build
-make tf-validate                              # terraform fmt + validate, nothing is applied
+python -m pytest ml/tests                                         # synthetic data only, ~6 min
+cd backend && python -m pytest tests                              # those with real data run only if reports/app_local exists
+ruff check ml backend scripts && ruff format --check ml backend scripts
+cd frontend && pnpm build && node --test "test/*.test.ts"
+make tf-validate                                                  # nothing is applied
 ```
 
-CI (`.github/workflows/ci.yml`) runs all of these without the data.
+CI (`.github/workflows/ci.yml`) runs them without the data.
 
 ## Rules of the project
 
-- The licensed data never leave the machine or the owner's private raw-data bucket.
+- The licensed data never leave the machine or the private buckets. The repository is public: only aggregates, no rows by firm, no monthly series.
 - No result is typed by hand: every number in a report comes from code that can be rerun.
-- The method is fixed by the paper. No seed, filter or hyperparameter is tuned to move a number
-  closer to the paper's.
-- The test block never influences anything: not early stopping, model selection, filters or
-  imputation statistics.
-- Cloud resources are created only by targeted `terraform apply` runs agreed by the team (the
-  state of `dev` is in `PROGRESS.md`). CI only formats and validates the Terraform.
-- Extensions are described in `docs/experiments/README.md`.
+- The method is fixed by the paper, and hypotheses and tests are written before computing. Nothing is tuned to move a number.
+- The test block never influences anything. **2020–2025 is not read** until the team decides to run it, once.
+- Training jobs and `terraform apply` need the team's agreement: they cost money.

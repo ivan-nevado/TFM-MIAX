@@ -4,7 +4,8 @@ import { MULTIPLES } from "../engine/catalog.ts";
 import { EXAMPLE, FLAT, nearby, readCross, reading, split, type Cross, type Split } from "../lib/drivers.ts";
 import { month, mult, num, pct, signed, smult, spct } from "../lib/format.ts";
 import { Legend, LineChart, Waterfall } from "../ui/charts.tsx";
-import { Loading, Panel, Problem, Seg, Stat, Tip } from "../ui/parts.tsx";
+import { MultipleSeg } from "../ui/multiple.tsx";
+import { Loading, Panel, Problem, Stat } from "../ui/parts.tsx";
 import { MonthYear, Rail, lengthOf } from "../ui/Period.tsx";
 import tableUrl from "./crossMonths.bin?url";
 import { CROSS } from "./crossMonths.ts";
@@ -70,14 +71,13 @@ function Explorer({ c, t, setT }: { c: Cross; t: number; setT: (t: number) => vo
     <>
       <section className="period" aria-label="Múltiplo y periodo">
         <div className="period-top">
-          <Seg label="Múltiplo" value={t} onChange={setT} options={MULTIPLES.map((m, i) => ({ v: i, t: m.name }))} />
+          <MultipleSeg value={t} onChange={setT} />
           <div className="period-now"><small>{M.long}</small><strong>{month(from)} – {month(to)}</strong><span>{lengthOf(b - a)}</span></div>
           <div className="period-dates"><MonthYear label="Desde" id="a-from" value={from} months={c.months} onChange={(m) => pick(at(m), b)} /><MonthYear label="Hasta" id="a-to" value={to} months={c.months} onChange={(m) => pick(a, at(m))} /></div>
         </div>
-        <Rail months={c.months} line={level} a={a} b={b} onSet={pick} onMove={move} onYear={(y) => pick(at(y * 100 + 1), at(y * 100 + 12))} note={`De fondo, el ${M.name} típico de cada mes.`} />
+        <Rail months={c.months} line={level} a={a} b={b} onSet={pick} onMove={move} onYear={(y) => pick(at(y * 100 + 1), at(y * 100 + 12))} name={`${M.name} típico`} what={`El ${M.name} típico de cada mes según el modelo. Arrastra los extremos, pulsa un año o elige los meses. Se comparan los cierres de los dos meses elegidos.`} />
         <div className="period-mode">
           <div className="chips quick-time" role="group" aria-label="Periodos de interés">{STRETCHES.map((k) => <button key={k.name} type="button" className="chip" title={k.why} aria-pressed={from === k.from && to === k.to} onClick={() => set([at(k.from), at(k.to)])}>{k.name}</button>)}</div>
-          <span className="quiet rail-note">De fondo, el {M.name} típico<Tip text="Arrastra los extremos, pulsa un año o elige los meses. Se comparan los cierres de los dos meses elegidos." /></span>
         </div>
       </section>
 
@@ -89,7 +89,7 @@ function Explorer({ c, t, setT }: { c: Cross; t: number; setT: (t: number) => vo
         </div>
       </section>
       <div className="stats effects-4">
-        <Stat label={month(from)} value={mult(s.start)} note={`${M.name} típico al empezar`} help="La media geométrica del múltiplo que el modelo de ese mes da a las empresas de ese mes. 2,00x en P/VC es pagar 2 $ por cada dólar de patrimonio contable." />
+        <Stat label={month(from)} value={mult(s.start)} note={`${M.name} típico al empezar`} help="La media geométrica del múltiplo que el modelo de ese mes da a las empresas de ese mes. 2,00x en P/B es pagar 2 $ por cada dólar de patrimonio contable." />
         <Stat label="Efecto fundamentales" value={smult(s.firms.turns)} note={`${points(s.firms.points)} sobre el inicial`} />
         <Stat label="Efecto valoración" value={smult(s.valuation.turns)} note={`${points(s.valuation.points)} sobre el inicial`} />
         <Stat label={month(to)} value={mult(s.end)} note={`${smult(s.turns)} · ${spct(s.points, 0)} sobre el inicial`} />
@@ -171,8 +171,8 @@ export function Drivers({ t, setT }: { t: number; setT: (t: number) => void }) {
       </Panel>
       <Panel title="Qué esperábamos y qué ha pasado" note="Predicciones escritas antes de ver los resultados, con fechas fijas y el GBM ajustado (M6a). No cambian con el periodo elegido arriba.">
         <Hyps items={[
-          { text: "En la burbuja de finales de los 90, la subida viene sobre todo del efecto valoración.", verdict: "yes", detail: "Entre 1998 y 2000, comparado con junio de 1990, ocurre en más de 9 de cada 10 meses en el P/VC y el EV/Activos, y en 86 de cada 100 en el EV/Ventas." },
-          { text: "Desde 2010 vuelve a pasar: más de la mitad de la subida es efecto valoración.", verdict: "yes", detail: "Entre 2015 y 2019, comparado con junio de 2010, en casi todos los meses (del 95 % al 100 %). En 2019 la subida no se concentra en una característica: es sobre todo el nivel general. Depende del mes: junio de 2010 fue un mínimo relativo de la bolsa. Con el modelo del explorador, si se parte de enero a abril, en el P/VC y el EV/Ventas los dos efectos pesan parecido." },
+          { text: "En la burbuja de finales de los 90, la subida viene sobre todo del efecto valoración.", verdict: "yes", detail: "Entre 1998 y 2000, comparado con junio de 1990, ocurre en más de 9 de cada 10 meses en el P/B y el EV/Assets, y en 86 de cada 100 en el EV/Sales." },
+          { text: "Desde 2010 vuelve a pasar: más de la mitad de la subida es efecto valoración.", verdict: "yes", detail: "Entre 2015 y 2019, comparado con junio de 2010, en casi todos los meses (del 95 % al 100 %). En 2019 la subida no se concentra en una característica: es sobre todo el nivel general. Depende del mes: junio de 2010 fue un mínimo relativo de la bolsa. Con el modelo del explorador, si se parte de enero a abril, en el P/B y el EV/Sales los dos efectos pesan parecido." },
           { text: "El efecto valoración es positivo en 2018 y 2019 frente a 1990, a 2000 y a 2010.", verdict: "yes", detail: "Se cumple frente a junio de cada uno de esos años en prácticamente todos los meses." },
         ]} />
       </Panel>

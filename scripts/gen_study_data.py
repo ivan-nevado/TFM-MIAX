@@ -1,5 +1,5 @@
 """Writes frontend/src/views/studyData.ts from the aggregated study results in docs/experiments/results.
-Only aggregates (no firm-level rows). Multiples are in the order of the web tool: P/VC, EV/Activos, EV/Ventas."""
+Only aggregates (no firm-level rows). Multiples are in the order of the web tool: P/B, EV/Assets, EV/Sales."""
 
 import json
 from pathlib import Path

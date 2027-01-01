@@ -1,0 +1,6 @@
+step,mean_excess,cagr,vol,sharpe,beta,alpha,alpha_t,step_mean,step_t
+"1 US market (CRSP, VW)",8.3596,10.4247,14.5815,0.573,1.0,,,,
+"2 All the US firms of the download, VW",9.7507,12.0355,14.139,0.6903,0.9533,0.9272,2.6605,1.3911,3.0223
+"3 Firms that can be valued and traded, VW",9.7708,12.0621,14.1114,0.6931,0.9512,0.9417,2.688,0.0201,0.3988
+"4 The same firms, EW",14.0541,16.4843,16.5286,0.8492,1.0357,4.0973,7.2609,4.2833,2.6278
+"5 Without the smallest (floor), EW",12.1333,14.3789,16.0477,0.7557,1.037,1.7504,2.7296,-1.9208,-3.284

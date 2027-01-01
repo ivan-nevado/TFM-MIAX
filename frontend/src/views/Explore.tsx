@@ -3,7 +3,8 @@ import { MULTIPLES, SECTOR_ES, VARIABLES } from "../engine/catalog.ts";
 import { api, useLoad, type Meta, type Screen } from "../lib/api.ts";
 import { month, mult, num, spct, unit, usd } from "../lib/format.ts";
 import { Rows, useWidth } from "../ui/charts.tsx";
-import { ModelTag, Loading, Panel, Problem, Seg, Tip, download, go } from "../ui/parts.tsx";
+import { MultipleSeg } from "../ui/multiple.tsx";
+import { ModelTag, Loading, Panel, Problem, Tip, download, go } from "../ui/parts.tsx";
 import { EVERYTHING, Filters, countFilters, toQuery, type Universe } from "./Filters.tsx";
 
 const EXTRA = ["salesgrowth_an", "roe_wr", "opmad_wr"];
@@ -54,7 +55,7 @@ export function Explore({ meta }: { meta: Meta }) {
         {d && (
           <>
             <div className={`cards-2 ${r.loading ? "stale" : ""}`}>
-              <Panel title="¿Barato o caro?" note={`Diferencia entre el valor del modelo y el de mercado, en las ${num(d.total)} empresas.`} action={<Seg label="Múltiplo" value={t} onChange={setT} options={MULTIPLES.map((x, i) => ({ v: i, t: x.name }))} />}><Hist counts={d.hist[t]} /></Panel>
+              <Panel title="¿Barato o caro?" note={`Diferencia entre el valor del modelo y el de mercado, en las ${num(d.total)} empresas.`} action={<MultipleSeg value={t} onChange={setT} />}><Hist counts={d.hist[t]} /></Panel>
               <Panel title="Por sector" note="Mediana de esa diferencia. Azul: el modelo ve barato el sector.">
                 <Rows bars={[...d.bySector].sort((a, b) => (b.eps[t] ?? 0) - (a.eps[t] ?? 0)).map((s) => ({ label: SECTOR_ES[meta.sectors[s.sector]] ?? "", value: s.eps[t], color: (s.eps[t] ?? 0) >= 0 ? "var(--blue)" : "var(--pink)", note: `${s.n} empresas` }))} format={(v) => spct(v, 0)} />
               </Panel>

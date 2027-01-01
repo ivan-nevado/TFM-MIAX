@@ -54,6 +54,8 @@ export function Stat({ label, value, note, tone, help }: { label: string; value:
 export function Problem({ text, retry }: { text: string; retry?: () => void }) {
   return <div className="problem" role="alert"><p>{text}</p>{retry && <button type="button" className="ghost" onClick={retry}>Reintentar</button>}</div>;
 }
+/** On a narrow screen the tabs scroll: the one that is open is always in sight. */
+export const useActiveTab = (key: string) => useEffect(() => { document.querySelectorAll<HTMLElement>(".subtabs").forEach((n) => { const b = n.querySelector<HTMLElement>("[aria-pressed=true]"); if (b && n.scrollWidth > n.clientWidth) n.scrollLeft = b.offsetLeft - (n.clientWidth - b.offsetWidth) / 2; }); }, [key]);
 export const Loading = ({ text = "Cargando" }: { text?: string }) => <div className="loading" role="status"><i /><i /><i /><span>{text}</span></div>;
 export function Panel({ title, note, action, children, className = "" }: { title?: ReactNode; note?: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   return (

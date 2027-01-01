@@ -13,13 +13,13 @@ export interface Strategy {
 }
 const base = (meta: Meta): Strategy => ({ signal: { m2b: 1, v2a: 1, v2s: 1 }, side: "ls", pick: "group", quantiles: 5, top: 50, weighting: "equal", hold: 1, neutral: false, breakpoints: "all", cost: 25, from: meta.months[0], to: meta.months[meta.months.length - 1], universe: EVERYTHING });
 const query = (s: Strategy) => { const { universe, pick, top, ...r } = s; return { ...r, ...(pick === "top" ? { top } : {}), ...toQuery(universe) }; };
-const SIDE = { ls: "Long-Short: compra baratas y vende caras", long: "Long-Only: solo compra baratas", short: "Short-Only: solo vende caras" };
+const SIDE = { ls: "Long-Short: Long en infravaloradas, Short en sobrevaloradas", long: "Long-Only: solo infravaloradas", short: "Short-Only: solo sobrevaloradas" };
 
 const PRESETS: { name: string; what: string; set: (s: Strategy) => Strategy }[] = [
-  { name: "La del artículo", what: "Compra el 20 % más barato y vende el 20 % más caro, según capitalización", set: (s) => ({ ...s, signal: { m2b: 1, v2a: 0, v2s: 0 }, weighting: "value", breakpoints: "nyse" }) },
-  { name: "Solo compras, grandes", what: "Las 50 más baratas de más de 5 mil M$, un año en cartera", set: (s) => ({ ...s, side: "long", pick: "top", hold: 12, universe: { ...EVERYTHING, minCap: 5000 } }) },
-  { name: "Baratas y rentables", what: "Entre el 30 % con mayor ROE, las más baratas", set: (s) => ({ ...s, side: "long", hold: 3, universe: { ...EVERYTHING, filters: [{ var: "roe_wr", mode: "pct", min: 70, max: null }] } }) },
-  { name: "Sin apuestas de sector", what: "Barato y caro dentro de cada sector", set: (s) => ({ ...s, neutral: true, hold: 3 }) },
+  { name: "Long-Short del artículo", what: "Quintiles extremos por P/B, ponderados por capitalización", set: (s) => ({ ...s, signal: { m2b: 1, v2a: 0, v2s: 0 }, weighting: "value", breakpoints: "nyse" }) },
+  { name: "Long-Only, gran capitalización", what: "Las 50 más infravaloradas de más de 5 mil M$, 12 meses en cartera", set: (s) => ({ ...s, side: "long", pick: "top", hold: 12, universe: { ...EVERYTHING, minCap: 5000 } }) },
+  { name: "Valor y rentabilidad", what: "Las más infravaloradas del 30 % con mayor ROE", set: (s) => ({ ...s, side: "long", hold: 3, universe: { ...EVERYTHING, filters: [{ var: "roe_wr", mode: "pct", min: 70, max: null }] } }) },
+  { name: "Neutral por sector", what: "Señal relativa dentro de cada sector", set: (s) => ({ ...s, neutral: true, hold: 3 }) },
 ];
 
 /** Growth of 1 dollar, starting at 1 the month before the first return. */
@@ -40,8 +40,8 @@ export function Strategies({ meta, tab, saved, refresh }: { meta: Meta; tab: "on
       {tab === "one" && (
         <aside className={`side ${open ? "open" : ""}`}>
           <button type="button" className="ghost side-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>Estrategia{countFilters(s.universe) > 0 && ` (${countFilters(s.universe)} filtros)`}</button>
-          <Panel title="Tu estrategia"><Config meta={meta} s={s} set={set} /></Panel>
-          <Panel title="En qué empresas"><Filters meta={meta} value={s.universe} onChange={(universe) => set({ universe })} /></Panel>
+          <Panel title="Reglas de la estrategia"><Config meta={meta} s={s} set={set} /></Panel>
+          <Panel title="Universo de inversión"><Filters meta={meta} value={s.universe} onChange={(universe) => set({ universe })} /></Panel>
         </aside>
       )}
       <div className="main-col">
@@ -67,28 +67,28 @@ function Config({ meta, s, set }: { meta: Meta; s: Strategy; set: (p: Partial<St
   return (
     <div className="config">
       <div className="f-block">
-        <h3>Señal <Tip text="Cada mes se ordenan las empresas por la diferencia entre lo que valen según el modelo y lo que cotizan. Aquí eliges qué múltiplos cuentan y cuánto." /></h3>
-        {keys.map((k, i) => <div key={k} className="weight"><label htmlFor={`w${k}`}>{MULTIPLES[i].name}</label><input id={`w${k}`} type="range" min={0} max={1} step={0.1} value={s.signal[k]} onChange={(e) => { const v = { ...s.signal, [k]: +e.target.value }; if (v.m2b + v.v2a + v.v2s > 0) set({ signal: v }); }} /><b>{pct(on[i] / (on[0] + on[1] + on[2]), 0)}</b></div>)}
-        <label className="check"><input type="checkbox" checked={s.neutral} onChange={(e) => set({ neutral: e.target.checked })} />Comparar cada empresa solo con las de su sector</label>
+        <h3>Señal <Tip text="Cada mes se ordenan las empresas por la diferencia entre el múltiplo estimado por el modelo y el observado. Aquí se fija el peso de cada múltiplo." /></h3>
+        {keys.map((k, i) => <div key={k} className="weight"><label htmlFor={`w${k}`}>{MULTIPLES[i].name} <Tip text={MULTIPLES[i].help} /></label><input id={`w${k}`} type="range" min={0} max={1} step={0.1} value={s.signal[k]} onChange={(e) => { const v = { ...s.signal, [k]: +e.target.value }; if (v.m2b + v.v2a + v.v2s > 0) set({ signal: v }); }} /><b>{pct(on[i] / (on[0] + on[1] + on[2]), 0)}</b></div>)}
+        <label className="check"><input type="checkbox" checked={s.neutral} onChange={(e) => set({ neutral: e.target.checked })} />Señal relativa al sector</label>
       </div>
       <div className="f-block">
         <h3>Cartera</h3>
-        <label htmlFor="side">Qué hace</label>
+        <label htmlFor="side">Exposición</label>
         <select id="side" value={s.side} onChange={(e) => set({ side: e.target.value as Strategy["side"] })}>{Object.entries(SIDE).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>
-        <span className="label">Cuántas empresas</span>
-        <Seg label="Cómo se eligen" value={s.pick} onChange={(pick) => set({ pick })} options={[{ v: "group", t: "Un grupo" }, { v: "top", t: "Un número fijo" }]} />
+        <span className="label">Selección de empresas</span>
+        <Seg label="Cómo se eligen" value={s.pick} onChange={(pick) => set({ pick })} options={[{ v: "group", t: "Por cuantil" }, { v: "top", t: "Número fijo" }]} />
         {s.pick === "group"
           ? <select aria-label="Tamaño del grupo" value={s.quantiles} onChange={(e) => set({ quantiles: +e.target.value })}>{[3, 4, 5, 10, 20].map((q) => <option key={q} value={q}>{q === 3 ? "El tercio extremo" : `El ${num(100 / q)} % extremo`}</option>)}</select>
-          : <div className="weight"><label htmlFor="top">Por lado</label><input id="top" type="range" min={10} max={200} step={10} value={s.top} onChange={(e) => set({ top: +e.target.value })} /><b>{s.top}</b></div>}
-        {s.pick === "group" && <label className="check"><input type="checkbox" checked={s.breakpoints === "nyse"} onChange={(e) => set({ breakpoints: e.target.checked ? "nyse" : "all" })} /><span>Cortar los grupos con las empresas de la NYSE <Tip text="Como en los trabajos académicos: así las muchas empresas pequeñas del NASDAQ no deciden dónde empieza cada grupo." /></span></label>}
+          : <div className="weight"><label htmlFor="top">Por cada lado</label><input id="top" type="range" min={10} max={200} step={10} value={s.top} onChange={(e) => set({ top: +e.target.value })} /><b>{s.top}</b></div>}
+        {s.pick === "group" && <label className="check"><input type="checkbox" checked={s.breakpoints === "nyse"} onChange={(e) => set({ breakpoints: e.target.checked ? "nyse" : "all" })} /><span>Cortes de cuantil con empresas de la NYSE <Tip text="Práctica habitual en la literatura académica: evita que las numerosas empresas pequeñas del NASDAQ determinen los cortes." /></span></label>}
         <label htmlFor="wt">Ponderación</label>
-        <select id="wt" value={s.weighting} onChange={(e) => set({ weighting: e.target.value as Strategy["weighting"] })}><option value="equal">Equiponderada (EW)</option><option value="value">Por capitalización (VW)</option><option value="signal">Más cuanto más clara la señal</option></select>
+        <select id="wt" value={s.weighting} onChange={(e) => set({ weighting: e.target.value as Strategy["weighting"] })}><option value="equal">Equiponderada (EW)</option><option value="value">Por capitalización (VW)</option><option value="signal">Proporcional a la señal</option></select>
       </div>
       <div className="f-block">
-        <h3>Tiempo y costes</h3>
+        <h3>Periodo y costes</h3>
         <label htmlFor="hold">Meses en cartera <Tip text="Con 12 meses, la cartera es la media de las doce últimas selecciones: cada mes solo se renueva una parte y se opera mucho menos." /></label>
         <select id="hold" value={s.hold} onChange={(e) => set({ hold: +e.target.value })}>{[1, 3, 6, 12, 24].map((h) => <option key={h} value={h}>{h === 1 ? "1 mes" : `${h} meses`}</option>)}</select>
-        <label htmlFor="cost">Coste por operación, en % <Tip text="Lo que se pierde en cada compra o venta: comisión y horquilla. En empresas grandes suele ser menor del 0,10 %; en las pequeñas puede pasar del 0,50 %." /></label>
+        <label htmlFor="cost">Coste por operación, en % <Tip text="Comisión y horquilla de cada compra o venta. Suele ser menor del 0,10 % en empresas grandes y puede superar el 0,50 % en las pequeñas." /></label>
         <CostInput value={s.cost} onChange={(cost) => set({ cost })} />
         <span className="label">Periodo</span>
         <Range2 label="Periodo" min={0} max={last} value={[Math.max(0, meta.months.indexOf(s.from)), meta.months.indexOf(s.to) < 0 ? last : meta.months.indexOf(s.to)]} format={(i) => month(meta.months[i])} onChange={([a, b]) => { if (b - a >= 11) set({ from: meta.months[a], to: meta.months[b] }); }} />
@@ -99,20 +99,18 @@ function Config({ meta, s, set }: { meta: Meta; s: Strategy; set: (p: Partial<St
 
 function verdict(d: Backtest, side: Strategy["side"]): { title: string; text: string } {
   const a = d.stats, sig = Math.abs(a.alphaT ?? a.t) >= 1.96, al = a.alpha ?? a.mean;
-  const ref = side === "long" ? ` El mercado ganó un ${pct(d.statsMarket.cagr)} al año en el mismo periodo.` : "";
-  if (a.cagr < 0) return { title: `Habría perdido un ${pct(-a.cagr)} al año`, text: `La señal no funcionó con esta configuración.${ref}` };
-  if (!sig) return { title: `Habría ganado un ${pct(a.cagr)} al año, sin pruebas de que no sea azar`, text: `Descontados los factores de riesgo conocidos queda un ${pct(al)} al año, pero la estadística no permite distinguirlo de cero (t = ${num(a.alphaT ?? a.t, 1)}).${ref}` };
-  return { title: `Habría ganado un ${pct(a.cagr)} al año`, text: al > 0 ? `Descontados los factores de riesgo conocidos queda un ${pct(al)} al año, estadísticamente distinto de cero (t = ${num(a.alphaT ?? a.t, 1)}).${ref}` : `Descontados los factores de riesgo conocidos, el resultado es negativo: ${pct(al)} al año.${ref}` };
+  const ref = side === "long" ? ` Mercado de EE. UU. en el mismo periodo: ${spct(d.statsMarket.cagr)}.` : "", title = `Rentabilidad anualizada del ${spct(a.cagr)}`;
+  return { title, text: `Alfa de seis factores del ${spct(al)} al año, ${sig ? "estadísticamente distinto de cero" : "no significativo"} (t = ${num(a.alphaT ?? a.t, 2)}).${ref}` };
 }
 
 function Kpis({ a, extra }: { a: Stats; extra?: React.ReactNode }) {
   return (
     <div className={a.alpha == null ? "stats five" : "stats"}>
-      <Stat label="Rentabilidad anualizada" value={spct(a.cagr)} tone={a.cagr >= 0 ? "up" : "down"} help="Rentabilidad anual compuesta: a qué ritmo habría crecido el dinero." />
-      <Stat label="Volatilidad anual" value={pct(a.vol)} help="Cuánto oscila de un año a otro. La bolsa suele rondar el 15 %." />
-      <Stat label="Ratio de Sharpe" value={a.sharpe == null ? "–" : num(a.sharpe, 2)} help="Rentabilidad por unidad de volatilidad. No descuenta los factores de riesgo: para eso está el alfa." />
+      <Stat label="Rentabilidad anualizada" value={spct(a.cagr)} tone={a.cagr >= 0 ? "up" : "down"} help="Rentabilidad anual compuesta." />
+      <Stat label="Volatilidad anual" value={pct(a.vol)} help="Desviación típica de la rentabilidad mensual, anualizada." />
+      <Stat label="Ratio de Sharpe" value={a.sharpe == null ? "–" : num(a.sharpe, 2)} help="Exceso medio de rentabilidad por unidad de volatilidad." />
       <Stat label="Máx. drawdown" value={pct(a.maxDrawdown)} help="Mayor pérdida desde un máximo hasta el mínimo siguiente." />
-      {a.alpha != null && <Stat label="Alfa anual" value={spct(a.alpha)} tone={a.alpha >= 0 ? "up" : "down"} note={`t = ${num(a.alphaT!, 2)}`} help="Lo que queda tras descontar seis factores conocidos: mercado, tamaño, valor, rentabilidad, inversión y momento. El estadístico t la compara con su error: por debajo de 1,96 no se distingue de cero." />}
+      {a.alpha != null && <Stat label="Alfa anual" value={spct(a.alpha)} tone={a.alpha >= 0 ? "up" : "down"} note={`t = ${num(a.alphaT!, 2)}`} help="Rentabilidad media que no explican seis factores: mercado, tamaño, valor, rentabilidad, inversión y momento. Con un estadístico t menor de 1,96 no es significativo al 5 %." />}
       {extra}
     </div>
   );
@@ -122,39 +120,39 @@ function Results({ meta, d, s, onSave }: { meta: Meta; d: Backtest; s: Strategy;
   const [log, setLog] = useState(true);
   const [side, setSide] = useState<"long" | "short">("long");
   const v = verdict(d, s.side);
-  const series: Series[] = [{ name: "Tu estrategia", color: "var(--violet)", values: grow(d.net), width: 2.6, fill: true }, { name: "Mercado EE. UU. (Fama-French)", color: "var(--cyan)", values: grow(d.market) }, ...(s.side !== "ls" || countFilters(s.universe) ? [{ name: "Todas las filtradas", color: "#9fb0c8", values: grow(d.universe) }] : [])];
+  const series: Series[] = [{ name: "Estrategia", color: "var(--violet)", values: grow(d.net), width: 2.6, fill: true }, { name: "Mercado EE. UU. (Fama-French)", color: "var(--cyan)", values: grow(d.market) }, ...(s.side !== "ls" || countFilters(s.universe) ? [{ name: "Universo filtrado", color: "#9fb0c8", values: grow(d.universe) }] : [])];
   const Q = d.quantiles.length, show = s.side === "short" ? "short" : s.side === "long" ? "long" : side;
-  const csv = () => download("backtest.csv", [["Mes", "Estrategia", "Antes de costes", "Baratas", "Caras", "Mercado", "Empresas"], ...d.months.map((m, i) => [String(m), d.net[i], d.gross[i], d.long[i], d.short[i], d.market[i], d.n[i]])]);
+  const csv = () => download("backtest.csv", [["Mes", "Estrategia", "Antes de costes", "Infravaloradas", "Sobrevaloradas", "Mercado", "Empresas"], ...d.months.map((m, i) => [String(m), d.net[i], d.gross[i], d.long[i], d.short[i], d.market[i], d.n[i]])]);
   return (
     <>
       <section className="bt-verdict"><div><h2>{v.title}</h2><p>{v.text}</p></div><div className="bench-actions"><button type="button" className="on-violet" onClick={csv}>Exportar</button><button type="button" className="on-violet" onClick={onSave}>Guardar</button></div></section>
-      <Kpis a={d.stats} extra={<><Stat label="Meses en positivo" value={pct(d.stats.hit, 0)} /><Stat label="Rotación anual" value={pct(d.turnover, 0)} help="Qué parte de la cartera se cambia en un año. Un 100 % es renovarla entera una vez." note={s.cost > 0 ? `Cuesta ${pct(d.statsGross.mean - d.stats.mean)} al año` : "Sin costes"} /><Stat label="Empresas por mes" value={num(show === "short" ? d.held[1] : d.held[0])} note={s.side === "ls" ? "en cada lado" : undefined} /></>} />
+      <Kpis a={d.stats} extra={<><Stat label="Meses en positivo" value={pct(d.stats.hit, 0)} /><Stat label="Rotación anual" value={pct(d.turnover, 0)} help="Un 100 % equivale a renovar la cartera una vez al año." note={s.cost > 0 ? `Cuesta ${pct(d.statsGross.mean - d.stats.mean)} al año` : "Sin costes"} /><Stat label="Empresas por mes" value={num(show === "short" ? d.held[1] : d.held[0])} note={s.side === "ls" ? "en Long y otras tantas en Short" : undefined} /></>} />
       {d.monthsWithoutPortfolio > 0 && <p className="notice">En {d.monthsWithoutPortfolio} meses quedaban muy pocas empresas tras los filtros y no se formó cartera.</p>}
-      <Panel title="Un dólar invertido" note={`De ${month(d.months[0], true)} a ${month(d.months[d.months.length - 1], true)}.`} action={<div className="inline"><Legend series={series} /><Seg label="Escala" value={log ? 1 : 0} onChange={(x) => setLog(x === 1)} options={[{ v: 1, t: "Proporcional" }, { v: 0, t: "Lineal" }]} /></div>}>
+      <Panel title="Evolución de un dólar invertido" note={`De ${month(d.months[0], true)} a ${month(d.months[d.months.length - 1], true)}.`} action={<div className="inline"><Legend series={series} /><Seg label="Escala" value={log ? 1 : 0} onChange={(x) => setLog(x === 1)} options={[{ v: 1, t: "Logarítmica" }, { v: 0, t: "Lineal" }]} /></div>}>
         <LineChart x={d.months} series={series} format={(x) => `${num(x, x < 10 ? 2 : 0)} $`} log={log} height={320} label="Crecimiento de un dólar" />
-        <h3 className="sub">Caída desde el máximo</h3>
-        <LineChart x={d.months} series={[{ name: "Tu estrategia", color: "var(--violet)", values: dd(d.net), area: true, width: 1.5 }]} format={(x) => pct(x, 0)} zero height={130} label="Caída desde el máximo anterior" />
+        <h3 className="sub">Drawdown</h3>
+        <LineChart x={d.months} series={[{ name: "Estrategia", color: "var(--violet)", values: dd(d.net), area: true, width: 1.5 }]} format={(x) => pct(x, 0)} zero height={130} label="Drawdown" />
       </Panel>
       <div className="cards-2">
-        <Panel title="¿Ordena bien el modelo?" note="Rentabilidad anual de cada grupo, de las más caras a las más baratas. Si acierta, sube de izquierda a derecha.">
-          <Columns bars={d.quantiles.map((q, i) => ({ label: i === 0 ? "Más caras" : i === Q - 1 ? "Más baratas" : String(i + 1), value: q.mean, color: i === Q - 1 ? "var(--violet)" : i === 0 ? "var(--pink)" : "#ccd6e8" }))} format={(x) => pct(x, Q > 10 ? 0 : 1)} label="Rentabilidad por grupo" height={230} />
+        <Panel title="Rentabilidad por cuantil de la señal" note="Media anual, de las más sobrevaloradas a las más infravaloradas. Una señal informativa daría un patrón creciente.">
+          <Columns bars={d.quantiles.map((q, i) => ({ label: i === 0 ? "Sobrevaloradas" : i === Q - 1 ? "Infravaloradas" : String(i + 1), value: q.mean, color: i === Q - 1 ? "var(--violet)" : i === 0 ? "var(--pink)" : "#ccd6e8" }))} format={(x) => pct(x, Q > 10 ? 0 : 1)} label="Rentabilidad por grupo" height={230} />
         </Panel>
-        <Panel title="Por qué las ve baratas o caras" note="Qué grupos de variables empujan el valor del modelo en cada lado, frente a la empresa media.">
+        <Panel title="Variables que contribuyen a la valoración" note="Efecto de cada grupo de variables en el múltiplo estimado, respecto a la empresa media.">
           <Why meta={meta} d={d} />
         </Panel>
       </div>
-      <Panel title="Año a año"><Columns bars={d.byYear.map((y) => ({ label: String(y.year), value: y.net, color: y.net >= 0 ? "var(--blue)" : "var(--pink)" }))} format={(x) => pct(x, 0)} label="Rentabilidad por año" height={220} /></Panel>
+      <Panel title="Rentabilidad por año"><Columns bars={d.byYear.map((y) => ({ label: String(y.year), value: y.net, color: y.net >= 0 ? "var(--blue)" : "var(--pink)" }))} format={(x) => pct(x, 0)} label="Rentabilidad por año" height={220} /></Panel>
       <div className="cards-2">
         <Panel title="Sectores" note="Peso medio en la cartera, frente a su peso entre las empresas filtradas."><Sectors meta={meta} d={d} side={show} /></Panel>
-        <Panel title="A qué riesgos se expone" note="Beta con cada factor. Cerca de cero, la estrategia apenas se mueve con él en este periodo.">
-          {d.stats.betas ? <table className="data"><thead><tr><th scope="col">Factor</th><th scope="col" className="n">Beta</th><th scope="col" className="n">Estadístico t</th></tr></thead><tbody>{d.stats.betas.map((b, i) => <tr key={b.factor}><td>{["Mercado", "Tamaño (pequeñas)", "Valor (baratas por precio contable)", "Rentabilidad (rentables)", "Inversión (prudentes)", "Momento (ganadoras recientes)"][i]}</td><td className="n">{num(b.beta, 2)}</td><td className="n">{Math.abs(b.t) >= 1.96 ? <b>{num(b.t, 1)}</b> : num(b.t, 1)}</td></tr>)}</tbody></table> : <p className="quiet">Hacen falta al menos 24 meses.</p>}
+        <Panel title="Exposición a factores de riesgo" note="Regresión conjunta con los seis factores de Fama y French.">
+          {d.stats.betas ? <table className="data"><thead><tr><th scope="col">Factor</th><th scope="col" className="n">Beta</th><th scope="col" className="n">Estadístico t</th></tr></thead><tbody>{d.stats.betas.map((b, i) => <tr key={b.factor}><td>{["Mercado", "Tamaño (SMB)", "Valor (HML)", "Rentabilidad (RMW)", "Inversión (CMA)", "Momento (MOM)"][i]}</td><td className="n">{num(b.beta, 2)}</td><td className="n">{Math.abs(b.t) >= 1.96 ? <b>{num(b.t, 1)}</b> : num(b.t, 1)}</td></tr>)}</tbody></table> : <p className="quiet">Requiere al menos 24 meses.</p>}
         </Panel>
       </div>
-      <Panel title="La cartera al final" note={`Mayores posiciones en ${month(d.book.month, true)}. Pulsa una para ver por qué el modelo la valora así.`} action={s.side === "ls" ? <Seg label="Lado" value={side} onChange={setSide} options={[{ v: "long", t: "Compradas" }, { v: "short", t: "Vendidas" }]} /> : undefined}>
+      <Panel title="Última cartera" note={`Mayores posiciones en ${month(d.book.month, true)}. Cada una abre su valoración.`} action={s.side === "ls" ? <Seg label="Posición" value={side} onChange={setSide} options={[{ v: "long", t: "Long" }, { v: "short", t: "Short" }]} /> : undefined}>
         <Book meta={meta} rows={d.book[show]} m={d.book.month} />
       </Panel>
-      <details className="fold"><summary>Todos los meses</summary><MonthGrid months={d.months} values={d.net} /></details>
-      <p className="notice"><b>Léelo con cautela.</b> En la base casi no hay empresas que quebraran o dejaran de cotizar antes de 2020. Eso infla lo que ganan las compras y también lo que pierden las ventas, así que estas cifras no son lo que habrías obtenido. Tampoco se descuentan impuestos ni el coste de vender en corto.</p>
+      <details className="fold"><summary>Rentabilidades mensuales</summary><MonthGrid months={d.months} values={d.net} /></details>
+      <p className="notice"><b>Limitaciones.</b> La base casi no incluye empresas que quebraran o dejaran de cotizar antes de 2020, lo que tiende a elevar la rentabilidad de las posiciones Long y a empeorar la de las Short. No se descuentan impuestos ni el coste de tomar acciones prestadas.</p>
     </>
   );
 }
@@ -165,9 +163,9 @@ function Why({ meta, d }: { meta: Meta; d: Backtest }) {
   const bar = (v: number, color: string) => <div className="mid"><i style={{ width: `${(Math.abs(v) / top) * 50}%`, [v >= 0 ? "left" : "right"]: "50%", background: color }} /></div>;
   return (
     <div className="why-two">
-      <Legend series={[{ name: "Baratas", color: "var(--violet)" }, { name: "Caras", color: "var(--pink)" }]} />
-      {order.map(({ c, i }) => <div key={c} title={`${CATEGORY[c].label}: baratas ${spct(Math.exp(d.why.long[i]) - 1)}, caras ${spct(Math.exp(d.why.short[i]) - 1)}`}><span>{CATEGORY[c].label}</span><div>{bar(d.why.long[i], "var(--violet)")}{bar(d.why.short[i], "var(--pink)")}</div><small>{spct(Math.exp(d.why.long[i]) - 1, 0)}<br />{spct(Math.exp(d.why.short[i]) - 1, 0)}</small></div>)}
-      <p className="quiet">A la derecha, el grupo sube el múltiplo; a la izquierda, lo baja.</p>
+      <Legend series={[{ name: "Infravaloradas", color: "var(--violet)" }, { name: "Sobrevaloradas", color: "var(--pink)" }]} />
+      {order.map(({ c, i }) => <div key={c} title={`${CATEGORY[c].label}: infravaloradas ${spct(Math.exp(d.why.long[i]) - 1)}, sobrevaloradas ${spct(Math.exp(d.why.short[i]) - 1)}`}><span>{CATEGORY[c].label}</span><div>{bar(d.why.long[i], "var(--violet)")}{bar(d.why.short[i], "var(--pink)")}</div><small>{spct(Math.exp(d.why.long[i]) - 1, 0)}<br />{spct(Math.exp(d.why.short[i]) - 1, 0)}</small></div>)}
+      <p className="quiet">A la derecha, el grupo eleva el múltiplo estimado; a la izquierda, lo reduce.</p>
     </div>
   );
 }
@@ -214,7 +212,7 @@ function Mix({ meta, mine }: { meta: Meta; mine: Saved<Strategy>[] }) {
   const d = r.data && r.data.length === on.length && total > 0 ? combine(r.data, on.map((p) => w[p.key] / total)) : null;
   return (
     <>
-      <Panel title="Qué estrategias y cuánto en cada una" note="Aparecen las que tengas guardadas y las de ejemplo. Combinar las que no se mueven a la vez reduce el riesgo.">
+      <Panel title="Estrategias y pesos" note="Estrategias guardadas y de ejemplo. Una correlación baja entre ellas reduce la volatilidad del conjunto.">
         <div className="mix">
           {pool.map((p) => {
             const active = p.key in w, i = on.findIndex((o) => o.key === p.key);
@@ -232,13 +230,13 @@ function Mix({ meta, mine }: { meta: Meta; mine: Saved<Strategy>[] }) {
       {!d && r.loading && <Loading text="Calculando las carteras" />}
       {d && (d.months.length < 12 ? <Problem text="Las estrategias elegidas coinciden menos de 12 meses. Revisa sus periodos." /> : (
         <div className={r.loading ? "stale" : ""}>
-          <Kpis a={simple(d.net)} extra={<Stat label="Correlación media" value={d.avg == null ? "–" : num(d.avg, 2)} help="De −1 a 1. Cuanto más baja, más se compensan unas estrategias con otras." />} />
-          <Panel title="Un dólar invertido" note={`Meses comunes: de ${month(d.months[0], true)} a ${month(d.months[d.months.length - 1], true)}. El reparto se restablece cada mes.`} action={<Legend series={[{ name: "Combinación", color: "var(--violet)" }, ...on.map((p, i) => ({ name: p.name, color: COLORS[i] }))]} />}>
+          <Kpis a={simple(d.net)} extra={<Stat label="Correlación media" value={d.avg == null ? "–" : num(d.avg, 2)} help="De −1 a 1. Cuanto más baja, mayor es la diversificación." />} />
+          <Panel title="Evolución de un dólar invertido" note={`Meses comunes: de ${month(d.months[0], true)} a ${month(d.months[d.months.length - 1], true)}. El reparto se restablece cada mes.`} action={<Legend series={[{ name: "Combinación", color: "var(--violet)" }, ...on.map((p, i) => ({ name: p.name, color: COLORS[i] }))]} />}>
             <LineChart x={d.months} log height={330} format={(x) => `${num(x, x < 10 ? 2 : 0)} $`} label="Crecimiento de un dólar" series={[...on.map((p, i) => ({ name: p.name, color: COLORS[i], values: grow(d.each[i]), width: 1.6 })), { name: "Combinación", color: "var(--violet)", values: grow(d.net), width: 3 }]} />
           </Panel>
           <div className="cards-2">
-            <Panel title="Cada una por separado"><div className="scroll"><table className="data"><thead><tr><th scope="col">Estrategia</th><th scope="col" className="n">Anual</th><th scope="col" className="n">Volatilidad</th><th scope="col" className="n">Peor caída</th></tr></thead><tbody>{[...on.map((p, i) => ({ n: p.name, a: simple(d.each[i]) })), { n: "Combinación", a: simple(d.net) }].map(({ n, a }) => <tr key={n}><td>{n === "Combinación" ? <b>{n}</b> : n}</td><td className="n">{spct(a.cagr)}</td><td className="n">{pct(a.vol)}</td><td className="n">{pct(a.maxDrawdown)}</td></tr>)}</tbody></table></div></Panel>
-            <Panel title="¿Se mueven juntas?" note="Correlación entre sus rentabilidades mensuales.">{on.length < 2 ? <p className="quiet">Marca dos o más.</p> : <div className="scroll"><table className="data corr"><thead><tr><th />{on.map((p, i) => <th key={p.key} scope="col" className="n"><i style={{ background: COLORS[i] }} title={p.name} /></th>)}</tr></thead><tbody>{on.map((p, i) => <tr key={p.key}><td>{p.name}</td>{on.map((q, j) => { const c = i === j ? 1 : corr(d.each[i], d.each[j]); return <td key={q.key} className="n" style={{ background: i === j ? undefined : c >= 0 ? `rgba(67,121,255,${c * 0.6})` : `rgba(246,164,236,${-c * 0.9})` }}>{i === j ? "–" : num(c, 2)}</td>; })}</tr>)}</tbody></table></div>}</Panel>
+            <Panel title="Resultados por estrategia"><div className="scroll"><table className="data"><thead><tr><th scope="col">Estrategia</th><th scope="col" className="n">Rentabilidad anualizada</th><th scope="col" className="n">Volatilidad</th><th scope="col" className="n">Máx. drawdown</th></tr></thead><tbody>{[...on.map((p, i) => ({ n: p.name, a: simple(d.each[i]) })), { n: "Combinación", a: simple(d.net) }].map(({ n, a }) => <tr key={n}><td>{n === "Combinación" ? <b>{n}</b> : n}</td><td className="n">{spct(a.cagr)}</td><td className="n">{pct(a.vol)}</td><td className="n">{pct(a.maxDrawdown)}</td></tr>)}</tbody></table></div></Panel>
+            <Panel title="Correlación de rentabilidades" note="Rentabilidades mensuales.">{on.length < 2 ? <p className="quiet">Requiere dos o más estrategias.</p> : <div className="scroll"><table className="data corr"><thead><tr><th />{on.map((p, i) => <th key={p.key} scope="col" className="n"><i style={{ background: COLORS[i] }} title={p.name} /></th>)}</tr></thead><tbody>{on.map((p, i) => <tr key={p.key}><td>{p.name}</td>{on.map((q, j) => { const c = i === j ? 1 : corr(d.each[i], d.each[j]); return <td key={q.key} className="n" style={{ background: i === j ? undefined : c >= 0 ? `rgba(67,121,255,${c * 0.6})` : `rgba(246,164,236,${-c * 0.9})` }}>{i === j ? "–" : num(c, 2)}</td>; })}</tr>)}</tbody></table></div>}</Panel>
           </div>
         </div>
       ))}

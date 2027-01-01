@@ -7,13 +7,13 @@ https://d13igx7xdgs5.cloudfront.net (anyone can register with an e-mail address)
 | Valorar | Values a firm of the base in any month, a company listed today with its last 10-K (SEC), or typed / pasted accounts. Shows the multiple, its usual error, the exact split over the 97 inputs, lets the user move any input, account or business decision and see the answer at once, and finds the smallest set of decisions that would take the model to a given value |
 | Explorar | Ranks every firm of a month by how cheap the model sees it, with filters |
 | Mercado | How often, how much and why multiples change: for the whole market and by sector, industry, size, profitability, growth and debt |
-| Carteras → Catálogo | The seven families A–G, told apart as strategies, management policies and complementary analyses, and the 124 portfolios of the study. Each family shows first its reference strategies, chosen by the role the study gave them and never by result; the rest are in a table with filters and optional columns (absolute return and risk, benchmark, alpha and significance, costs). Each opens in one click in the simulator, composition, trades or comparison. The 660 earlier specifications are in a folded archive, as results only. Published aggregates, so it is open to everyone |
-| Carteras → Simulador | One portfolio of the study, or a variant of it: capital, absolute return, excess return and alpha apart, exposure and financing, where each dollar comes from, why it ends above or below the market, benchmarks, risk, long and short sides apart, factors and costs |
-| Carteras → Composición | The firms: first and last portfolio of the period, who stayed, entered and left, a timeline of each one, the exact portfolio of any month (weight, dollars, observed and estimated multiple, agreement between models, contribution, reason), sectors, and the SHAP of the paper's GBM. Any firm opens in Valorar in that month |
-| Carteras → Operaciones | Every trade with the rule behind it, and complete investments from purchase to sale |
-| Carteras → Comparador | Up to six portfolios over the same months: capital, return, risk, falls, alpha, costs and turnover over time, measures, differences with an interval, decades, correlation |
-| Carteras → Evidencia | What the study tested and what survived the corrections. Published aggregates only, so it is open to everyone |
-| Carteras → Una estrategia, Combinar varias | Free strategies on the tuned GBM with filters on the accounts. Exploratory, outside the portfolio study |
+| Carteras → Catálogo | The seven families A–G and, for each, its reference portfolios, chosen by the role the study gave them and never by result. The 124 portfolios of the study are one click away, in a table with filters and optional columns; the 660 earlier specifications, in the archive at the end. Everywhere in Carteras a portfolio is called by its family, with its models, multiples, management, weighting and exposure under the name (`frontend/src/lib/naming.ts`). Published aggregates, so it is open to everyone |
+| Carteras → Simulador | One portfolio of the study, or a variant of it. A summary (capital, six measures against the benchmark, drawdown) and a tab for each subject: return and its attribution, risk and factors, exposure and financing with the two sides apart, costs and turnover. The rules open on request |
+| Carteras → Composición | The firms: positions of the period with a timeline, the exact portfolio of any month (weight, dollars, observed and estimated multiple, agreement between models, contribution, reason), sectors and their contribution, and the SHAP of the paper's GBM. Any firm opens in Valorar in that month |
+| Carteras → Operaciones | Every order with its reason: purchase or sale on a Long position, short sale or buy-back on a Short one; opening, increase, reduction or close; and the weight before and after. And every position from opening to close |
+| Carteras → Comparador | Up to six portfolios over the same months, from a ready-made comparison or chosen one by one: evolution and measures in one tab, differences with an interval, decades and correlation in the other |
+| Carteras → Evidencia | The conclusions of the study first; the tests, robustness, costs, earlier specifications and limits folded below. Published aggregates only, so it is open to everyone |
+| Carteras → Exploración: Estrategia propia, Combinar estrategias | Free strategies on the tuned GBM with filters on the accounts. Exploratory, outside the portfolio study |
 | El modelo | Error by year, size and sector, against other methods, and limits |
 
 ## How it is built
@@ -23,11 +23,13 @@ https://d13igx7xdgs5.cloudfront.net (anyone can register with an e-mail address)
   checked against Python by `frontend/test/engine.test.ts`. A slider needs no server.
 - **Which model values a firm.** A firm of the base: the model of its month that never saw it (its test block), so the number
   equals the stored out-of-sample prediction. Any other company: the mean of the five models of December 2019.
-- **API** (`backend/tool`): one Lambda. "Una estrategia" is matrix operations on the stored predictions, with numpy only.
+- **API** (`backend/tool`): one Lambda. "Estrategia propia" is matrix operations on the stored predictions, with numpy only.
 - **Portfolio simulator** (`backend/tool/portfolios.py`). It runs the engine of the study itself (`relval.portfolios_v3.engine`,
   unchanged) on request; `portfolios_v3/interactive.py` reads its positions to tell trades, reasons, contributions and
   investments. No result is stored: the private export holds only the engine's inputs, and exporting reruns the 82 published
-  policies and stops if one differs. The browser draws; it computes no measure.
+  policies and stops if one differs. The browser draws; it computes no measure. The line behind the period
+  selector is always the US market of Fama and French (dividends in, no costs, log scale), whatever the portfolio; every time
+  axis takes its labels from `frontend/src/lib/axis.ts`.
 - **Infrastructure** (`infra/tool.yaml`, CloudFormation stack `relval-tool`): CloudFront, a private bucket, API Gateway with a
   Cognito JWT authorizer, Lambda, DynamoDB for what users save. It is separate from the Terraform environments, whose
   always-on design (load balancer, Fargate) would cost about 20 USD a month idle; this costs cents.
@@ -54,7 +56,7 @@ https://d13igx7xdgs5.cloudfront.net (anyone can register with an e-mail address)
   uses the paper's GBM; the pre-registered tests on that page are M6a's.
 - "Mercado" compares groups with the split of `relval/explain/groups.py` (means in logs, exact). Every month has its own
   model, so what changes for all firms at once is always in "Nivel del mercado", never in the variables.
-- "La del artículo" in "Una estrategia" (NYSE breakpoints, value weights) reproduces the monthly series of
+- "Long-Short del artículo" in "Estrategia propia" (NYSE breakpoints, value weights) reproduces the monthly series of
   `docs/experiments/results/portfolios_20261212` for M6a: 359 months, largest difference 5e-7 with the paper's rule on the raw
   error; the tool ranks by percentile, which can move a firm at the edge of a group.
 - The band around a value is the 10th-90th percentile of the model's past error (2010-2019) for firms of that sector and size.
@@ -64,8 +66,8 @@ https://d13igx7xdgs5.cloudfront.net (anyone can register with an e-mail address)
 - The SEC serves accounts to a generic client but its ticker index only to one that gives a contact address: set `SEC_CONTACT`
   when deploying to turn on the ticker search. Without it the user types the CIK.
 - Portfolios are formed at the close of a month and earn the return of the next one. The period on screen is in months of return.
-- One period for every view of Carteras, from one month to 1990–2019, in two ways. "Consultar este tramo" reads those months of the
-  portfolio that started in 1990, with the positions it carried (`a` and `b` in the API). "Empezar una cartera aquí" invests the
+- One period for every view of Carteras, from one month to 1990–2019, in two ways. "Analizar el tramo" reads those months of the
+  portfolio that started in 1990, with the positions it carried (`a` and `b` in the API). "Simular desde el inicio del periodo" invests the
   capital from cash in the first month and pays for all the purchases (`from` and `to` in the rules).
 - Short periods: nothing is annualised under 12 months (volatility under 6) and there is no alpha under 24. The page says so.
 - Benchmarks. Long-short: the same rules without AI, HML and T-bills; market and universe only as context. Long-only: the eligible
@@ -104,8 +106,8 @@ https://d13igx7xdgs5.cloudfront.net (anyone can register with an e-mail address)
 
 | Pages | Model |
 |---|---|
-| Valorar, Explorar, Mercado, El modelo, "Una estrategia" | Tuned GBM (M6a), headline seed. Fixed: it is the only one with exported boosters |
-| Carteras, main portfolios | Mean of four models. The simulator and the comparison let the user choose any of the six, or Traditional Value |
+| Valorar, Explorar, Mercado, El modelo, "Estrategia propia" | Tuned GBM (M6a), headline seed. Fixed: it is the only one with exported boosters |
+| Carteras, main portfolios | Ensemble: mean of four models. The simulator and the comparison let the user choose any of the six, or Traditional Value |
 | Estudio, part A | Paper's GBM (its monthly boosters are stored). Parts B, C and D: M6a |
 | SHAP of the portfolios, family A | Paper's GBM |
 
@@ -124,6 +126,9 @@ aws cloudformation delete-stack --stack-name relval-tool            # removes it
 
 For the simulator, also `python -m relval.serving.portfolios <folder>` (about two minutes, reads the stored predictions), upload the
 folder to `<bucket>/app/v1/portfolios/` and deploy. A deployment keeps who may use the simulator unless `PORTFOLIOS` is given.
+To go back to an earlier version, check out its commit (`git worktree add ../relval-old <commit>`), build there and run the same script: it
+updates the same stack and bucket, and the Lambda package of that commit is still in `<bucket>/code/`.
+
 To give access to a member of the team, who then signs out and in again:
 
 ```bash

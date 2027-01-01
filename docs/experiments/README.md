@@ -692,7 +692,8 @@ specifications had already been computed on the same months, so nothing here is 
 2. No detectable gain from combining multiples, with AI or without it.
 3. The alternatives cut turnover by up to 75% without a significant improvement over monthly management.
 4. Averaging seeds before sorting is the clearest gain (t 8.0 EW, 9.6 VW): 27–31% less turnover, so lower costs.
-5. The survivorship bias has not been measured. Any of these conclusions can change with delisted firms (`docs/REPRODUCE.md`, section 6).
+5. Long-only beats the US market, but mostly because of the sample: every eligible firm together does too. Against them, what the signal adds is positive and not significant ("Against the US market", below).
+6. The survivorship bias has not been measured. Any of these conclusions can change with delisted firms (`docs/REPRODUCE.md`, section 6).
 
 **How to read the numbers.** FF6 alpha in % a month, Newey-West 3 lags, 359 holding months (t in brackets). *Net* =
 25 bp on every traded dollar, no borrowing cost. Turnover = dollars traded a month per dollar of capital, both legs.
@@ -707,6 +708,7 @@ find most reasonable; *hypothesis* = not tested, or not testable yet.
 | `results/carteras_v3_20261230/` | The 34 tests, policies, robustness, decades |
 | `results/carteras_valor_ia_20261230/` | The 26 tests of AI against Traditional Value |
 | `results/carteras_v3_catalogo_20261231/` | Catalogue of the web, from `scripts/gen_catalog_metrics.py`: `metricas.csv` (return, risk, costs and alpha of the 124 v3 portfolios), `referencias.csv` (against their benchmarks), `sin_duplicadas.csv` (without the companies that are twice) |
+| `results/mercado_y_seleccion_20270101/` | Long-only, universe and US market on the same terms; sides, quintiles and the gap of the universe (`scripts/market_comparison.py`) |
 | `results/carteras_v3_analisis_20261230/` | `tabla_consolidada.csv` (786 portfolios, gross and net, with their role), `contrastes_60.csv`, and the ensemble, confidence, weight and SHAP tables |
 
 #### Rules
@@ -946,25 +948,103 @@ losers to fail every month (3% to cancel only their part of the long leg).
 The auxiliary portfolio (valuation-driven with monthly resets: net 0.23 EW, t 2.57; 0.07 VW, t 0.72) measures a
 mechanism. Choosing it now would be selection after the fact.
 
-#### Why the long-short portfolios end below the US market (2026-12-31)
+#### Against the US market, and what the signal adds as a stock picker (2027-01-01)
 
-*Audit.* Nine portfolios were recomputed as a dollar account (shares, cash, margin loan, short proceeds, T-bill interest,
-fees): same equity as the engine, to 1e-15. Compounding, financing, costs, reinvestment and the benchmark are right, and nothing
-was changed. The test is in `backend/tests/test_portfolios.py`.
+*Scope.* Descriptive, on the portfolios as they are: nothing was fitted, no rule is new, 2020–2025 was not read. The t are nominal and
+belong to no family of tests. Code: `scripts/market_comparison.py`; figures: `results/mercado_y_seleccion_20270101/`. All in % a year,
+February 1990 to December 2019. ML = ensemble of four models, TV = Traditional Value, both on three multiples.
 
-*The benchmark* is Mkt-RF + RF of Kenneth French's library: every US common stock of NYSE, AMEX and NASDAQ in CRSP, value weights,
-dividends reinvested. It is not the S&P 500 and it is not investable at zero cost.
+*Audit (2026-12-31).* Nine portfolios were recomputed as a dollar account (shares, cash, margin loan, short proceeds, T-bill interest,
+fees): same equity as the engine, to 1e-15 (`backend/tests/test_portfolios.py`). The benchmark is Mkt-RF + RF of Kenneth French's library:
+every US common stock of NYSE, AMEX and NASDAQ in CRSP, value weights, dividends reinvested. It is not the S&P 500.
 
-% a year, 1990-02 to 2019-12, main portfolio (ensemble, three multiples, monthly, EW, long-short):
+**Answer in short**
 
-| | T-bills | Longs over T-bills | Shorts | Costs | Compound return | Volatility | Beta | FF6 alpha |
-|---|---|---|---|---|---|---|---|---|
-| Portfolio | 2.7 | 15.4 | −11.1 | −2.5 | 3.9 | 11.1 | 0.11 | 1.4 (t 0.96) |
-| US market | 2.7 | 8.4 | – | – | 10.4 | 14.6 | 1 | 0 |
+1. *Long-short* ends below the market because it holds no net equity: it does not earn the equity premium (8.4). It is to be read against T-bills, the same rules without AI, and HML.
+2. *Long-only* does beat the market (ML monthly EW 15.7 net against 10.4), but so does buying every eligible firm (14.0). Most of the gap is the sample, not the signal.
+3. Against the eligible universe, the right benchmark for stock picking, ML adds 2.2 points EW (t 1.55) and 1.8 VW (t 0.97) after costs. The sign is always positive; the evidence is weak, and most of it comes from 2000–2009.
+4. As a long-only picker ML is not better than Traditional Value (−0.2 EW, −1.2 VW). Where it differs is on the expensive side: it does not take good expensive firms for overvalued ones as often as a plain multiple does.
 
-- *Evidence.* The portfolio holds no net equity, so it does not earn the equity premium (8.4), which is what the chart shows. The firms it shorts also rose more than the market (11.1 against 8.4). Long-only, the same signal compounds 15.7 EW and 13.4 VW; the eligible universe without any selection, 14.4 EW and 12.1 VW; Traditional Value long-only, 15.8 EW.
-- *Interpretation.* Long-short is to be read against T-bills, the same rules without AI and HML; long-only, against the eligible universe first, then the market. Beating the market long-only says little here: the universe already does.
-- *Hypothesis.* That the universe beats the market because the sample has almost no delisted firm. That would also raise the return of the shorts. Not testable without them.
+**Long-only, universe and market on the same terms**
+
+Net of 25 bp on every traded dollar, the universe too; the market index pays nothing. TE and IR: against the universe of the same weights.
+
+| Net | CAGR | Volatility | Sharpe | Max. drawdown | Beta | FF6 alpha (t) | Over the universe (t) | TE | IR | FF6 alpha of that difference (t) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| US market, VW | 10.4 | 14.6 | 0.57 | −50 | 1 | – | – | – | – | – |
+| Universe, EW | 14.0 | 16.0 | 0.74 | −51 | 1.04 | 1.4 (2.3) | – | – | – | – |
+| ML monthly, EW | 15.7 | 20.2 | 0.70 | −64 | 1.20 | 3.5 (2.9) | 2.2 (1.55) | 7.0 | 0.32 | 2.1 (1.98) |
+| ML band, EW | 15.6 | 17.5 | 0.77 | −55 | 1.06 | 2.7 (3.1) | 1.7 (1.77) | 4.4 | 0.37 | 1.3 (1.89) |
+| ML valuation-driven, EW | 15.5 | 17.0 | 0.78 | −55 | 1.03 | 2.3 (2.8) | 1.4 (1.76) | 3.9 | 0.37 | 0.9 (1.53) |
+| TV monthly, EW | 15.8 | 21.2 | 0.67 | −66 | 1.19 | 3.1 (2.9) | 2.5 (1.45) | 9.0 | 0.28 | 1.7 (1.91) |
+| Universe, VW | 12.0 | 14.1 | 0.69 | −49 | 0.95 | 0.9 (2.5) | – | – | – | – |
+| ML monthly, VW | 13.4 | 17.4 | 0.66 | −57 | 1.04 | 1.6 (1.5) | 1.8 (0.97) | 8.7 | 0.21 | 0.8 (0.68) |
+| TV monthly, VW | 14.3 | 19.6 | 0.64 | −65 | 1.10 | 2.1 (1.9) | 3.0 (1.29) | 11.4 | 0.26 | 1.2 (1.03) |
+
+- *Evidence.* Costs take 1.35 points a year from ML monthly EW and 0.3 from valuation-driven. Before costs the alpha over the universe is 3.1 (t 2.99) EW and 1.9 (t 1.75) VW. With ten net variants (five managements, EW and VW) the largest t is 1.98: nothing survives a correction.
+- *Evidence.* Monthly long-only has more volatility, beta and drawdown than the universe, and a lower Sharpe. Only the two low-turnover versions improve it, slightly.
+- The FF6 alpha against the market mixes the signal with the sample (the universe already has 1.4). It must not be quoted as the value of the models.
+- Quarterly, overlapping and gross figures, and tracking error and IR against the market, are in `comparacion.csv`.
+
+**Where the predictive power is: cheap or expensive firms**
+
+Return of the shares of each side against the universe, monthly management, before costs. The two sides add up to long minus short.
+
+| FF6 alpha (t) | ML, EW | TV, EW | ML − TV, EW | ML, VW | TV, VW | ML − TV, VW |
+|---|---|---|---|---|---|---|
+| Cheap firms − universe | 3.1 (3.0) | 2.3 (2.6) | 0.8 (0.8) | 1.9 (1.7) | 1.9 (1.6) | 0.0 (0.0) |
+| Universe − expensive firms | 0.8 (1.4) | −1.6 (−2.8) | 2.4 (3.9) | 1.2 (1.7) | −1.0 (−2.1) | 2.2 (2.9) |
+| Long − short | 3.9 (2.7) | 0.7 (0.6) | 3.2 (2.5) | 3.2 (2.3) | 0.9 (0.6) | 2.3 (1.7) |
+
+- *Evidence.* ML ranks better at the cheap end: 80% of its EW spread and 61% of the VW one. The expensive firms of ML lag the universe little and not significantly.
+- *Evidence.* By decade the cheap side of ML gives an alpha of 2.5 / 4.9 / 0.1 EW and −1.7 / 7.6 / −0.3 VW in the 1990s, 2000s and 2010s. The whole-period figure is mostly 2000–2009.
+- *Interpretation.* The firms that a plain multiple calls expensive did well for their risk; ML keeps part of them out because it explains their multiple by growth and profitability. This is the clearest difference between the two signals, but it was found after seeing the data and it does not change the 26 tests fixed beforehand, none of them significant after correction.
+- *Interpretation.* Shorting adds little to ML: about 0.8 points of alpha before its costs, and stock loans are not charged.
+
+**The five quintiles** (NYSE breakpoints, before costs)
+
+| Return over T-bills | Q1 expensive | Q2 | Q3 | Q4 | Q5 cheap | Q5 − Q1 | p (not increasing) |
+|---|---|---|---|---|---|---|---|
+| ML, EW | 11.0 | 10.3 | 12.3 | 13.2 | 15.5 | 4.5 | 0.27 |
+| TV, EW | 12.7 | 10.3 | 11.5 | 12.6 | 15.3 | 2.6 | 0.76 |
+| ML, VW | 9.7 | 9.1 | 8.8 | 11.3 | 12.1 | 2.4 | 0.19 |
+| TV, VW | 10.6 | 9.2 | 8.8 | 10.0 | 12.7 | 2.1 | 0.40 |
+| ML, EW, FF6 alpha | 0.9 | −0.2 | 2.0 | 2.8 | 5.0 | 4.1 | 0.75 |
+| TV, EW, FF6 alpha | 3.3 | −0.5 | 1.0 | 1.3 | 4.1 | 0.8 | 1.00 |
+
+The p is that of Patton and Timmermann (2010), stationary bootstrap, 5,000 draws; a small one would accept that return grows from Q1 to Q5.
+
+- *Evidence.* No signal is monotonic: Q1 earns more than Q2 in all. From Q2 up ML EW does rise at every step. TV has a U: its two ends earn the most, which is why its long-short has no alpha.
+
+**Why the universe compounds 14.4 and the market 10.4**
+
+Return over T-bills, before costs. The CRSP portfolios by size, and by size and book to market (Kenneth French), do hold the firms that later
+disappeared, so they separate the kind of firm from which firms are in our sample.
+
+| Step | EW | VW |
+|---|---|---|
+| US market | 8.4 | 8.4 |
+| Firm size: CRSP firms with our mix of sizes and our weights | +1.2 | −0.1 |
+| Value tilt: the same with book to market | +0.4 | +0.1 |
+| Our firms against CRSP firms of the same size and book to market (t) | **+2.2 (3.7)** | **+1.4 (4.9)** |
+| Eligible universe | 12.1 | 9.8 |
+
+- *Weighting.* Going from VW to EW adds 4.3 points and the size floor takes back 1.9: 2.4 in all. With CRSP firms of the same sizes the same change gives 1.3. So about half of what EW pays here is that our smaller firms are not like those of CRSP.
+- *Filters.* Nothing: every US firm of the download, VW, earns 9.75; those that can be valued and traded, 9.77.
+- *Composition.* What is left, 2.2 of the 3.8 points EW and all of the VW gap, is that our firms did better than similar ones.
+- *Survivorship.* That remainder behaves as survivorship would: by NYSE size quintile it is 6.7 / 4.6 / 3.5 / 2.5 / 1.8 EW, from small to large, and by decade 2.3 / 3.2 / 1.1, lowest when our sample already holds most of the market (40% of the CRSP value in 1990, 52% in 1999, 78% in 2009, 92% in 2019).
+- *Hypothesis.* That survivorship is most of it. It is not measured: the remainder also holds any difference between LSEG and CRSP (returns, missing months, listings). Only a panel with delisted firms can tell (`docs/REPRODUCE.md`, section 6).
+- *What it means for the signal.* The comparison against the universe takes out the part that is common to all our firms, not the part that depends on being cheap: cheap firms that failed are missing, which may flatter Q5.
+
+**Use for equity management**
+
+- As a *ranking* tool: an aid to shorten a list, with a low-turnover rule. The cheapest quintile returns the most in EW and VW, and band or valuation-driven management keep most of the gain after costs.
+- As a *replacement of the index*, or as a stand-alone long-short: not supported. The advantage over the universe is not significant, is absent in 2010–2019, and rests on a sample of survivors.
+- Against *simple multiples*: no better for choosing cheap firms, apparently better at not rejecting expensive ones. The models do value firms more accurately (sections above); that accuracy has not turned into more return.
+- What would change this reading: a panel with delisted firms, and 2020–2025, still unread. Both with the rules as they are.
+
+Long-short, main portfolio (ML monthly EW), from T-bills to the result: 2.7 + longs over T-bills 15.4 − shorts 11.1 − costs 2.5 → 3.9 compound,
+volatility 11.1, beta 0.11, FF6 alpha 1.4 (t 0.96). The firms it shorts also rose more than the market.
 
 #### Count of tests
 
@@ -987,6 +1067,33 @@ by the market value and treated as missing. **Checks.** With the old rules the e
 
 **Reproduce:** `docs/REPRODUCE.md`, section 4. Monthly portfolio series are not published until the LSEG licence terms
 are confirmed (`docs/replication/BLOCKERS.md`, section 8).
+
+### Financial analysis with cross-evaluated models: A, B, C and D (2026-12-29/30, stored models, no AWS)
+
+Model: tuned GBM (M6a), headline seed; 41 hypotheses written before computing (`pilotos_A_B_hipotesis.md`, with dated additions): **33 held**
+(3 with a nuance), **8 did not**. `relval.explain.crosseval` rebuilds the five models of every month (difference with the stored
+predictions: 0.0) and values the firms of any month with the model of another, f_t(x_s). Shown in the tool, section "Estudio".
+
+| Study | Question | Result | Rejected |
+|---|---|---|---|
+| A. Composition or repricing | Do multiples rise because firms change or because the market pays more for the same? | Mostly repricing: 86–92% of the months of 1998–2000 against 1990; more than half of the rise of 2015–2019 against 2010 in 95–100% of the months. By category it is the base level, not one group of inputs | – |
+| B. Convergence | Do mispricings close? | Cheap firms close 0.23–0.28 of the log residual in 12 months, expensive ones the opposite, monotonic, in 99.7–100% of the months. Less in 2007–2019. Not only reversion to the mean: fundamentals move too (t ≈ −11 and +14 to +17) | HB2: only 38–51% of it is the price rising, the rest is worse fundamentals. HB7: return Q1 − Q5 at 12 months +5.5 to +6.0 points, t 1.5–2.0 |
+| C. Audit: repay debt with cash | Does the model respect Modigliani–Miller? | At the median yes (0.0 to +0.2%); 15–25% of firms move more than 10%. Moving one debt ratio alone changes nothing. Not a causal test | HC2, HC4 (no pattern by distress) |
+| D. Error by group | Where does it fail, against a 10-variable OLS? | The GBM wins in 99–100% of the cells (31–44% less median error). More error with losses (0.46 against 0.28 in M/B) and in small firms (37–39% with error above 50%, against about 20%) | HD4: its advantage is smaller with high R&D |
+
+Extensions: five seeds change almost nothing (HR3 partial: the price share of M/B stays at 0.506). Growth-driven mispricings close more (0.25–0.27
+against 0.16–0.20), with no distinguishable return. With the 12-month window (E2), A and B hold; HE3 rejected (correlation of the mean prediction 0.84–0.96).
+Gaps that no plausible change of accounts can close do not converge more (HG2 rejected), so they are no filter.
+
+**Can be said:** the model finds gaps that close monotonically, largely through fundamentals; the rise of multiples is mostly a change of level of
+the market; the GBM improves on OLS almost everywhere. **Cannot be said:** that the gap is exploitable, or anything causal from C or from the categories.
+Cautions: survivors, restated accounts, one seed in most analyses, "fundamentals" are the 97 inputs (some are market data), and C and the closable gap use 330–3,000 firm-months.
+
+Results: `results/{ab_completo,ab_semillas,a_categorias,d_subgrupos,c_auditoria,desajuste_explicacion}_20261229`, `results/{e2_sin_entrenar,e2_cruzado,brecha_cerrable}_20261230`.
+Code: `ml/src/relval/explain/{crosseval,pilots,fullrun,fullcat}.py` (`python -m relval.explain.fullrun --workers 13`, 25 minutes) and
+`scripts/{analyze_ab,analyze_d,analyze_c,analyze_quality,audit_c,ols_bench,gap_closable}.py`. The plan, the interim report and the long summary in Spanish
+were merged into this section; they are in the history, commit `99ca34d`, `docs/experiments/`. Open from that plan: references by Jiang et al. (2026), Majdabadi and Mostofi (2026),
+Lashkevich and Zelenkov (2026) and Cheng et al. (2025) were **never verified**: check that they exist before citing them.
 
 ### Why the multiples change, any two months (2026-12-31, stored models only)
 

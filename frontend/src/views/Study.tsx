@@ -2,7 +2,8 @@ import { useState } from "react";
 import { MULTIPLES } from "../engine/catalog.ts";
 import { pct, spct } from "../lib/format.ts";
 import { Columns, Rows } from "../ui/charts.tsx";
-import { Panel, Seg, Stat } from "../ui/parts.tsx";
+import { MultipleSeg } from "../ui/multiple.tsx";
+import { Panel, Stat } from "../ui/parts.tsx";
 import { Drivers } from "./Drivers.tsx";
 import { STUDY as S } from "./studyData.ts";
 import { Block, Head, Hyps } from "./studyParts.tsx";
@@ -20,7 +21,7 @@ export function StudyView() {
     <div className="main-col study">
       <header className="page-head">
         <div><h1>Estudio</h1><p>Qué hemos preguntado a 30 años de datos, cómo lo hemos mirado y qué hemos encontrado.</p></div>
-        <Seg label="Múltiplo" value={t} onChange={setT} options={MULTIPLES.map((m, i) => ({ v: i, t: m.name }))} />
+        <MultipleSeg value={t} onChange={setT} />
       </header>
       <section className="bt-verdict">
         <div>
@@ -84,9 +85,9 @@ export function StudyView() {
       <Panel title="Qué esperábamos y qué ha pasado">
         <Hyps items={[
           { text: "En promedio, el modelo no cambia el valor para el accionista al pagar deuda con caja.", verdict: "yes", detail: "El cambio mediano va de 0,0 % a +0,2 %, según el múltiplo." },
-          { text: "Pero en más de 1 de cada 5 empresas el modelo sí movería el valor más de un 10 %.", verdict: "no", detail: "Es el 15 %, el 18 % y el 25 % según el múltiplo; solo el EV/Ventas supera 1 de cada 5." },
+          { text: "Pero en más de 1 de cada 5 empresas el modelo sí movería el valor más de un 10 %.", verdict: "no", detail: "Es el 15 %, el 18 % y el 25 % según el múltiplo; solo el EV/Sales supera 1 de cada 5." },
           { text: "Cambiar una sola ratio de deuda da un resultado distinto a cambiar las cuentas.", verdict: "yes", detail: "Y de forma extrema: cambiar solo una ratio no mueve nada, porque el modelo mira muchas variables a la vez." },
-          { text: "Las empresas con más apuros financieros reaccionan más a pagar deuda.", verdict: "no", detail: "No hay un patrón de estrés: solo se aprecia en el EV/Ventas, y con poca diferencia." },
+          { text: "Las empresas con más apuros financieros reaccionan más a pagar deuda.", verdict: "no", detail: "No hay un patrón de estrés: solo se aprecia en el EV/Sales, y con poca diferencia." },
         ]} />
       </Panel>
       <div className="stats three">
@@ -118,7 +119,7 @@ export function StudyView() {
       <Panel title="Qué esperábamos y qué ha pasado">
         <Hyps items={[
           { text: "El modelo valora mejor que el OLS en casi todos los grupos de empresas.", verdict: "yes", detail: "En el 99–100 % de los grupos analizados. Las excepciones son pocas, como el petróleo y gas, donde la ventaja es mínima." },
-          { text: "Se equivoca más con empresas con pérdidas.", verdict: "yes", detail: "Con el P/VC, su desviación mediana es del 46 % frente al 28 % en las que ganan dinero." },
+          { text: "Se equivoca más con empresas con pérdidas.", verdict: "yes", detail: "Con el P/B, su desviación mediana es del 46 % frente al 28 % en las que ganan dinero." },
           { text: "Se equivoca más con empresas pequeñas.", verdict: "yes", detail: "Las más pequeñas fallan entre un 34 % y un 39 % más que las más grandes, según el múltiplo." },
           { text: "Su ventaja sobre el OLS es mayor en las empresas que invierten mucho en I+D.", verdict: "no", detail: "Ocurre al revés: la ventaja es menor donde más peso tienen los activos intangibles." },
         ]} />
@@ -149,7 +150,7 @@ export function StudyView() {
       <Panel title="Antes de fiarse de estas conclusiones">
         <div className="prose">
           <Block title="Faltan las que cayeron"><p>La base tiene casi solo empresas que han llegado hasta hoy. Es probable que las diferencias entre barata y cara se corrijan algo mejor de lo que habrían salido con las que desaparecieron. Cuando incorporemos esas empresas repetiremos el estudio.</p></Block>
-          <Block title="Hemos comprobado que no depende del azar"><p>Repetimos los cálculos con otros repartos aleatorios de los datos y con otra versión del modelo, y las conclusiones se mantienen. Un solo punto cambia: en el P/VC, algo más de la mitad de la corrección de las baratas es subida de precio, no menos.</p></Block>
+          <Block title="Hemos comprobado que no depende del azar"><p>Repetimos los cálculos con otros repartos aleatorios de los datos y con otra versión del modelo, y las conclusiones se mantienen. Un solo punto cambia: en el P/B, algo más de la mitad de la corrección de las baratas es subida de precio, no menos.</p></Block>
           <Block title="Valor relativo, no intrínseco"><p>Todo mide qué paga el mercado por unas cuentas parecidas, no cuánto «debería» valer una empresa. Y que algo se cumpla en el pasado no es una recomendación de inversión.</p></Block>
         </div>
       </Panel>

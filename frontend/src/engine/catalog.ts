@@ -123,11 +123,13 @@ export const VARIABLES: Record<string, Variable> = Object.fromEntries(
 export const TWIN: Record<string, string> = { grossmargin_an: "gpm_wr", grossprofit_an: "gprof_wr", opmbd_wr: "ebitda2revenue_an", at_turn_wr: "assetturnover_an" };
 export const twinsOf = (id: string) => [id, ...Object.keys(TWIN).filter((k) => TWIN[k] === id)];
 
+const EV = "El valor de empresa (EV) es la capitalización más la deuda financiera y las acciones preferentes; en este estudio no se resta la caja.";
 export const MULTIPLES = [
-  { key: "lnm2b", name: "P/VC", long: "Precio sobre valor contable", scale: "B", of: "patrimonio contable" },
-  { key: "lnv2a", name: "EV/Activos", long: "Valor de empresa sobre activos", scale: "A", of: "activos" },
-  { key: "lnv2s", name: "EV/Ventas", long: "Valor de empresa sobre ventas", scale: "S", of: "ventas" },
+  { key: "lnm2b", name: "P/B", long: "Precio sobre valor contable", scale: "B", of: "patrimonio contable", help: "Price-to-Book, precio sobre valor contable: capitalización bursátil entre patrimonio contable. 2,00x es pagar 2 $ por cada dólar de patrimonio." },
+  { key: "lnv2a", name: "EV/Assets", long: "Valor de empresa sobre activos", scale: "A", of: "activos", help: `Enterprise Value-to-Assets, valor de empresa sobre activos: EV entre activos totales. ${EV}` },
+  { key: "lnv2s", name: "EV/Sales", long: "Valor de empresa sobre ventas", scale: "S", of: "ventas", help: `Enterprise Value-to-Sales, valor de empresa sobre ventas: EV entre ventas anuales. ${EV}` },
 ] as const;
+export const MULTIPLES_HELP = `P/B: precio sobre valor contable. EV/Assets: valor de empresa sobre activos. EV/Sales: valor de empresa sobre ventas. ${EV}`;
 
 export const SECTOR_ES: Record<string, string> = {
   "Academic & Educational Services": "Educación", "Basic Materials": "Materiales básicos", "Consumer Cyclicals": "Consumo cíclico",
