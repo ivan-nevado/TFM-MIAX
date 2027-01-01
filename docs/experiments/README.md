@@ -1091,8 +1091,9 @@ Cautions: survivors, restated accounts, one seed in most analyses, "fundamentals
 
 Results: `results/{ab_completo,ab_semillas,a_categorias,d_subgrupos,c_auditoria,desajuste_explicacion}_20261229`, `results/{e2_sin_entrenar,e2_cruzado,brecha_cerrable}_20261230`.
 Code: `ml/src/relval/explain/{crosseval,pilots,fullrun,fullcat}.py` (`python -m relval.explain.fullrun --workers 13`, 25 minutes) and
-`scripts/{analyze_ab,analyze_d,analyze_c,analyze_quality,audit_c,ols_bench,gap_closable}.py`. The plan, the interim report and the long summary in Spanish
-were merged into this section; they are in the history, commit `99ca34d`, `docs/experiments/`. Open from that plan: references by Jiang et al. (2026), Majdabadi and Mostofi (2026),
+`scripts/{analyze_ab,analyze_d,analyze_c,analyze_quality,audit_c,ols_bench,gap_closable}.py`. This is a summary. The documents
+of the study, in Spanish, are the reference: `plan_analisis_financiero.md` (design, rules of method, decisions, literature), `informe_fases_0_5_20261229.md`
+(interim report) and `resumen_final_20261230.md` (all the results and the 41 hypotheses one by one). Open from that plan: references by Jiang et al. (2026), Majdabadi and Mostofi (2026),
 Lashkevich and Zelenkov (2026) and Cheng et al. (2025) were **never verified**: check that they exist before citing them.
 
 ### Why the multiples change, any two months (2026-12-31, stored models only)

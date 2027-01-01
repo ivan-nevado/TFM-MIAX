@@ -1,7 +1,7 @@
 # Pilotos de A y B: hipótesis y reglas de lectura (escritas antes de ejecutarlos)
 
 Fecha: 29 de diciembre de 2026. Escrito **antes** de ejecutar ningún piloto, siguiendo la regla del
-plan (`docs/experiments/plan_analisis_financiero.md`, sección 5; hoy en el historial, commit `99ca34d`).
+plan (`docs/experiments/plan_analisis_financiero.md`, sección 5).
 
 **Estatus:** pilotos para **depurar el método**, no para sacar conclusiones. Muestra de
 **supervivientes** (3 % de filas deslistadas), una sola semilla (20230301), modelo M6a. Los resultados

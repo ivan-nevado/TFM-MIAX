@@ -9,13 +9,13 @@ Read this first when starting or resuming: where the project stands, what was de
 |---|---|---|
 | Replication of Geertsema & Lu (1990–2019, LSEG) | Finished, 2026-11-16 | Below; `DEVIATIONS.md`, `BLOCKERS.md` |
 | Model extensions E1–E9 | Finished. Best model: tuned GBM (E6a, M6a in the thesis); the tuned networks come close, none beats it | `docs/experiments/README.md` |
-| Explainability and studies A, B, C, D | Finished, 2026-12-30: 41 hypotheses fixed beforehand, 33 held | Same, "Financial analysis"; `docs/experiments/explainability.md` |
+| Explainability and studies A, B, C, D | Finished, 2026-12-30: 41 hypotheses fixed beforehand, 33 held | `docs/experiments/resumen_final_20261230.md` and `plan_analisis_financiero.md`; summary in the same README, "Financial analysis"; `docs/experiments/explainability.md` |
 | Portfolios, frozen catalog (702 specifications) | Frozen on 2026-12-12 | `ml/configs/portfolios/FROZEN.yaml` |
 | Portfolios, families A–G (v3, 124 portfolios, 60 tests) | Closed on 2026-12-30, preliminary. Main signal: ensemble of four models and three multiples; monthly management as reference | Same README, "Portfolios: the seven families A–G" |
 | Against the US market, stock picking, quintiles | Done on 2027-01-01, descriptive | Same README, "Against the US market" |
 | Web tool | On AWS. The portfolio simulator is open to the project team only | `docs/tool.md` |
 | Test period 2020–2025 | Panel and configs ready. **Not run and not read** | "Next", below |
-| LLM qualitative scores (main contribution of the thesis), one value from the three multiples, model without `CAPMbeta` | **Not started**, no code | "Next", below |
+| LLM qualitative scores (main contribution of the thesis), one value from the three multiples, model without `CAPMbeta` for unlisted firms, use cases | **Not started**, no code | "Next", below |
 
 **What can be said today**
 
@@ -28,13 +28,14 @@ Read this first when starting or resuming: where the project stands, what was de
 ## Next
 
 1. **Delisted firms.** The improvement that matters most: it decides points 3 and 4. What to download is in `BLOCKERS.md`, section 7; what to fix first and the steps, in `docs/REPRODUCE.md`, section 6.
-2. **2020–2025 (waiting for the team's OK).** About 70 hours on the 4-vCPU Spot queue and 7–8 USD of jobs, plus the fixed dev cost meanwhile: protocol A about 44 h, protocol C 21–31 h, the rest 3 h. Without the random forest, about 30 h. It is computed once, with the frozen specification. Steps: new training image; `oos/panel_2015_2025.yaml` panel job; `oos/a_*` arrays and blend; `oos/c_*` jobs with the `temporal` stage and blend; download, then `relval portfolios --period test_a` and `--period test_c`. Commands: `docs/REPRODUCE.md`. Better after point 1, if the data arrive.
+2. **2020–2025 (waiting for the team's OK).** About 70 hours on the 4-vCPU Spot queue and 7–8 USD of jobs, plus the fixed dev cost meanwhile: protocol A about 44 h, protocol C 21–31 h, the rest 3 h. Without the random forest, about 30 h. It is computed once, with the frozen specification. Steps: new training image; `oos/panel_2015_2025.yaml` panel job; `oos/a_*` arrays and blend; `oos/c_*` jobs with the `temporal` stage and blend; download, then `relval portfolios --period test_a` and `--period test_c`. The raw files on S3 are identical to the local ones, and the local 2015–2025 panel repeats the 1990–2019 panel's 2015–2019 rows exactly. Commands: `docs/REPRODUCE.md`. Better after point 1, if the data arrive.
 3. **LLM contribution.** Decide what the LLM scores and how each score is dated, so that no firm-month uses later information, then a pilot for the format and the cost. The tutors dropped the 10-K filings on 2026-12-09; the source is open. Write down the reference model before starting: the plan's section 13 uses the 97 inputs with the paper's hyperparameters and, as a second version, hyperparameters tuned per arm; the tuned GBM is the strongest model without LLM scores.
 4. **LSEG licence**, to confirm: it conditions the simulator, and the pages that show data by firm (`BLOCKERS.md`, section 8).
-5. **Data to correct when the panel is rebuilt**, never before, because it changes the training: four companies under two codes (`docs/experiments/README.md`, "Companies that are twice"); Viatris, Herc and Hertz with the market value of another company in part of the sample; possible REITs that rule B7 misses (TCI, ARL, SRG, IOR, CoreCivic, Howard Hughes). Returns of the 692 firms, if they are downloaded again, enter through `returns_supplement` with no code change.
+5. **Data to correct when the panel is rebuilt**, never before, because everything would have to be retrained and frozen again: four companies under two codes (`docs/experiments/README.md`, "Companies that are twice"); Viatris, Herc and Hertz with the market value of another company in part of the sample; possible REITs that rule B7 misses (TCI, ARL, SRG, IOR, CoreCivic, Howard Hughes). Returns of the 692 firms, if they are downloaded again, enter through `returns_supplement` with no code change.
 6. Train a model without `CAPMbeta`, needed to value unlisted firms.
 7. SHAP of the tuned GBM against the L2 and L1 GBMs (the values are in S3), and the extreme predictions of BL (below).
-8. Decide on `feature/visual-report` (one commit of 2026-11-18, `relval visual`): the only branch with work outside `main`. It conflicts with `main` in `cli.py` and in this file.
+8. Decide on `feature/visual-report` (one commit of 2026-11-18, `relval visual`): the only branch with work outside `main`. It conflicts with `main` in `cli.py` and in this file. Then delete the merged branches.
+9. The load balancer, API service and frontend hosting of the Terraform environment are still not applied. The web tool does not need them (`docs/tool.md`); apply them only if the team wants the replication dashboard online.
 
 ## State of the replication (2026-11-16)
 
